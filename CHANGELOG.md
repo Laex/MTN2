@@ -6,6 +6,13 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.13.10 – 2026-11-30
+
+### Fixed
+
+- Windows: a download or extraction is refused when two names would become one file, or a name ends in a dot or space, contains a colon or is a device name; before, one file could replace another or be lost.
+- Windows: a folder holding a name that ends in a dot or space is not sent to SFTP, a ZIP archive or a plugin panel other than 7z, nor packed into separate archives; the neighbouring file could be taken instead.
+
 ## Dev v0.5.13.8 – 2026-11-30
 
 ### Fixed

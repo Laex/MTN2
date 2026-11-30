@@ -20,6 +20,7 @@ type
     [Test] procedure TestCancelLeavesNoArchive;
     [Test, Category('WindowsOnly')] procedure FolderThatCannotBeReadFailsThePacking;
     [Test] procedure FileNamedLikeTheTemporaryOneStays;
+    [Test, Category('WindowsOnly')] procedure DotEndedNameFailsThePacking;
   end;
 
 implementation
@@ -161,6 +162,30 @@ begin
   Assert.IsTrue(PackEachToZip([Src], Dest, nil, Count));
 
   Assert.AreEqual('keep', TFile.ReadAllText(Other));
+end;
+
+procedure TTestPackEach.DotEndedNameFailsThePacking;
+var
+  Src, Dest, Dotted: string;
+  Count: Integer;
+begin
+  Src := TPath.Combine(Root, 'dotted');
+  Dest := TPath.Combine(Root, 'dotted-out');
+  ForceDirectories(Src);
+  ForceDirectories(Dest);
+  TFile.WriteAllText(Src + '\a', 'neighbour');
+  Dotted := '\\?\' + Src + '\a.';
+  TFileStream.Create(Dotted, fmCreate).Free;
+  try
+    Assert.WillRaise(
+      procedure
+      begin
+        PackEachToZip([Src], Dest, nil, Count);
+      end, EInOutError);
+    Assert.AreEqual(0, Integer(Length(TDirectory.GetFiles(Dest))));
+  finally
+    System.SysUtils.DeleteFile(Dotted);
+  end;
 end;
 
 initialization

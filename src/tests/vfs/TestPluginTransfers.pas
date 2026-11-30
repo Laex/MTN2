@@ -30,13 +30,15 @@ type
     [Test] procedure NamesThatAreOneFileFailTheExtraction;
     [Test] procedure MoveBetweenTwoAddressesOfOnePlaceKeepsTheItem;
     [Test] procedure MoveOfAFolderIntoItsOtherAddressKeepsIt;
+    [Test, Category('WindowsOnly')] procedure FolderHoldingADotEndedNameIsNotSentByName;
+    [Test, Category('WindowsOnly')] procedure RemoteTreeWithNamesOfOneFileIsNotFetched;
   end;
 
 implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
-  uVfsTypes, uVfsRegistry, uTextEncoding;
+  uVfsTypes, uVfsRegistry, uTextEncoding, uSftpVfs;
 
 type
   // A flat in-memory "plugin": items are byte arrays by URI.
@@ -612,6 +614,100 @@ begin
 
   Assert.Contains(Error, 'same place');
   Assert.AreEqual(1, Integer(GPlugA.Items.Count));
+end;
+
+procedure TTestPluginTransfers.FolderHoldingADotEndedNameIsNotSentByName;
+var
+  Root, Dotted, Error: string;
+  Done, Ok: Boolean;
+begin
+  Root := TPath.Combine(TPath.GetTempPath, 'mtn2-dotted-' +
+    TGUID.NewGuid.ToString);
+  ForceDirectories(Root + '\sub');
+  TFile.WriteAllText(Root + '\sub\a', 'neighbour');
+  Dotted := '\\?\' + Root + '\sub\a.';
+  TFileStream.Create(Dotted, fmCreate).Free;
+  try
+    Done := False;
+    Ok := True;
+    GVfs.CopyAsync(PathToFileUri(Root), 'xmema://h/d/folder', nil, nil,
+      procedure(const ASuccess: Boolean; const AError: TVfsError)
+      begin
+        Ok := ASuccess;
+        Error := AError.Message;
+        Done := True;
+      end);
+    Pump(@Done);
+
+    Assert.IsTrue(Done);
+    Assert.IsFalse(Ok);
+    Assert.Contains(Error, 'dot or space');
+    Assert.AreEqual(0, Integer(GPlugA.Items.Count));
+
+    Done := False;
+    Error := '';
+    GVfs.CopyAsync(PathToFileUri(Root), PathToFileUri(Root + '.zip') + '!/folder',
+      nil, nil,
+      procedure(const ASuccess: Boolean; const AError: TVfsError)
+      begin
+        Ok := ASuccess;
+        Error := AError.Message;
+        Done := True;
+      end);
+    Pump(@Done);
+    Assert.IsFalse(Ok, 'nor packed');
+    Assert.Contains(Error, 'dot or space');
+    Assert.IsFalse(TFile.Exists(Root + '.zip'));
+  finally
+    System.SysUtils.DeleteFile(Dotted);
+    TDirectory.Delete(Root, True);
+  end;
+end;
+
+procedure TTestPluginTransfers.RemoteTreeWithNamesOfOneFileIsNotFetched;
+var
+  Err: TVfsError;
+  Leaves: TArray<TVfsEntry>;
+  Lister: TSftpLister;
+
+  function Item(const AName: string; AIsDir: Boolean): TVfsEntry;
+  begin
+    Result := Default(TVfsEntry);
+    Result.Name := AName;
+    Result.IsDirectory := AIsDir;
+  end;
+
+  function Fetchable(const ANames: array of string): Boolean;
+  var
+    I: Integer;
+  begin
+    SetLength(Leaves, Length(ANames));
+    for I := 0 to High(ANames) do
+      Leaves[I] := Item(ANames[I], False);
+    Result := CheckSftpTreeNames('/top', Lister, Err);
+  end;
+
+var
+  Sub: TVfsEntry;
+begin
+  Sub := Item('sub', True);
+  Lister :=
+    function(const ADir: string; out AEntries: TArray<TVfsEntry>;
+      out AError: TVfsError): Boolean
+    begin
+      AError := TVfsError.Ok;
+      if ADir = '/top' then
+        AEntries := [Sub]
+      else
+        AEntries := Leaves;
+      Result := True;
+    end;
+  Assert.IsTrue(Fetchable(['a', 'b.txt', 'nul.txt']));
+  Assert.IsFalse(Fetchable(['a', 'A']), 'differ in case only');
+  Assert.IsFalse(Fetchable(['a.']), 'ends in a dot');
+  Assert.IsFalse(Fetchable(['a:b']), 'would be a stream of a');
+  Assert.IsFalse(Fetchable(['NUL']), 'a device');
+  Assert.Contains(Err.Message, '/top/sub');
 end;
 
 initialization

@@ -344,6 +344,12 @@ procedure MoveOverFile(const AStaged, ATarget: string);
 /// the neighbour without it; such a path goes through WinApiPath and the raw
 /// API calls.</summary>
 function PathHasBlankEndedName(const APath: string): Boolean;
+/// <summary>Why the items of one folder, as another system names them, cannot
+/// be written here as separate items; '' when they can.</summary>
+function LocalNamesProblem(const AItems: TArray<TVfsEntry>): string;
+/// <summary>Why writing to APath would not make the item it names; '' when it
+/// would.</summary>
+function LocalTargetProblem(const APath: string): string;
 /// <summary>TPath.GetFileName that also accepts a name with control
 /// characters (valid on Linux, and on NTFS volumes mounted there), where TPath
 /// raises.</summary>
@@ -852,6 +858,66 @@ end;
 function PathHasBlankEndedName(const APath: string): Boolean;
 begin
   Result := HasBlankEndedSegment(APath + '\');
+end;
+
+// A name the disk changes, takes for a device or a stream, or cannot hold.
+function IsUnwritableName(const AName: string): Boolean;
+const
+  cDevices: array[0..21] of string = ('CON', 'PRN', 'AUX', 'NUL',
+    'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+    'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9');
+var
+  Device: string;
+begin
+  if AName.IndexOf('/') >= 0 then
+    Exit(True);
+  if PlatformPosixPaths then
+    Exit(False);
+  if (AName.IndexOfAny(['\', ':', '<', '>', '"', '|', '?', '*']) >= 0) or
+     PathHasBlankEndedName(AName) then
+    Exit(True);
+  for Device in cDevices do
+    if SameText(AName, Device) then
+      Exit(True);
+  Result := False;
+end;
+
+function LocalNamesProblem(const AItems: TArray<TVfsEntry>): string;
+var
+  Seen: TDictionary<string, Boolean>;
+  Item: TVfsEntry;
+begin
+  Result := '';
+  Seen := TDictionary<string, Boolean>.Create;
+  try
+    for Item in AItems do
+    begin
+      if (Item.Name = '') or (Item.Name = '.') or (Item.Name = '..') then
+        Continue;
+      if IsUnwritableName(Item.Name) then
+        Exit('This name cannot be written to this disk: ' + Item.Name);
+      if Seen.ContainsKey(LocalPathKey(Item.Name)) then
+        Exit('Two names are one file on this disk: ' + Item.Name);
+      Seen.Add(LocalPathKey(Item.Name), True);
+    end;
+  finally
+    Seen.Free;
+  end;
+end;
+
+function LocalTargetProblem(const APath: string): string;
+var
+  Path, Name: string;
+begin
+  Result := '';
+  if PlatformPosixPaths then
+    Exit;
+  Path := ExcludeTrailingPathDelimiter(APath);
+  Name := Copy(Path, LastDelimiter('\/', Path) + 1, MaxInt);
+  // A bare drive such as "C:" is not a name.
+  if PathHasBlankEndedName(Path) or
+     ((Name <> '') and (Name <> Path) and IsUnwritableName(Name)) then
+    Result := 'This name cannot be written to this disk: ' + Name;
 end;
 
 function LocalPathKey(const APath: string): string;

@@ -73,6 +73,10 @@ var
 
 begin
   CheckCancel(ACancelled);
+  // The name would be opened without its final dot or space.
+  if PathHasBlankEndedName(ALocal) then
+    raise EInOutError.Create('A name ending in a dot or space cannot be packed: ' +
+      ALocal);
   if not TDirectory.Exists(WinApiPath(ALocal)) then
   begin
     AZip.Add(WinApiPath(ALocal), AEntry);

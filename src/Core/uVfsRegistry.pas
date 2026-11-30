@@ -168,6 +168,14 @@ type
     /// <summary>Runs ATransfer, a copy of AFromURI, and removes the source
     /// when it succeeds with nothing skipped. A local source loses only what
     /// was there before the copy and has not changed since.</summary>
+    procedure DispatchCopy(ARoute: TVfsTransferRoute;
+      const AReason, AFromURI, AToURI: string; ACancel: IJobCancelToken;
+      AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
+      AOverwrite, APreserveTimestamps: Boolean);
+    // Looks the transfer over off the main thread, then runs it there.
+    procedure CheckThenRun(const AFromURI, AToURI: string; AOwnPlace: Boolean;
+      const ACancel: IJobCancelToken; const AOnDone: TVfsBoolCallback;
+      const ARun: TProc);
     procedure DispatchMove(ARoute: TVfsTransferRoute;
       const AReason, AFromURI, AToURI: string; ACancel: IJobCancelToken;
       AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
@@ -245,7 +253,7 @@ uses
   uStrings,
   System.IOUtils, System.SyncObjs, System.Math, System.StrUtils,
   uFileVfs, uZipVfs, uFindVfs, uSysFoldersVfs, uRecycleBinVfs, uWorkspaceVfs,
-  uSftpVfs, uCopiedSource, uPlatformPaths, uSharedPlace;
+  uSftpVfs, uCopiedSource, uPlatformPaths, uSharedPlace, uVfsUtils, uPlatformFileOps;
 
 var
   GEnsureScheme: TVfsLazyLoadFunc;
@@ -521,6 +529,40 @@ end;
 function EitherHasArchiveChain(const AFromURI, AToURI: string): Boolean;
 begin
   Result := HasArchiveChain(AFromURI) or HasArchiveChain(AToURI);
+end;
+
+// True when the other side opens the files of a local source by name: the
+// system cuts a final dot or space from it, which reads the neighbour. The 7z
+// plugin handles such names.
+function SendsByName(const AFromURI, AToURI: string): Boolean;
+begin
+  Result := not PlatformPosixPaths and IsPlainLocalUri(AFromURI) and
+    not IsPlainLocalUri(AToURI) and not StartsText('7z://', AToURI);
+end;
+
+// The first such name at APath or below it; '' when there is none. A folder
+// that cannot be listed is left for the transfer to report.
+function FindBlankEndedName(const APath: string;
+  const ACancel: IJobCancelToken): string;
+var
+  Items: TArray<TSearchRec>;
+  SR: TSearchRec;
+  Err: TVfsError;
+begin
+  Result := '';
+  if PathHasBlankEndedName(APath) then
+    Exit(APath);
+  if JobCancelRequested(ACancel) or PlatformIsLinkNode(APath) or
+     not LocalPathIsDirectory(APath) then
+    Exit;
+  Err := TVfsError.Ok;
+  if TryListFolder(APath, Items, Err) then
+    for SR in Items do
+    begin
+      Result := FindBlankEndedName(SafeCombinePath(APath, SR.Name), ACancel);
+      if Result <> '' then
+        Exit;
+    end;
 end;
 
 function RejectTransfer(out AReason: string; const AMessage: string): TVfsTransferRoute;
@@ -1172,31 +1214,9 @@ end;
 function TPluginExtractOp.NamesFitThisDisk(const AItems: TArray<TVfsEntry>;
   const AFolderURI: string): Boolean;
 var
-  Seen: TDictionary<string, Boolean>;
-  Item: TVfsEntry;
-  Name, Problem: string;
+  Problem: string;
 begin
-  Problem := '';
-  Seen := TDictionary<string, Boolean>.Create;
-  try
-    for Item in AItems do
-    begin
-      Name := Item.Name;
-      if (Name = '') or (Name = '.') or (Name = '..') then
-        Continue;
-      if (Name.IndexOf('/') >= 0) or (not PlatformPosixPaths and
-         ((Name.IndexOfAny(['\', ':']) >= 0) or PathHasBlankEndedName(Name))) then
-        Problem := 'This name cannot be written to this disk: ' + Name
-      else if Seen.ContainsKey(LocalPathKey(Name)) then
-        Problem := 'Two names are one file on this disk: ' + Name
-      else
-        Seen.Add(LocalPathKey(Name), True);
-      if Problem <> '' then
-        Break;
-    end;
-  finally
-    Seen.Free;
-  end;
+  Problem := LocalNamesProblem(AItems);
   Result := Problem = '';
   if not Result then
     FErr := TVfsError.Make(vecIOError, Problem, AFolderURI);
@@ -1302,6 +1322,10 @@ begin
   else if HasArchiveChain(FToURI) or (DestPath = '') then
     FErr := TVfsError.Make(vecNotSupported,
       'Plugin extract destination must be a local file', FToURI)
+  // The 7z plugin writes any name itself.
+  else if not StartsText('7z://', FFromURI) and
+     (LocalTargetProblem(DestPath) <> '') then
+    FErr := TVfsError.Make(vecIOError, LocalTargetProblem(DestPath), FToURI)
   else
     ExtractNode(FFromURI, DestPath);
   Result := FErr;
@@ -1557,12 +1581,42 @@ procedure TVfsRegistryRoot.CopyAsync(const AFromURI, AToURI: string;
   AOverwrite: Boolean; APreserveTimestamps: Boolean);
 var
   Route: TVfsTransferRoute;
-  Reason: string;
+  Reason, FromURI, ToURI: string;
+  Cancel: IJobCancelToken;
+  OnProgress: TVfsProgressCallback;
+  OnDone: TVfsBoolCallback;
+  Overwrite, Preserve: Boolean;
 begin
   Route := ResolveTransfer(AFromURI, AToURI, False, Reason);
-  case Route of
+  if (Route = vtrNotSupported) or not SendsByName(AFromURI, AToURI) then
+  begin
+    DispatchCopy(Route, Reason, AFromURI, AToURI, ACancel, AOnProgress, AOnDone,
+      AOverwrite, APreserveTimestamps);
+    Exit;
+  end;
+  FromURI := AFromURI;
+  ToURI := AToURI;
+  Cancel := ACancel;
+  OnProgress := AOnProgress;
+  OnDone := AOnDone;
+  Overwrite := AOverwrite;
+  Preserve := APreserveTimestamps;
+  CheckThenRun(FromURI, ToURI, False, Cancel, OnDone,
+    procedure
+    begin
+      DispatchCopy(Route, Reason, FromURI, ToURI, Cancel, OnProgress, OnDone,
+        Overwrite, Preserve);
+    end);
+end;
+
+procedure TVfsRegistryRoot.DispatchCopy(ARoute: TVfsTransferRoute;
+  const AReason, AFromURI, AToURI: string; ACancel: IJobCancelToken;
+  AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
+  AOverwrite, APreserveTimestamps: Boolean);
+begin
+  case ARoute of
     vtrNotSupported:
-      QueueVfsNotSupported(AOnDone, AFromURI, Reason);
+      QueueVfsNotSupported(AOnDone, AFromURI, AReason);
     vtrZip:
       FZip.CopyAsync(AFromURI, AToURI, ACancel, AOnProgress, AOnDone,
         AOverwrite, APreserveTimestamps);
@@ -1585,45 +1639,46 @@ begin
       CopyViaTemp(AFromURI, AToURI, ACancel, AOnProgress, AOnDone,
         AOverwrite, APreserveTimestamps, False);
   else
-    QueueVfsNotSupported(AOnDone, AFromURI, Reason);
+    QueueVfsNotSupported(AOnDone, AFromURI, AReason);
   end;
 end;
 
-procedure TVfsRegistryRoot.MoveAsync(const AFromURI, AToURI: string;
-  ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
-  AOverwrite: Boolean; APreserveTimestamps: Boolean);
+procedure TVfsRegistryRoot.CheckThenRun(const AFromURI, AToURI: string;
+  AOwnPlace: Boolean; const ACancel: IJobCancelToken;
+  const AOnDone: TVfsBoolCallback; const ARun: TProc);
 var
-  Route: TVfsTransferRoute;
-  Reason, FromURI, ToURI: string;
+  FromURI, ToURI: string;
+  OwnPlace: Boolean;
   Cancel: IJobCancelToken;
-  OnProgress: TVfsProgressCallback;
   OnDone: TVfsBoolCallback;
-  Overwrite, Preserve: Boolean;
+  Run: TProc;
   Root: IVirtualFileSystem;
 begin
-  Route := ResolveTransfer(AFromURI, AToURI, True, Reason);
-  if (Route in [vtrNotSupported, vtrZip, vtrFile]) or
-     not MayShareItsPlace(AFromURI, AToURI) then
-  begin
-    DispatchMove(Route, Reason, AFromURI, AToURI, ACancel, AOnProgress, AOnDone,
-      AOverwrite, APreserveTimestamps);
-    Exit;
-  end;
   FromURI := AFromURI;
   ToURI := AToURI;
+  OwnPlace := AOwnPlace;
   Cancel := ACancel;
-  OnProgress := AOnProgress;
   OnDone := AOnDone;
-  Overwrite := AOverwrite;
-  Preserve := APreserveTimestamps;
+  Run := ARun;
   Root := Self;
   TThread.CreateAnonymousThread(
     procedure
     var
       Err: TVfsError;
+      Found: string;
     begin
+      Err := TVfsError.Ok;
       try
-        CheckNotOwnPlace(Root, FromURI, ToURI, Cancel, Err);
+        if SendsByName(FromURI, ToURI) then
+        begin
+          Found := FindBlankEndedName(FileUriToPath(FromURI), Cancel);
+          if Found <> '' then
+            Err := TVfsError.Make(vecNotSupported,
+              'A name ending in a dot or space cannot be sent here: ' + Found,
+              FromURI);
+        end;
+        if (Err.Code = vecOk) and OwnPlace then
+          CheckNotOwnPlace(Root, FromURI, ToURI, Cancel, Err);
       except
         on E: Exception do
           Err := TVfsError.Make(vecIOError, E.Message, FromURI);
@@ -1636,10 +1691,45 @@ begin
           begin
             // Root keeps this object alive until here.
             if Root <> nil then
-              DispatchMove(Route, Reason, FromURI, ToURI, Cancel, OnProgress,
-                OnDone, Overwrite, Preserve);
+              Run();
           end);
     end).Start;
+end;
+
+procedure TVfsRegistryRoot.MoveAsync(const AFromURI, AToURI: string;
+  ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
+  AOverwrite: Boolean; APreserveTimestamps: Boolean);
+var
+  Route: TVfsTransferRoute;
+  Reason, FromURI, ToURI: string;
+  Cancel: IJobCancelToken;
+  OnProgress: TVfsProgressCallback;
+  OnDone: TVfsBoolCallback;
+  Overwrite, Preserve, OwnPlace: Boolean;
+begin
+  Route := ResolveTransfer(AFromURI, AToURI, True, Reason);
+  OwnPlace := not (Route in [vtrNotSupported, vtrZip, vtrFile]) and
+    MayShareItsPlace(AFromURI, AToURI);
+  if not OwnPlace and
+     ((Route = vtrNotSupported) or not SendsByName(AFromURI, AToURI)) then
+  begin
+    DispatchMove(Route, Reason, AFromURI, AToURI, ACancel, AOnProgress, AOnDone,
+      AOverwrite, APreserveTimestamps);
+    Exit;
+  end;
+  FromURI := AFromURI;
+  ToURI := AToURI;
+  Cancel := ACancel;
+  OnProgress := AOnProgress;
+  OnDone := AOnDone;
+  Overwrite := AOverwrite;
+  Preserve := APreserveTimestamps;
+  CheckThenRun(FromURI, ToURI, OwnPlace, Cancel, OnDone,
+    procedure
+    begin
+      DispatchMove(Route, Reason, FromURI, ToURI, Cancel, OnProgress, OnDone,
+        Overwrite, Preserve);
+    end);
 end;
 
 procedure TVfsRegistryRoot.DispatchMove(ARoute: TVfsTransferRoute;

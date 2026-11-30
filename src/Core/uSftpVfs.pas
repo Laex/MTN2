@@ -69,6 +69,14 @@ function ParseSftpLsDate(const AMonth, ADay, ATimeOrYear: string): TDateTime;
 function ClassifySftpFailure(const AOutput: string; AExitCode: Cardinal;
   ATimedOut, ACancelled: Boolean; const AURI: string): TVfsError;
 function SftpFailureIsTransient(const AError: TVfsError): Boolean;
+type
+  TSftpLister = reference to function(const ARemoteDir: string;
+    out AEntries: TArray<TVfsEntry>; out AError: TVfsError): Boolean;
+/// <summary>Fails when a folder of the tree at ARemoteDir holds names this disk
+/// cannot keep apart: `get -r` would write one over another. Exposed for
+/// tests.</summary>
+function CheckSftpTreeNames(const ARemoteDir: string; const AList: TSftpLister;
+  out AError: TVfsError): Boolean;
 /// <summary>A remote name as an argument of an sftp batch line, taken
 /// literally. A name that cannot be written so becomes an unterminated quote,
 /// which sftp rejects before doing anything. Exposed for tests.</summary>
@@ -85,7 +93,7 @@ uses
   System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
   System.DateUtils, System.StrUtils, uPlatformProcess, uShellProfiles, uVfsUtils,
   uCopiedSource, uPlatformFileOps,
-  uSourceStream;
+  uSourceStream, uPlatformPaths;
 
 const
   cDefaultSftpPort = 22;
@@ -624,6 +632,31 @@ begin
   Result := False;
 end;
 
+function CheckSftpTreeNames(const ARemoteDir: string; const AList: TSftpLister;
+  out AError: TVfsError): Boolean;
+var
+  Entries: TArray<TVfsEntry>;
+  Entry: TVfsEntry;
+  Problem: string;
+begin
+  if not AList(ARemoteDir, Entries, AError) then
+    Exit(False);
+  Problem := LocalNamesProblem(Entries);
+  if Problem <> '' then
+  begin
+    AError := TVfsError.Make(vecIOError, Problem + ' (in ' + ARemoteDir + ')',
+      ARemoteDir);
+    Exit(False);
+  end;
+  for Entry in Entries do
+    if Entry.IsDirectory and
+       not CheckSftpTreeNames(ARemoteDir.TrimRight(['/']) + '/' + Entry.Name,
+         AList, AError) then
+      Exit(False);
+  AError := TVfsError.Ok;
+  Result := True;
+end;
+
 // ASkipped is set, never cleared: one report covers a whole transfer.
 function SftpGetToLocal(const AAuthority, ARemotePath, ALocalPath: string;
   ARecursive: Boolean; ACancel: IJobCancelToken; var ASkipped: Boolean;
@@ -631,6 +664,15 @@ function SftpGetToLocal(const AAuthority, ARemotePath, ALocalPath: string;
 var
   Output: string;
 begin
+  // POSIX disks keep every name an SFTP server has.
+  if ARecursive and not PlatformPosixPaths and
+     not CheckSftpTreeNames(ARemotePath,
+       function(const ADir: string; out AEntries: TArray<TVfsEntry>;
+         out AListError: TVfsError): Boolean
+       begin
+         Result := SftpListEntries(AAuthority, ADir, ACancel, AEntries, AListError);
+       end, AError) then
+    Exit(False);
   Result := RunSftpLine(AAuthority, IfThen(ARecursive, 'get -r ', 'get ') +
     QuoteRemotePath(ARemotePath) + ' ' + QuoteLocalPath(ALocalPath),
     cTransferTimeoutMs, ACancel, cTransientRetries, Output, AError);
@@ -958,6 +1000,8 @@ begin
   LocalPath := FileUriToPath(AToURI);
   if LocalPath = '' then
     Exit(FailTransfer(AError, vecInvalidURI, 'Invalid destination', AToURI));
+  if LocalTargetProblem(LocalPath) <> '' then
+    Exit(FailTransfer(AError, vecIOError, LocalTargetProblem(LocalPath), AToURI));
   if (not AOverwrite) and LocalDestExists(LocalPath) then
     Exit(FailTransfer(AError, vecAlreadyExists, 'Destination exists', AToURI));
   if not EnsureRemoteSource(FromAuth, FromPath, AFromURI, ACancel, IsDir, AError) then
