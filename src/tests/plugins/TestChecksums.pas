@@ -20,7 +20,7 @@ type
     [Test] procedure TestLines;
     [Test] procedure TestCollectAndVerify;
     [Test] procedure DamagedLineOfAChecksumFileIsReported;
-    [Test] procedure FolderThatCannotBeReadFailsTheCollection;
+    [Test, Category('WindowsOnly')] procedure FolderThatCannotBeReadFailsTheCollection;
   end;
 
 implementation

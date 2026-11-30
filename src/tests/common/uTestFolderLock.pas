@@ -14,8 +14,9 @@ procedure UnlockFolderListing(const APath: string);
 implementation
 
 uses
-  System.SysUtils, Winapi.Windows;
+  System.SysUtils{$IFDEF MSWINDOWS}, Winapi.Windows{$ENDIF};
 
+{$IFDEF MSWINDOWS}
 const
   cEveryone = '*S-1-1-0';
 
@@ -52,5 +53,16 @@ procedure UnlockFolderListing(const APath: string);
 begin
   RunIcacls('"' + APath + '" /remove:d ' + cEveryone);
 end;
+{$ELSE}
+// Tests that need a locked folder belong to the WindowsOnly category.
+procedure LockFolderListing(const APath: string);
+begin
+  raise ENotSupportedException.Create('Folder listing cannot be locked here');
+end;
+
+procedure UnlockFolderListing(const APath: string);
+begin
+end;
+{$ENDIF}
 
 end.

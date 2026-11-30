@@ -498,6 +498,8 @@ var
 begin
   Cb := RcloneVfsCallbacks;
   Target := TPath.GetTempFileName;
+  // Not every system creates the file along with its name.
+  TFile.WriteAllText(Target, 'keep');
   try
     From := 'rclone:///gdrive/a.bin';
     To_ := UTF8String(PathToFileUri(Target));

@@ -355,6 +355,8 @@ var
 begin
   Cb := DockerVfsCallbacks;
   Path := TPath.GetTempFileName;
+  // Not every system creates the file along with its name.
+  TFile.WriteAllText(Path, 'keep');
   try
     Remote := 'docker:///containers/web/fs/etc/hosts';
     Local := UTF8String(PathToFileUri(Path));

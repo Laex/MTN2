@@ -18,7 +18,7 @@ type
     [Test] procedure TestOneArchivePerItem;
     [Test] procedure TestExistingArchiveIsNotReplaced;
     [Test] procedure TestCancelLeavesNoArchive;
-    [Test] procedure FolderThatCannotBeReadFailsThePacking;
+    [Test, Category('WindowsOnly')] procedure FolderThatCannotBeReadFailsThePacking;
     [Test] procedure FileNamedLikeTheTemporaryOneStays;
   end;
 
