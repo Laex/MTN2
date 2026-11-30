@@ -133,6 +133,49 @@ Schnellansicht. Sie läuft unter X11 und Wayland (in Windows über WSLg), liegt 
 braucht `libSDL2` und `libfreetype` (für PNG und JPEG zusätzlich `libSDL2_image`): Abhängigkeiten und Parameter
 stehen in [docs/LINUX.md](docs/LINUX.md) (auf Russisch). Ein macOS-Build ist in Planung.
 
+## Geschwindigkeit und Größe
+
+Gemessen mit Version 0.5.13.11 (Release-Build): Windows 11 Pro (Build 26300), Intel Core i9-13900KF, 64 GB RAM,
+NVMe-SSD, Echtzeitschutz von Microsoft Defender eingeschaltet. Die Dateidaten liegen bereits im Systemcache; jeder
+Wert ist der Median wiederholter Läufe. Auf einem anderen Rechner, Laufwerk oder Virenscanner fallen die Werte
+anders aus.
+
+**Fenster** (Standardeinstellungen, ab dem Start von `MTN2.exe`):
+
+| Was | Ergebnis |
+|---|---|
+| Fenster sichtbar / Panels gezeichnet | 0,34 s / 0,46 s |
+| Speicher (Private Working Set) 15 s nach dem Start | 41 MB |
+| Ebenso mit einem Ordner mit 100.000 Dateien im Panel | 150 MB |
+| CPU-Zeit im Leerlauf | unter 1 % eines logischen Prozessors |
+
+**Kernoperationen** (ohne Bildschirmausgabe):
+
+| Was | Ergebnis |
+|---|---|
+| Ordner mit 10.000 / 100.000 Dateien lesen und sortieren | 0,1 s / 1,0 s |
+| Inhalt eines ZIP-Archivs mit 10.000 Einträgen auflisten | 0,05 s |
+| Dateien per Maske unter 100.000 Dateien in 1.000 Ordnern suchen | 0,15 s |
+| Text in 5.000 Dateien zu je 64 KB suchen | 1,3 s |
+| Textdatei mit 1 GB (14,9 Mio. Zeilen) öffnen: erste Zeilen / Zeilenindex fertig | unter 0,01 s / 0,7 s |
+| Sprung an eine beliebige Stelle dieser Datei | unter 1 ms |
+| Die ganze Datei nach einer Zeichenfolge durchsuchen (Suchkern des Betrachters) | 7 s |
+
+**Größe und Umfang:** Die Pakete des Releases 0.5.13 sind 48 MB (Windows, `.zip`) und 30–54 MB (Linux) groß; das
+Repository enthält 29 Plugins, 4 Oberflächensprachen, 23 Theme-Dateien und 3.143 Tests (unter Windows alle
+erfolgreich).
+
+Messung wiederholen (RAD Studio erforderlich; MTN2 vorher schließen und sein Fenster während der Messung nicht
+verdecken):
+
+```powershell
+./src/build.ps1 -Config Release
+./src/tools/measure.ps1     # -Root <Ordner> wählt das Laufwerk; -SkipGui lässt das Fenster aus
+```
+
+Das Skript legt rund 1,4 GB Testdaten in einem temporären Ordner an, löscht sie danach wieder und startet das
+Programm mit einem eigenen Einstellungsordner.
+
 ## Installation
 
 Fertige Builds stehen auf der [Releases](https://github.com/Laex/MTN2/releases)-Seite bereit:

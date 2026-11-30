@@ -133,6 +133,46 @@ For Linux (`mtn2-tui`, `mtn2-sdl`) see "Installation" below. The program also na
 - **Linux, SDL2 window** – the experimental GUI version `mtn2-sdl`: system font, mouse and wheel, input in any keyboard layout, desktop clipboard, pictures in Quick View. Runs on X11 and Wayland (in Windows through WSLg), is included in the `tar.gz`, `.deb` and `.rpm` packages, and is built from source with the `-Sdl` switch. Needs `libSDL2` and `libfreetype` (`libSDL2_image` for PNG and JPEG); dependencies and options are described in [docs/LINUX.md](docs/LINUX.md) (in Russian).
 - **macOS** – a build is planned.
 
+## Performance and size
+
+Measured on version 0.5.13.11 (Release build): Windows 11 Pro (build 26300), Intel Core i9-13900KF, 64 GB of RAM,
+NVMe SSD, Microsoft Defender real-time protection on. File data is already in the system cache; each figure is the
+median of repeated runs. On another computer, drive or antivirus the figures differ.
+
+**Window** (default settings, from starting `MTN2.exe`):
+
+| What | Result |
+|---|---|
+| Window on screen / panels drawn | 0.34 s / 0.46 s |
+| Memory (private working set), 15 s after start | 41 MB |
+| The same with a folder of 100,000 files open in a panel | 150 MB |
+| CPU time while idle | under 1% of one logical processor |
+
+**Core operations** (screen drawing not included):
+
+| What | Result |
+|---|---|
+| Read and sort a folder of 10,000 / 100,000 files | 0.1 s / 1.0 s |
+| List a ZIP archive of 10,000 entries | 0.05 s |
+| Find files by mask among 100,000 files in 1,000 folders | 0.15 s |
+| Find text in 5,000 files of 64 KB each | 1.3 s |
+| Open a 1 GB text file (14.9 million lines): first lines / line index complete | under 0.01 s / 0.7 s |
+| Jump to an arbitrary place in that file | under 1 ms |
+| Search that whole file for a string (the viewer's search engine) | 7 s |
+
+**Size and contents:** release 0.5.13 downloads are 48 MB for Windows (`.zip`) and 30–54 MB for Linux; the
+repository holds 29 plugins, 4 interface languages, 23 theme files and 3,143 tests (all passing on Windows).
+
+To repeat the measurement (RAD Studio required; close MTN2 first, and do not cover its window while it is measured):
+
+```powershell
+./src/build.ps1 -Config Release
+./src/tools/measure.ps1     # -Root <folder> picks the drive; -SkipGui leaves the window out
+```
+
+The script creates about 1.4 GB of test data in a temporary folder, removes it afterwards, and runs the program with
+a settings folder of its own.
+
 ## Installation
 
 Pre-built binaries are available on the [Releases](https://github.com/Laex/MTN2/releases) page:

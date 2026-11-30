@@ -105,6 +105,46 @@ Linux (`mtn2-tui`, `mtn2-sdl`) için aşağıdaki "Kurulum" bölümüne bakın. 
 - **Linux, SDL2 penceresi** – deneysel GUI sürümü `mtn2-sdl`: sistem yazı tipi, fare ve tekerlek, herhangi bir klavye düzeninde giriş, masaüstü panosu, Hızlı Görünüm'de resimler. X11 ve Wayland'da (Windows'ta WSLg üzerinden) çalışır, `tar.gz`, `.deb` ve `.rpm` paketlerine dahildir ve kaynak koddan `-Sdl` anahtarıyla derlenir. `libSDL2` ve `libfreetype` (PNG ve JPEG için `libSDL2_image`) gerektirir; bağımlılıklar ve seçenekler [docs/LINUX.md](docs/LINUX.md) içinde (Rusça) açıklanmıştır.
 - **macOS** – bir derleme planlanmaktadır.
 
+## Hız ve boyut
+
+0.5.13.11 sürümünde (Release derlemesi) ölçüldü: Windows 11 Pro (derleme 26300), Intel Core i9-13900KF, 64 GB bellek,
+NVMe SSD, Microsoft Defender gerçek zamanlı koruması açık. Dosya verileri sistem önbelleğindedir; her değer
+yinelenen çalıştırmaların ortancasıdır. Başka bir bilgisayarda, diskte veya antivirüsle değerler farklı olur.
+
+**Pencere** (varsayılan ayarlar, `MTN2.exe` başlatıldığı andan itibaren):
+
+| Ne | Sonuç |
+|---|---|
+| Pencerenin görünmesi / panellerin çizilmesi | 0,34 sn / 0,46 sn |
+| Açılıştan 15 sn sonra bellek (özel çalışma kümesi) | 41 MB |
+| Aynısı, panelde 100.000 dosyalık bir klasör açıkken | 150 MB |
+| Boştayken işlemci süresi | bir mantıksal işlemcinin %1'inden az |
+
+**Çekirdek işlemleri** (ekrana çizim hariç):
+
+| Ne | Sonuç |
+|---|---|
+| 10.000 / 100.000 dosyalık klasörü okuma ve sıralama | 0,1 sn / 1,0 sn |
+| 10.000 girdili bir ZIP arşivini listeleme | 0,05 sn |
+| 1.000 klasördeki 100.000 dosya içinde maskeyle arama | 0,15 sn |
+| Her biri 64 KB olan 5.000 dosyada metin arama | 1,3 sn |
+| 1 GB metin dosyasını (14,9 milyon satır) açma: ilk satırlar / satır dizininin tamamlanması | 0,01 sn'den az / 0,7 sn |
+| Bu dosyada rastgele bir yere atlama | 1 ms'den az |
+| Dosyanın tamamında bir dize arama (görüntüleyicinin arama motoru) | 7 sn |
+
+**Boyut ve içerik:** 0.5.13 sürümünün paketleri Windows için 48 MB (`.zip`), Linux için 30–54 MB'dir; depoda 29
+eklenti, 4 arayüz dili, 23 tema dosyası ve 3.143 test bulunur (Windows'ta tümü geçer).
+
+Ölçümü yinelemek için (RAD Studio gerekir; önce MTN2'yi kapatın ve ölçüm sırasında penceresinin üstünü kapatmayın):
+
+```powershell
+./src/build.ps1 -Config Release
+./src/tools/measure.ps1     # -Root <klasör> diski seçer; -SkipGui pencere ölçümünü atlar
+```
+
+Betik geçici bir klasörde yaklaşık 1,4 GB test verisi oluşturur, ardından siler ve programı ayrı bir ayar
+klasörüyle çalıştırır.
+
 ## Kurulum
 
 Önceden derlenmiş ikili dosyalar [Releases](https://github.com/Laex/MTN2/releases) sayfasında mevcuttur:
