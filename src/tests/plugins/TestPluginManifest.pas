@@ -19,6 +19,7 @@ type
     [Test] procedure TestDeclarativeRegistrations;
     [Test] procedure TestConditionsDriveItemsAndDocumentExtensions;
     [Test] procedure TestShippedDeclarationsNameIdsTheSourcesRegister;
+    [Test] procedure TestShippedPluginsStayUnloadedWhenTheMenuOpens;
     [Test] procedure TestActivationDeclarations;
   end;
 
@@ -26,7 +27,7 @@ implementation
 
 uses
   uTestPaths,
-  System.SysUtils, System.IOUtils,
+  System.SysUtils, System.StrUtils, System.IOUtils,
   uPluginManifest;
 
 procedure TestParse;
@@ -190,6 +191,41 @@ begin
   Assert.IsTrue(ManifestConditionHolds(C), 'a set variable');
 end;
 
+function HasLoadTrigger(const M: TPluginManifest): Boolean;
+begin
+  Result := M.Startup or (Length(M.Schemes) > 0) or (Length(M.ArchiveExtensions) > 0) or
+    (Length(M.DocumentExtensions) > 0) or (Length(M.HighlightExtensions) > 0) or
+    (Length(M.Services) > 0) or (Length(M.ActivateOn) > 0);
+end;
+
+// Opening the menu loads every plugin that is neither declarative nor already
+// started, so a shipped one has to be either.
+procedure TestShippedPluginsStayUnloadedWhenTheMenuOpens;
+const
+  // Its services are named by the user's settings, so no manifest can list them.
+  cLoadedByTheMenu: array[0..0] of string = ('mtn.bridge');
+var
+  Root, Dir, Name: string;
+  M: TPluginManifest;
+  Eager: TArray<string>;
+  Checked: Integer;
+begin
+  Root := ExpandFileName(TPath.Combine(ExtractFilePath(ParamStr(0)), NativePath('../../plugins')));
+  Eager := [];
+  Checked := 0;
+  for Dir in TDirectory.GetDirectories(Root) do
+  begin
+    if not TryReadPluginManifest(Dir, M) then
+      Continue;
+    Inc(Checked);
+    Name := ExtractFileName(Dir);
+    if not (M.Declarative or M.Startup) and (IndexText(Name, cLoadedByTheMenu) < 0) then
+      Eager := Eager + [Name];
+  end;
+  Assert.IsTrue(Checked >= 10, 'the shipped plugins were found');
+  Assert.AreEqual('', string.Join(',', Eager), 'these plugins load when the menu opens');
+end;
+
 procedure TestShippedDeclarationsNameIdsTheSourcesRegister;
 var
   Root, Dir, Src, Text, Id: string;
@@ -208,7 +244,8 @@ begin
       Continue;
     Text := '';
     for Src in TDirectory.GetFiles(Dir, '*.*', TSearchOption.soAllDirectories) do
-      if SameText(ExtractFileExt(Src), '.dpr') or SameText(ExtractFileExt(Src), '.pas') then
+      if SameText(ExtractFileExt(Src), '.dpr') or SameText(ExtractFileExt(Src), '.pas') or
+         SameText(ExtractFileExt(Src), '.rs') then
         Text := Text + TFile.ReadAllText(Src, TEncoding.UTF8);
     Ids := [];
     for Cmd in M.Commands do
@@ -217,9 +254,9 @@ begin
       Ids := Ids + [Item.Id];
     for Drive in M.DriveItems do
       Ids := Ids + [Drive.Id];
-    Assert.IsTrue(Length(Ids) > 0, M.Id + ' declares something');
+    Assert.IsTrue((Length(Ids) > 0) or HasLoadTrigger(M), M.Id + ' can never be loaded');
     for Id in Ids do
-      Assert.IsTrue(Text.Contains('''' + Id + ''''),
+      Assert.IsTrue(Text.Contains('''' + Id + '''') or Text.Contains('"' + Id + '"'),
         M.Id + ' declares ' + Id + ' but its sources never register it');
     Inc(Checked);
   end;
@@ -359,6 +396,11 @@ end;
 procedure TTestPluginManifest.TestShippedDeclarationsNameIdsTheSourcesRegister;
 begin
   TestPluginManifest.TestShippedDeclarationsNameIdsTheSourcesRegister;
+end;
+
+procedure TTestPluginManifest.TestShippedPluginsStayUnloadedWhenTheMenuOpens;
+begin
+  TestPluginManifest.TestShippedPluginsStayUnloadedWhenTheMenuOpens;
 end;
 
 procedure TTestPluginManifest.TestActivationDeclarations;

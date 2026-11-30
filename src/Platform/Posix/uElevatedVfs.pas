@@ -281,8 +281,8 @@ procedure TElevatedFileVfs.CopyAsync(const AFromURI, AToURI: string;
   ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback;
   AOnDone: TVfsBoolCallback; AOverwrite, APreserveTimestamps: Boolean);
 var
-  Args, Compare: TArray<string>;
-  Check: string;
+  Compare: TArray<string>;
+  Check, Pres: string;
 begin
   Compare := nil;
   // Every file of the source is compared with its copy; the destination may
@@ -293,15 +293,15 @@ begin
       '''d="$1"; shift; for f; do cmp -s -- "$f" "$d/$f" || exit 1; done'' ' +
       'sh "$2" {} +; else cmp -s -- "$1" "$2"; fi', 'sh',
       FileUriToPath(AFromURI), FileUriToPath(AToURI)];
-  Args := ['cp', '-r', '-T'];
-  if APreserveTimestamps then
-    Args := Args + ['-p'];
-  if AOverwrite then
-    Args := Args + ['-f']
-  else
+  Check := '';
+  if not AOverwrite then
     Check := FileUriToPath(AToURI);
-  Args := Args + ['--', FileUriToPath(AFromURI), FileUriToPath(AToURI)];
-  Submit(Args, AFromURI, Check, ACancel, AOnProgress, AOnDone, '', Compare);
+  Pres := '';
+  if APreserveTimestamps then
+    Pres := 'p';
+  Submit(['sh', '-c', ElevatedCopyScript, 'sh', FileUriToPath(AFromURI),
+    FileUriToPath(AToURI), Pres], AFromURI, Check, ACancel, AOnProgress,
+    AOnDone, '', Compare);
 end;
 
 procedure TElevatedFileVfs.MoveAsync(const AFromURI, AToURI: string;
@@ -312,12 +312,12 @@ var
 begin
   if not AOverwrite then
     Check := FileUriToPath(AToURI);
-  Submit(['mv', '-f', '-T', '--', FileUriToPath(AFromURI), FileUriToPath(AToURI)],
-    AFromURI, Check, ACancel, AOnProgress, AOnDone);
+  Submit(['sh', '-c', ElevatedMoveScript, 'sh', FileUriToPath(AFromURI),
+    FileUriToPath(AToURI)], AFromURI, Check, ACancel, AOnProgress, AOnDone);
 end;
 
-// The text goes to a temporary file the command copies over the target, so an
-// existing file keeps its owner and mode.
+// The text goes to a temporary file. The command copies an existing target
+// aside before writing into it and puts that copy back when the write fails.
 procedure TElevatedFileVfs.WriteTextAsync(const AURI, AText: string;
   AEncoding: TTextFileEncoding; ACancel: IJobCancelToken; AOnDone: TVfsBoolCallback);
 var
@@ -334,7 +334,7 @@ begin
       Exit;
     end;
   end;
-  Submit(['sh', '-c', 'cat "$1" > "$2"', 'sh', Stage, FileUriToPath(AURI)], AURI, '',
+  Submit(['sh', '-c', ElevatedWriteScript, 'sh', Stage, FileUriToPath(AURI)], AURI, '',
     ACancel, nil, AOnDone, Stage);
 end;
 

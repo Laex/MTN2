@@ -59,6 +59,33 @@ function MergeTreeInto(const AStaged, ADest: string; out AError: string): Boolea
 /// content back; where that fails too, the message names the kept copy.</summary>
 procedure RewriteFileSafely(const APath: string; const ABytes: TBytes);
 
+/// <summary>Writes AText as the whole content of APath, with the encoding's
+/// preamble, the same bytes TFile.WriteAllText would write. The previous
+/// content stays until the new bytes are on disk; a failed write puts it
+/// back and raises.</summary>
+procedure WriteTextFileSafely(const APath, AText: string; AEncoding: TEncoding);
+
+/// <summary>Shell program for an elevated write. $1 is a file that already
+/// holds the new bytes, $2 is the target. An existing target is copied aside
+/// first and put back when the write fails, so its owner and mode stay. A
+/// new file is written under another name and renamed into place.</summary>
+function ElevatedWriteScript: string;
+
+/// <summary>Shell program for an elevated copy. $1 is the source, $2 the
+/// destination, $3 is "p" when the source's mode and times are kept. An
+/// existing file is copied aside before it is replaced and put back when
+/// that fails. A new file is written under another name. A folder copied
+/// into a folder does this for each file, and a file only the destination
+/// holds stays.</summary>
+function ElevatedCopyScript: string;
+
+/// <summary>Shell program for an elevated move. $1 is the source, $2 the
+/// destination. On one mount the name is renamed. Another mount, including
+/// a second mount of the same disk, is written beside the destination and
+/// renamed into place, and the source is removed only after that. A failed
+/// move leaves both as they were.</summary>
+function ElevatedMoveScript: string;
+
 /// Asks the job's resolver what to do with a file that already exists at the
 /// destination. Without a resolver nothing changes and the caller's overwrite
 /// flag decides. Skip is reported as vecAlreadyExists, which CopyTree counts as
@@ -491,6 +518,129 @@ begin
   end;
   if Backup <> '' then
     System.SysUtils.DeleteFile(WinApiPath(Backup));
+end;
+
+procedure WriteTextFileSafely(const APath, AText: string; AEncoding: TEncoding);
+var
+  Preamble, Encoded, Bytes: TBytes;
+begin
+  if AEncoding = nil then
+    AEncoding := TEncoding.UTF8;
+  Preamble := AEncoding.GetPreamble;
+  Encoded := AEncoding.GetBytes(AText);
+  SetLength(Bytes, Length(Preamble) + Length(Encoded));
+  if Length(Preamble) > 0 then
+    Move(Preamble[0], Bytes[0], Length(Preamble));
+  if Length(Encoded) > 0 then
+    Move(Encoded[0], Bytes[Length(Preamble)], Length(Encoded));
+  RewriteFileSafely(APath, Bytes);
+end;
+
+function ElevatedWriteScript: string;
+begin
+  // status is taken from cat itself. The status of "if" would be success
+  // when the write failed and its branch was skipped.
+  Result :=
+    'if [ -f "$2" ] || [ -L "$2" ]; then ' +
+    'bak="$2.mtn-bak-$$"; rm -f -- "$bak" || exit $?; ' +
+    'cat "$2" > "$bak" || { status=$?; rm -f -- "$bak"; exit "$status"; }; ' +
+    'cat "$1" > "$2"; status=$?; ' +
+    'if [ "$status" -eq 0 ]; then rm -f -- "$bak"; exit 0; fi; ' +
+    'if cat "$bak" > "$2"; then rm -f -- "$bak"; exit "$status"; fi; ' +
+    'echo "the previous file is at $bak" >&2; exit "$status"; ' +
+    'elif [ -e "$2" ]; then echo "Not a file" >&2; exit 1; ' +
+    'else tmp="$2.mtn-new-$$"; rm -f -- "$tmp" || exit $?; ' +
+    'cat "$1" > "$tmp" && mv -f -- "$tmp" "$2"; status=$?; ' +
+    'rm -f -- "$tmp"; exit "$status"; fi';
+end;
+
+function ElevatedCopyScript: string;
+begin
+  // cp onto an existing file empties it first. The copy aside is what a
+  // failed cp puts back. A folder is staged inside the destination so a
+  // stopped copy does not leave a fragment under a real name.
+  Result :=
+    'src="$1"; dest="$2"; pres="$3"; ' +
+    'if [ -d "$src" ] && [ -d "$dest" ]; then ' +
+    'stage="$dest/.mtn-new-$$"; rm -rf -- "$stage" || exit $?; ' +
+    'mkdir -- "$stage" || exit $?; ' +
+    'if [ "$pres" = p ]; then cp -r -T -p -f -- "$src" "$stage"; ' +
+    'else cp -r -T -f -- "$src" "$stage"; fi; status=$?; ' +
+    'if [ "$status" -ne 0 ]; then rm -rf -- "$stage"; exit "$status"; fi; ' +
+    'find "$stage" -mindepth 1 -type d -exec sh -c ' +
+    '''mkdir -p -- "$2/${1#"$3"/}"'' _ {} "$dest" "$stage" \; && ' +
+    'find "$stage" -mindepth 1 ! -type d -exec sh -c ' +
+    '''to="$2/${1#"$3"/}"; ' +
+    'if [ -d "$to" ] && [ ! -L "$to" ]; then echo "Not the same kind" >&2; exit 1; fi; ' +
+    'if [ -e "$to" ] || [ -L "$to" ]; then ' +
+    'bak="$to.mtn-bak-$$"; rm -f -- "$bak" || exit $?; link=; ' +
+    'if [ -L "$to" ]; then link=1; cat "$to" > "$bak"; else cp -a -- "$to" "$bak"; fi; ' +
+    'st=$?; if [ "$st" -ne 0 ]; then rm -f -- "$bak"; exit "$st"; fi; ' +
+    'if [ "$4" = p ]; then cp -p -f -- "$1" "$to"; else cp -f -- "$1" "$to"; fi; st=$?; ' +
+    'if [ "$st" -eq 0 ]; then rm -f -- "$bak"; exit 0; fi; ' +
+    'if [ -n "$link" ]; then cat "$bak" > "$to"; else cp -a -- "$bak" "$to"; fi; ' +
+    'if [ $? -eq 0 ]; then rm -f -- "$bak"; exit "$st"; fi; ' +
+    'echo "the previous file is at $bak" >&2; exit "$st"; ' +
+    'else mv -f -- "$1" "$to"; fi'' _ {} "$dest" "$stage" "$pres" \;; ' +
+    'status=$?; rm -rf -- "$stage"; exit "$status"; ' +
+    'elif [ -e "$dest" ] && { [ -d "$src" ] || [ -d "$dest" ]; }; then ' +
+    'echo "Not the same kind" >&2; exit 1; ' +
+    'elif [ -f "$dest" ] || [ -L "$dest" ]; then ' +
+    'bak="$dest.mtn-bak-$$"; rm -f -- "$bak" || exit $?; link=; ' +
+    'if [ -L "$dest" ]; then link=1; cat "$dest" > "$bak"; else cp -a -- "$dest" "$bak"; fi; ' +
+    'status=$?; if [ "$status" -ne 0 ]; then rm -f -- "$bak"; exit "$status"; fi; ' +
+    'if [ "$pres" = p ]; then cp -r -T -p -f -- "$src" "$dest"; ' +
+    'else cp -r -T -f -- "$src" "$dest"; fi; status=$?; ' +
+    'if [ "$status" -eq 0 ]; then rm -f -- "$bak"; exit 0; fi; ' +
+    'if [ -n "$link" ]; then cat "$bak" > "$dest"; else cp -a -- "$bak" "$dest"; fi; ' +
+    'if [ $? -eq 0 ]; then rm -f -- "$bak"; else echo "the previous file is at $bak" >&2; fi; ' +
+    'exit "$status"; ' +
+    'elif [ -e "$dest" ]; then echo "Not a file" >&2; exit 1; ' +
+    'else tmp="$dest.mtn-new-$$"; rm -rf -- "$tmp" || exit $?; ' +
+    'if [ "$pres" = p ]; then cp -r -T -p -f -- "$src" "$tmp"; ' +
+    'else cp -r -T -f -- "$src" "$tmp"; fi; status=$?; ' +
+    'if [ "$status" -ne 0 ]; then rm -rf -- "$tmp"; exit "$status"; fi; ' +
+    'mv -f -T -- "$tmp" "$dest"; status=$?; ' +
+    'if [ "$status" -ne 0 ]; then rm -rf -- "$tmp"; fi; exit "$status"; fi';
+end;
+
+function ElevatedMoveScript: string;
+begin
+  // mv copies when rename is refused, and that copy can empty an existing
+  // file. Two mounts of one filesystem share a device id, so a hard link
+  // between the directories is the check. A cross-device failure writes
+  // beside the destination and renames into place. The source is removed
+  // only after that rename. A new name takes the device of the directory
+  // it will be created in, following a link.
+  Result :=
+    'src="$1"; dest="$2"; ' +
+    'if [ -d "$dest" ] && [ ! -L "$dest" ]; then ' +
+    'if [ ! -d "$src" ] || [ -L "$src" ]; then echo "Not the same kind" >&2; exit 1; fi; ' +
+    'if [ -n "$(find "$dest" -mindepth 1 -print -quit)" ]; then ' +
+    'echo "Directory not empty" >&2; exit 1; fi; fi; ' +
+    'srcdev=$(stat -c %d -- "$src") || exit $?; ' +
+    'srcmnt=$(stat -c %m -- "$src") || exit $?; ' +
+    'if [ -e "$dest" ] || [ -L "$dest" ]; then ' +
+    'destdev=$(stat -c %d -- "$dest") || exit $?; ' +
+    'destmnt=$(stat -c %m -- "$dest") || exit $?; ' +
+    'else parent=$(dirname -- "$dest"); ' +
+    'destdev=$(stat -L -c %d -- "$parent") || exit $?; ' +
+    'destmnt=$(stat -L -c %m -- "$parent") || exit $?; fi; ' +
+    'cross=0; ' +
+    'if [ "$srcdev" != "$destdev" ] || [ "$srcmnt" != "$destmnt" ]; then cross=1; ' +
+    'else probesrc=$(mktemp -- "$(dirname -- "$src")/.mtn-probe-XXXXXX"); ' +
+    'if [ "$probesrc" != "" ]; then ' +
+    'probedst=$(mktemp -u -- "$(dirname -- "$dest")/.mtn-probe-XXXXXX"); ' +
+    'err=$(LC_ALL=C ln -- "$probesrc" "$probedst" 2>&1); st=$?; ' +
+    'rm -f -- "$probesrc"; if [ "$st" -eq 0 ]; then rm -f -- "$probedst"; fi; ' +
+    'if [ "$st" -ne 0 ]; then case "$err" in *cross-device*) cross=1 ;; esac; fi; fi; fi; ' +
+    'if [ "$cross" -eq 0 ]; then mv -f -T -- "$src" "$dest"; exit $?; fi; ' +
+    'tmp="$dest.mtn-new-$$"; rm -rf -- "$tmp" || exit $?; ' +
+    'cp -a -- "$src" "$tmp"; status=$?; ' +
+    'if [ "$status" -ne 0 ]; then rm -rf -- "$tmp"; exit "$status"; fi; ' +
+    'mv -f -T -- "$tmp" "$dest"; status=$?; ' +
+    'if [ "$status" -ne 0 ]; then rm -rf -- "$tmp"; exit "$status"; fi; ' +
+    'rm -rf -- "$src"; exit $?';
 end;
 
 procedure AskFileConflict(const ASrc: string; var ADst: string;

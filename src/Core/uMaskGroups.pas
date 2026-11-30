@@ -50,7 +50,7 @@ implementation
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.JSON, System.Character,
   System.Generics.Collections, System.Generics.Defaults,
-  uConfigLocation;
+  uConfigLocation, uVfsUtils;
 
 const
   cFileName = 'maskgroups.json';
@@ -239,7 +239,7 @@ function WriteRoot(ARoot: TJSONObject): Boolean;
 begin
   try
     ForceDirectories(ExtractFilePath(FilePath));
-    TFile.WriteAllText(FilePath, ARoot.Format(2), TEncoding.UTF8);
+    WriteTextFileSafely(FilePath, ARoot.Format(2), TEncoding.UTF8);
     Result := True;
   except
     Result := False;

@@ -227,7 +227,7 @@ function PluginListDisplayLabel(const APluginId, APluginDir: string): string;
 implementation
 
 uses
-  System.IOUtils, System.JSON, System.Math, System.Generics.Collections, uConfigLocation;
+  System.IOUtils, System.JSON, System.Math, System.Generics.Collections, uConfigLocation, uVfsUtils;
 
 procedure ClearManifest(out AManifest: TPluginManifest);
 begin
@@ -801,7 +801,7 @@ begin
       for Id in AIds do
         Arr.Add(Id);
       Root.AddPair('allow', Arr);
-      TFile.WriteAllText(Path, Root.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(Path, Root.ToJSON, TEncoding.UTF8);
     finally
       Root.Free;
     end;
@@ -856,7 +856,7 @@ begin
         Arr.Add(Id);
       Root.AddPair('order', Arr);
       TDirectory.CreateDirectory(ExtractFilePath(AFileName));
-      TFile.WriteAllText(AFileName, Root.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(AFileName, Root.ToJSON, TEncoding.UTF8);
     finally
       Root.Free;
     end;
@@ -912,7 +912,7 @@ begin
         Arr.Add(Id);
       Root.AddPair('disabled', Arr);
       TDirectory.CreateDirectory(ExtractFilePath(AFileName));
-      TFile.WriteAllText(AFileName, Root.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(AFileName, Root.ToJSON, TEncoding.UTF8);
     finally
       Root.Free;
     end;

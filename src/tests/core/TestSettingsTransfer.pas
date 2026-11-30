@@ -16,6 +16,7 @@ type
     [Test] procedure TestRoundTrip;
     [Test] procedure TestRejectsForeignZip;
     [Test] procedure TestIgnoresUnknownEntries;
+    [Test] procedure TestStopsWhenTheBackupCannotBeWritten;
   end;
 
 implementation
@@ -169,6 +170,34 @@ begin
     if TFile.Exists(ZipPath) then
       TFile.Delete(ZipPath);
     TDirectory.Delete(Root, True);
+  end;
+end;
+
+procedure TTestSettingsTransfer.TestStopsWhenTheBackupCannotBeWritten;
+var
+  Src, Dst, ZipPath, Err, Session: string;
+  Count: Integer;
+begin
+  Src := MakeDir('baksrc');
+  Dst := MakeDir('bakdst');
+  ZipPath := TPath.Combine(TPath.GetTempPath, 'mtn2-settings-backup-fail.zip');
+  Session := TPath.Combine(Dst, 'session.json');
+  try
+    PutFile(Src, 'session.json', '{"a":1}');
+    Assert.IsTrue(ExportSettingsFrom(Src, ZipPath, Count, Err), 'export ' + Err);
+    PutFile(Dst, 'session.json', '{"old":true}');
+    // The export builds the backup beside this name and swaps it in at the end.
+    TDirectory.CreateDirectory(TPath.Combine(Dst, 'settings-backup.zip.mtntmp'));
+    Assert.IsFalse(ImportSettingsInto(ZipPath, Dst, Count, Err),
+      'import without a backup');
+    Assert.AreNotEqual('', Err, 'the reason is given');
+    Assert.AreEqual('{"old":true}', TFile.ReadAllText(Session, TEncoding.UTF8),
+      'the live file stays');
+  finally
+    if TFile.Exists(ZipPath) then
+      TFile.Delete(ZipPath);
+    TDirectory.Delete(Src, True);
+    TDirectory.Delete(Dst, True);
   end;
 end;
 

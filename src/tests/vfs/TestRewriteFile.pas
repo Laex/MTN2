@@ -18,9 +18,11 @@ type
     [Setup] procedure Setup;
     [TearDown] procedure TearDown;
     [Test] procedure LongerAndShorterContentReplaceTheFile;
+    [Test] procedure TextKeepsTheEncodingPreamble;
     {$IFDEF MSWINDOWS}
     [Test] procedure ExtraStreamsStay;
     [Test] procedure FailedWriteLeavesThePreviousContent;
+    [Test] procedure FailedTextWriteLeavesThePreviousContent;
     {$ENDIF}
   end;
 
@@ -60,6 +62,30 @@ begin
   Assert.AreEqual(1, Integer(Length(TDirectory.GetFiles(FRoot))), 'no copy is left');
 end;
 
+procedure TTestRewriteFile.TextKeepsTheEncodingPreamble;
+var
+  Bytes: TBytes;
+  Enc: TEncoding;
+begin
+  WriteTextFileSafely(FPath, 'a longer content', TEncoding.UTF8);
+  Bytes := TFile.ReadAllBytes(FPath);
+  Assert.IsTrue(Length(Bytes) >= 3, 'the preamble is written');
+  Assert.AreEqual($EF, Integer(Bytes[0]));
+  Assert.AreEqual($BB, Integer(Bytes[1]));
+  Assert.AreEqual($BF, Integer(Bytes[2]));
+  Assert.AreEqual('a longer content', TFile.ReadAllText(FPath, TEncoding.UTF8));
+  Enc := TUTF8Encoding.Create(False);
+  try
+    WriteTextFileSafely(FPath, 'ab', Enc);
+  finally
+    Enc.Free;
+  end;
+  Bytes := TFile.ReadAllBytes(FPath);
+  Assert.IsTrue((Length(Bytes) = 0) or (Bytes[0] <> $EF), 'no preamble');
+  Assert.AreEqual('ab', Content);
+  Assert.AreEqual(1, Integer(Length(TDirectory.GetFiles(FRoot))), 'no copy is left');
+end;
+
 {$IFDEF MSWINDOWS}
 procedure TTestRewriteFile.ExtraStreamsStay;
 var
@@ -92,6 +118,29 @@ begin
         procedure
         begin
           RewriteFileSafely(FPath, Bytes);
+        end);
+    finally
+      UnlockFile(Holder.Handle, 100, 0, 100, 0);
+    end;
+  finally
+    Holder.Free;
+  end;
+  Assert.AreEqual('previous', Content);
+  Assert.AreEqual(1, Integer(Length(TDirectory.GetFiles(FRoot))), 'no copy is left');
+end;
+
+procedure TTestRewriteFile.FailedTextWriteLeavesThePreviousContent;
+var
+  Holder: TFileStream;
+begin
+  Holder := TFileStream.Create(FPath, fmOpenRead or fmShareDenyNone);
+  try
+    Assert.IsTrue(LockFile(Holder.Handle, 100, 0, 100, 0));
+    try
+      Assert.WillRaiseAny(
+        procedure
+        begin
+          WriteTextFileSafely(FPath, StringOfChar('x', 200), TEncoding.UTF8);
         end);
     finally
       UnlockFile(Holder.Handle, 100, 0, 100, 0);

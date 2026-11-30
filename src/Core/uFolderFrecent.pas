@@ -29,7 +29,7 @@ implementation
 uses
   System.Classes, System.IOUtils, System.JSON, System.Generics.Collections,
   System.Generics.Defaults, System.DateUtils, System.Math,
-  uConfigLocation, uVfsTypes;
+  uConfigLocation, uVfsTypes, uVfsUtils;
 
 type
   TFrecentEntry = record
@@ -140,7 +140,7 @@ begin
       Arr.AddElement(Obj);
     end;
     try
-      TFile.WriteAllText(GetConfigFilePath(cFileName), Arr.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(GetConfigFilePath(cFileName), Arr.ToJSON, TEncoding.UTF8);
     except
       // The ranking is a convenience: a read-only settings folder must not
       // break navigation.

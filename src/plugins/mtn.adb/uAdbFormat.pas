@@ -85,7 +85,10 @@ function KindScript(const APath: string): string;
 function MkdirScript(const APath: string): string;
 function RemoveScript(const APath: string): string;
 function MoveScript(const AFrom, ATo: string): string;
-/// <summary>AMergeDirs copies the content of the folder AFrom into ATo.</summary>
+/// <summary>Copies AFrom onto ATo. The new data is written beside the
+/// destination and renamed into place, so a copy that stops leaves the
+/// previous file whole. AMergeDirs does that for each file of the folder
+/// AFrom, and leaves files that only ATo holds.</summary>
 function CopyScript(const AFrom, ATo: string; AMergeDirs: Boolean): string;
 /// <summary>Prints the file in base64, so binary data survives the text channel;
 /// AMaxBytes > 0 limits it to the head of the file.</summary>
@@ -258,14 +261,52 @@ begin
   Result := 'mv -f ' + ShellQuote(AFrom) + ' ' + ShellQuote(ATo);
 end;
 
-function CopyScript(const AFrom, ATo: string; AMergeDirs: Boolean): string;
+function StagingPath(const ATo: string): string;
 var
-  From: string;
+  G: TGUID;
 begin
-  From := AFrom;
+  CreateGUID(G);
+  Result := ATo + '.mtn-new-' + Copy(GUIDToString(G), 2, 8);
+end;
+
+// cp onto an existing file empties it first. The new bytes go to a sibling
+// and take the name with mv, which replaces a file in one step.
+function ReplaceScript(const AFrom, ATo: string): string;
+var
+  Staged: string;
+begin
+  Staged := StagingPath(ATo);
+  Result := 'rm -rf ' + ShellQuote(Staged) +
+    ' && cp -R ' + ShellQuote(AFrom) + ' ' + ShellQuote(Staged) +
+    ' && mv -f ' + ShellQuote(Staged) + ' ' + ShellQuote(ATo) +
+    '; status=$?; rm -rf ' + ShellQuote(Staged) + '; exit $status';
+end;
+
+// A folder copied into another keeps the files that only the destination
+// holds. Each file is still renamed into place, so one that was already
+// there is not emptied before its replacement exists.
+function MergeScript(const AFrom, ATo: string): string;
+var
+  Stage: string;
+begin
+  Stage := StagingPath(ATo);
+  Result := 'stage=' + ShellQuote(Stage) + '; to=' + ShellQuote(ATo) + '; ' +
+    'rm -rf "$stage" && mkdir "$stage" && cp -R ' +
+    ShellQuote(JoinDevicePath(AFrom, '.')) + ' "$stage"; status=$?; ' +
+    'if [ "$status" -ne 0 ]; then rm -rf "$stage"; exit "$status"; fi; ' +
+    'find "$stage" -mindepth 1 -type d -exec sh -c ' +
+    '''mkdir -p -- "$2/${1#"$3"/}"'' _ {} "$to" "$stage" \; && ' +
+    'find "$stage" -mindepth 1 ! -type d -exec sh -c ' +
+    '''mv -f -- "$1" "$2/${1#"$3"/}"'' _ {} "$to" "$stage" \; ; ' +
+    'status=$?; rm -rf "$stage"; exit "$status"';
+end;
+
+function CopyScript(const AFrom, ATo: string; AMergeDirs: Boolean): string;
+begin
   if AMergeDirs then
-    From := JoinDevicePath(From, '.');
-  Result := 'cp -R ' + ShellQuote(From) + ' ' + ShellQuote(ATo);
+    Result := MergeScript(AFrom, ATo)
+  else
+    Result := ReplaceScript(AFrom, ATo);
 end;
 
 function ReadScript(const APath: string; AMaxBytes: Int64): string;

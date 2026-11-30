@@ -24,7 +24,8 @@ function PlatformUnpackPackage(const APackage, AStagingDir: string;
   out AError: string): Boolean;
 
 /// <summary>Renames or moves a file, also across volumes. With AReplace an
-/// existing destination is overwritten; without it the move fails instead.</summary>
+/// existing destination is overwritten; without it the move fails instead.
+/// The previous destination stays until the new file replaces it.</summary>
 function PlatformMoveFile(const ASource, ADest: string; AReplace: Boolean;
   out AError: string): Boolean;
 
@@ -51,7 +52,8 @@ procedure PlatformWaitForProcess(APid: Cardinal; ATimeoutMs: Cardinal);
 implementation
 
 uses
-  System.SysUtils, System.IOUtils, System.Zip, Winapi.Windows, uVfsTypes;
+  System.SysUtils, System.IOUtils, System.Zip, Winapi.Windows, uVfsTypes,
+  uPlatformFileOps;
 
 function PlatformFileVersion(const AExeFile: string): string;
 var
@@ -119,20 +121,116 @@ begin
   end;
 end;
 
+function MovePathExists(const APath: string): Boolean;
+var
+  Attr: DWORD;
+begin
+  Attr := GetFileAttributes(PChar(WinApiPath(APath)));
+  Result := Attr <> INVALID_FILE_ATTRIBUTES;
+end;
+
+function PlainFile(const APath: string): Boolean;
+var
+  Attr: DWORD;
+begin
+  Attr := GetFileAttributes(PChar(WinApiPath(APath)));
+  Result := (Attr <> INVALID_FILE_ATTRIBUTES) and
+    (Attr and (FILE_ATTRIBUTE_DIRECTORY or FILE_ATTRIBUTE_REPARSE_POINT) = 0);
+end;
+
+function FlushCopied(const APath: string; out ACode: DWORD): Boolean;
+var
+  Handle: THandle;
+begin
+  ACode := 0;
+  Handle := CreateFile(PChar(WinApiPath(APath)), GENERIC_WRITE, FILE_SHARE_READ,
+    nil, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+  if Handle = INVALID_HANDLE_VALUE then
+  begin
+    ACode := GetLastError;
+    Exit(False);
+  end;
+  Result := FlushFileBuffers(Handle);
+  if not Result then
+    ACode := GetLastError;
+  CloseHandle(Handle);
+end;
+
 function PlatformMoveFile(const ASource, ADest: string; AReplace: Boolean;
   out AError: string): Boolean;
 var
-  Flags: DWORD;
+  Flags, Code: DWORD;
+  Staged: string;
+  I: Integer;
 begin
   AError := '';
-  if AReplace then
-    Flags := MOVEFILE_REPLACE_EXISTING or MOVEFILE_COPY_ALLOWED
-  else
-    Flags := 0;
   // WinApiPath keeps long paths working and a space or dot at the end of a name.
-  Result := MoveFileEx(PChar(WinApiPath(ASource)), PChar(WinApiPath(ADest)), Flags);
-  if not Result then
-    AError := SysErrorMessage(GetLastError);
+  // A rename that changes only the letter case finds the source itself under
+  // the new name. Without REPLACE_EXISTING, MoveFileEx still refuses any other
+  // file there.
+  if (not AReplace) and MovePathExists(ADest) and
+    not PlatformIsCaseOnlyRename(ASource, ADest) then
+  begin
+    AError := SysErrorMessage(ERROR_ALREADY_EXISTS);
+    Exit(False);
+  end;
+  Flags := 0;
+  if AReplace then
+    Flags := MOVEFILE_REPLACE_EXISTING;
+  // COPY_ALLOWED would copy onto an existing file and can empty it before the
+  // copy finishes. A rename is one step. Across volumes a file is copied
+  // beside the destination and that copy is renamed into place. A folder is
+  // not copied over; the destination stays.
+  if MoveFileEx(PChar(WinApiPath(ASource)), PChar(WinApiPath(ADest)), Flags) then
+    Exit(True);
+  Code := GetLastError;
+  if (Code <> ERROR_NOT_SAME_DEVICE) or not PlainFile(ASource) then
+  begin
+    AError := SysErrorMessage(Code);
+    Exit(False);
+  end;
+  Staged := '';
+  for I := 0 to 99 do
+  begin
+    if I = 0 then
+      Staged := ADest + '.mtntmp'
+    else
+      Staged := ADest + '.mtntmp' + IntToStr(I);
+    if not MovePathExists(Staged) then
+      Break;
+    Staged := '';
+  end;
+  if Staged = '' then
+  begin
+    AError := SysErrorMessage(ERROR_ALREADY_EXISTS);
+    Exit(False);
+  end;
+  if not CopyFile(PChar(WinApiPath(ASource)), PChar(WinApiPath(Staged)), True) then
+  begin
+    Code := GetLastError;
+    DeleteFile(PChar(WinApiPath(Staged)));
+    AError := SysErrorMessage(Code);
+    Exit(False);
+  end;
+  if not FlushCopied(Staged, Code) then
+  begin
+    DeleteFile(PChar(WinApiPath(Staged)));
+    AError := SysErrorMessage(Code);
+    Exit(False);
+  end;
+  if not MoveFileEx(PChar(WinApiPath(Staged)), PChar(WinApiPath(ADest)), Flags) then
+  begin
+    Code := GetLastError;
+    DeleteFile(PChar(WinApiPath(Staged)));
+    AError := SysErrorMessage(Code);
+    Exit(False);
+  end;
+  // The new bytes are already at the destination. A source that cannot be
+  // removed is a second copy of those bytes; reporting failure here would make
+  // the caller put the previous file back over a destination that is already
+  // the new one, and that put-back refuses to replace it.
+  DeleteFile(PChar(WinApiPath(ASource)));
+  Result := True;
 end;
 
 function PlatformUpdatesManagedByPackage(const AAppDir: string): Boolean;

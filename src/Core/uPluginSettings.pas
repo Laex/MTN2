@@ -46,7 +46,7 @@ procedure SetPluginSettingsDirectory(const ADir: string);
 implementation
 
 uses
-  System.Classes, System.IOUtils, System.JSON, uConfigLocation;
+  System.Classes, System.IOUtils, System.JSON, uConfigLocation, uVfsUtils;
 
 type
   TConfigureEntry = record
@@ -159,7 +159,7 @@ begin
       Root.AddPair(Pair.Key, Pair.Value);
     try
       TDirectory.CreateDirectory(ExtractFilePath(Path));
-      TFile.WriteAllText(Path, Root.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(Path, Root.ToJSON, TEncoding.UTF8);
       Result := True;
     except
       // An unwritable settings folder leaves the value for this run only.

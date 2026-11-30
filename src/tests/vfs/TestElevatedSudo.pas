@@ -25,6 +25,9 @@ type
     [Test] procedure OperationsAskForThePasswordFirst;
     [Test] procedure RefusedPasswordFailsTheOperation;
     [Test] procedure CopyKeepsAnExistingTargetUnlessOverwriting;
+    [Test] procedure WriteCopiesTheFileBeforeReplacingIt;
+    [Test] procedure CopyScriptKeepsThePreviousFileUntilTheNewOneIsInPlace;
+    [Test] procedure MoveScriptLeavesTheDestinationUntilTheNewCopyIsInPlace;
   end;
 
 implementation
@@ -32,7 +35,7 @@ implementation
 uses
   System.SysUtils, System.Classes, System.IOUtils,
   uPlatformPaths, uPlatformProcess, uPlatformFileAttr, uFileAttrTypes, uVfsTypes,
-  uTextEncoding, uElevatedVfs;
+  uTextEncoding, uElevatedVfs, uVfsUtils;
 
 const
   cFakeSudo =
@@ -270,6 +273,61 @@ begin
     Vfs.Shutdown;
     Keep := nil;
   end;
+end;
+
+procedure TTestElevatedSudo.WriteCopiesTheFileBeforeReplacingIt;
+var
+  Script: string;
+  BackupAt, WriteAt: Integer;
+begin
+  Script := ElevatedWriteScript;
+  BackupAt := Pos('cat "$2" > "$bak"', Script);
+  WriteAt := Pos('cat "$1" > "$2"', Script);
+  Assert.IsTrue(BackupAt > 0, Script);
+  Assert.IsTrue(WriteAt > BackupAt, Script);
+  Assert.IsTrue(Pos('cat "$1" > "$2"; status=$?', Script) > 0, Script);
+  Assert.IsTrue(Pos('cat "$bak" > "$2"', Script) > WriteAt, Script);
+  Assert.IsTrue(Script.Contains('cat "$1" > "$tmp" && mv -f -- "$tmp" "$2"'), Script);
+  Assert.IsFalse(Script.StartsWith('cat "$1" > "$2"'), Script);
+end;
+
+procedure TTestElevatedSudo.CopyScriptKeepsThePreviousFileUntilTheNewOneIsInPlace;
+var
+  Script: string;
+  BackupAt, ReplaceAt: Integer;
+begin
+  Script := ElevatedCopyScript;
+  BackupAt := Pos('cp -a -- "$dest" "$bak"', Script);
+  ReplaceAt := Pos('cp -r -T -f -- "$src" "$dest"', Script);
+  Assert.IsTrue(BackupAt > 0, Script);
+  Assert.IsTrue((ReplaceAt > BackupAt) and
+    (Pos('cp -a -- "$bak" "$dest"', Script) > ReplaceAt), Script);
+  Assert.IsTrue(Script.Contains('stage="$dest/.mtn-new-$$"'), Script);
+  Assert.IsTrue(Script.Contains('cp -a -- "$to" "$bak"'), Script);
+  Assert.IsTrue(Script.Contains('mv -f -T -- "$tmp" "$dest"'), Script);
+  Assert.IsFalse(Script.StartsWith('cp '), Script);
+end;
+
+procedure TTestElevatedSudo.MoveScriptLeavesTheDestinationUntilTheNewCopyIsInPlace;
+var
+  Script: string;
+  RenameAt, CopyAt: Integer;
+begin
+  Script := ElevatedMoveScript;
+  RenameAt := Pos('mv -f -T -- "$src" "$dest"', Script);
+  CopyAt := Pos('cp -a -- "$src" "$tmp"', Script);
+  Assert.IsTrue(RenameAt > 0, Script);
+  Assert.IsTrue((Pos('stat -c %d -- "$src"', Script) > 0) and
+    (Pos('stat -c %d -- "$src"', Script) < RenameAt), Script);
+  Assert.IsTrue((Pos('stat -c %m -- "$src"', Script) > 0) and
+    (Pos('stat -c %m -- "$src"', Script) < RenameAt), Script);
+  Assert.IsTrue((Pos('*cross-device*', Script) > 0) and
+    (Pos('*cross-device*', Script) < RenameAt), Script);
+  Assert.IsTrue(Script.Contains('stat -L -c %d -- "$parent"'), Script);
+  Assert.IsTrue((CopyAt > RenameAt) and
+    (Pos('mv -f -T -- "$tmp" "$dest"', Script) > CopyAt), Script);
+  Assert.IsTrue(Pos('rm -rf -- "$src"', Script) > CopyAt, Script);
+  Assert.IsFalse(Script.StartsWith('mv '), Script);
 end;
 
 initialization

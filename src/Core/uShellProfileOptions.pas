@@ -73,7 +73,7 @@ implementation
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.JSON,
   System.Generics.Collections, System.Generics.Defaults, uConfigLocation,
-  uShellProfiles, uStrings;
+  uShellProfiles, uStrings, uVfsUtils;
 
 const
   cFileName = 'shellprofiles.json';
@@ -173,7 +173,7 @@ begin
         Envs.AddPair(EnvPair.Key, EnvPair.Value);
     try
       ForceDirectories(ExtractFilePath(Path));
-      TFile.WriteAllText(Path, Root.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(Path, Root.ToJSON, TEncoding.UTF8);
     except
       // An unwritable settings folder only loses persistence; the options
       // stay in effect for this run.

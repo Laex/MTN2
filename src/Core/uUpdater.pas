@@ -161,7 +161,7 @@ uses
   uPlatformInfo,
   uPlatformUpdate, System.Math, System.IOUtils, System.JSON, System.Hash, System.Generics.Collections,
   System.DateUtils, System.Net.HttpClient, System.Net.URLClient,
-  uSession;
+  uSession, uVfsUtils;
 
 function TryParseVersion(const AText: string; out AMajor, AMinor, APatch: Integer): Boolean;
 var
@@ -856,7 +856,7 @@ procedure SaveUpdateSettings(const ASettings: TUpdateSettings);
 begin
   try
     ForceDirectories(ExtractFileDir(UpdateSettingsFile));
-    TFile.WriteAllText(UpdateSettingsFile, UpdateSettingsToJson(ASettings), TEncoding.UTF8);
+    WriteTextFileSafely(UpdateSettingsFile, UpdateSettingsToJson(ASettings), TEncoding.UTF8);
   except
     // settings are a convenience; never fail the caller over them
   end;

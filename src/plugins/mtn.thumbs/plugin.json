@@ -3,6 +3,13 @@
   "name": "Thumbnails",
   "version": "0.1.0",
   "abi": 1,
+  "declarative": true,
+  "commands": [
+    {"id": "thumbs.open"}
+  ],
+  "menuItems": [
+    {"id": "thumbs.open", "caption": {"en": "Thumbnails of the folder", "ru": "Миниатюры папки"}, "priority": 73}
+  ],
   "description": {
     "en": "Shows the pictures of the folder in the active panel as a sheet of thumbnails (Plugins menu). Arrows move, Enter or a double click opens the picture.",
     "ru": "Показывает картинки папки активной панели листом миниатюр (меню «Плагины»). Стрелки перемещают, Enter или двойной щелчок открывает картинку."

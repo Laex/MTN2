@@ -22,7 +22,7 @@ implementation
 
 uses
   System.IOUtils, System.JSON, System.Generics.Collections,
-  uConfigLocation, uVfsTypes;
+  uConfigLocation, uVfsTypes, uVfsUtils;
 
 var
   GLoaded: Boolean = False;
@@ -97,7 +97,7 @@ begin
   try
     for I := 0 to GUris.Count - 1 do
       Arr.Add(GUris[I]);
-    TFile.WriteAllText(Path, Arr.ToJSON, TEncoding.UTF8);
+    WriteTextFileSafely(Path, Arr.ToJSON, TEncoding.UTF8);
   finally
     Arr.Free;
   end;

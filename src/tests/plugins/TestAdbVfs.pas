@@ -33,6 +33,7 @@ type
     [Test] procedure TestRenameMovesOnTheDevice;
     [Test] procedure TestRenameOntoAnExistingNameIsRefused;
     [Test] procedure TestCopyBetweenDevicesIsNotSupported;
+    [Test] procedure CopyOnDeviceKeepsTheFileUntilTheNewOneIsInPlace;
   end;
 
 implementation
@@ -455,6 +456,39 @@ begin
   Assert.AreEqual(Int64(Ord(verNotSupported)), Copy_('adb:///dev1/sdcard/a', 'adb:///dev2/sdcard/a', 1));
   Assert.AreEqual(Int64(Ord(verNotSupported)), Move_('adb:///dev1/sdcard/a', 'adb:///dev2/sdcard/a', 1));
   Assert.AreEqual(0, Integer(Length(GCalls)));
+end;
+
+procedure TTestAdbVfs.CopyOnDeviceKeepsTheFileUntilTheNewOneIsInPlace;
+begin
+  GReply := function(ALine: string): string
+    begin
+      if ALine.Contains(' shell if ') then
+        Result := 'f'#10
+      else
+        Result := '';
+    end;
+  Assert.AreEqual(Int64(Ord(verAlreadyExists)),
+    Copy_('adb:///dev1/sdcard/from', 'adb:///dev1/sdcard/to', 0));
+  Assert.IsFalse(Called(' cp '));
+  Assert.AreEqual(Int64(Ord(verOk)),
+    Copy_('adb:///dev1/sdcard/from', 'adb:///dev1/sdcard/to', 1));
+  Assert.IsTrue(LastCall.Contains('cp -R ''/sdcard/from'' ''/sdcard/to.mtn-new-'), LastCall);
+  Assert.IsTrue(LastCall.Contains(' && mv -f '), LastCall);
+  Assert.IsFalse(LastCall.Contains('cp -R ''/sdcard/from'' ''/sdcard/to'''), LastCall);
+
+  GCalls := nil;
+  GReply := function(ALine: string): string
+    begin
+      if ALine.Contains(' shell if ') then
+        Result := 'd'#10
+      else
+        Result := '';
+    end;
+  Assert.AreEqual(Int64(Ord(verOk)),
+    Copy_('adb:///dev1/sdcard/from', 'adb:///dev1/sdcard/to', 1));
+  Assert.IsTrue(LastCall.Contains('cp -R ''/sdcard/from/.'' "$stage"'), LastCall);
+  Assert.IsTrue(LastCall.Contains('mv -f -- '), LastCall);
+  Assert.IsFalse(LastCall.Contains('cp -R ''/sdcard/from/.'' ''/sdcard/to'''), LastCall);
 end;
 
 procedure TTestAdbVfs.FailedPullKeepsTheFileItWasToReplace;

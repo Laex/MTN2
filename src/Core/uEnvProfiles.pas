@@ -83,7 +83,7 @@ implementation
 
 uses
   System.SysUtils, System.StrUtils, System.IOUtils, System.JSON,
-  System.Generics.Collections, uConfigLocation, uShellProfiles;
+  System.Generics.Collections, uConfigLocation, uShellProfiles, uVfsUtils;
 
 const
   cEnvProfilesFile = 'environment.json';
@@ -343,7 +343,7 @@ begin
       Dir := ExtractFilePath(APath);
       if Dir <> '' then
         ForceDirectories(Dir);
-      TFile.WriteAllText(APath, Root.Format(2), TEncoding.UTF8);
+      WriteTextFileSafely(APath, Root.Format(2), TEncoding.UTF8);
       Result := True;
     except
       { leave Result = False }

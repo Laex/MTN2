@@ -28,8 +28,10 @@ function IsImportableEntry(const AEntryName: string): Boolean;
 /// the number of settings files written.</summary>
 function ExportSettingsFrom(const ASourceDir, AZipPath: string; out ACount: Integer;
   out AError: string): Boolean;
-/// <summary>Reads AZipPath and writes its settings into ATargetDir; the files
-/// it replaces are first saved as ATargetDir\settings-backup.zip.</summary>
+/// <summary>Reads AZipPath and writes its settings into ATargetDir. The files
+/// it replaces are first saved as ATargetDir\settings-backup.zip; when that
+/// backup cannot be written, nothing is replaced. A file is written only
+/// after its archive entry has been read in full.</summary>
 function ImportSettingsInto(const AZipPath, ATargetDir: string; out ACount: Integer;
   out AError: string): Boolean;
 
@@ -152,6 +154,7 @@ var
   I, Dummy: Integer;
   Name, Dest, Root, BackupErr: string;
   HasMarker: Boolean;
+  Bytes: TBytes;
 begin
   Result := False;
   ACount := 0;
@@ -176,11 +179,19 @@ begin
         Exit;
       end;
       // What is replaced is kept: one step back if the import was a mistake.
-      // (Not when the zip being imported is that backup itself.)
+      // (Not when the zip being imported is that backup itself.) A failed
+      // backup stops the import, so the live files are not replaced with
+      // nothing to restore them from.
       if not SameText(TPath.GetFullPath(AZipPath),
          TPath.GetFullPath(TPath.Combine(ATargetDir, cBackupName))) then
-        ExportSettingsFrom(ATargetDir, TPath.Combine(ATargetDir, cBackupName), Dummy,
-          BackupErr);
+        if not ExportSettingsFrom(ATargetDir,
+          TPath.Combine(ATargetDir, cBackupName), Dummy, BackupErr) then
+        begin
+          AError := BackupErr;
+          if AError = '' then
+            AError := 'Could not save the current settings';
+          Exit;
+        end;
       for I := 0 to Zip.FileCount - 1 do
       begin
         Name := StringReplace(Zip.FileNames[I], '\', '/', [rfReplaceAll]);
@@ -191,7 +202,10 @@ begin
         if not Dest.StartsWith(Root, True) then
           Continue;
         ForceDirectories(ExtractFilePath(Dest));
-        Zip.Extract(I, ExtractFilePath(Dest), False);
+        // Read checks the entry's size and checksum before the destination
+        // is touched, so a short or damaged entry leaves the file as it was.
+        Zip.Read(I, Bytes);
+        RewriteFileSafely(Dest, Bytes);
         Inc(ACount);
       end;
     finally

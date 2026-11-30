@@ -54,7 +54,7 @@ procedure SshConnectionsResetForTests;
 implementation
 
 uses
-  System.IOUtils, System.JSON, System.Generics.Collections, uConfigLocation;
+  System.IOUtils, System.JSON, System.Generics.Collections, uConfigLocation, uVfsUtils;
 
 const
   cFileName = 'sshconnections.json';
@@ -141,7 +141,7 @@ begin
     for I := 0 to GItems.Count - 1 do
       Arr.AddElement(ConnToJson(GItems[I]));
     ForceDirectories(ExtractFilePath(Path));
-    TFile.WriteAllText(Path, Root.ToJSON, TEncoding.UTF8);
+    WriteTextFileSafely(Path, Root.ToJSON, TEncoding.UTF8);
   finally
     Root.Free;
   end;

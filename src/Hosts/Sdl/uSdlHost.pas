@@ -39,7 +39,7 @@ uses
   uCoreTimer, uHostShell, uPlatformInfo, uPlatformFonts, uPlatformProcess,
   uSdlApi, uSdlInput, uGlyphSource, uFreeTypeGlyphs, uPixelGrid, uPixelBlit,
   uPngWriter, uOverlayRenderer, uOverlayModel, uConfigLocation, uSdlClipboard,
-  uSdlImage, uShellIcons, uSdlSurfaceMouse, uThemeTypes, uInstanceSocket, uDesktopEntry;
+  uSdlImage, uShellIcons, uSdlSurfaceMouse, uThemeTypes, uInstanceSocket, uDesktopEntry, uVfsUtils;
 
 const
   cDefaultFontSize = 16;
@@ -155,7 +155,7 @@ begin
     Obj.AddPair('fontSize', TJSONNumber.Create(ASize));
     try
       ForceDirectories(GetConfigDirectory);
-      TFile.WriteAllText(WindowSettingsFile, Obj.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(WindowSettingsFile, Obj.ToJSON, TEncoding.UTF8);
     except
       // A settings file that cannot be written only loses the remembered size.
     end;

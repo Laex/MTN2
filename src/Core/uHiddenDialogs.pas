@@ -16,7 +16,7 @@ function DialogValuesChecked(const AValuesJson, AId: string): Boolean;
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.IOUtils, System.JSON, uConfigLocation;
+  System.SysUtils, System.Classes, System.IOUtils, System.JSON, uConfigLocation, uVfsUtils;
 
 const
   cFileName = 'hidden-dialogs.json';
@@ -69,7 +69,7 @@ begin
       for I := 0 to AIds.Count - 1 do
         Arr.Add(AIds[I]);
       ForceDirectories(ExtractFileDir(Path));
-      TFile.WriteAllText(Path, Arr.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(Path, Arr.ToJSON, TEncoding.UTF8);
     finally
       Arr.Free;
     end;

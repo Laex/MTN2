@@ -24,7 +24,7 @@ function StoreDescription(const ADir, AName, ADescription: string): Boolean;
 implementation
 
 uses
-  System.IOUtils, uVfsTypes;
+  System.IOUtils, uVfsTypes, uVfsUtils;
 
 const
   cFileName = 'Descript.ion';
@@ -216,7 +216,7 @@ begin
       Bytes := Enc.GetBytes(Text);
       if HasBom then
         Bytes := Enc.GetPreamble + Bytes;
-      TFile.WriteAllBytes(Path, Bytes);
+      RewriteFileSafely(Path, Bytes);
       Result := True;
     except
       Result := False;

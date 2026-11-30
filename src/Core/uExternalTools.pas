@@ -48,7 +48,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, System.JSON,
-  uConfigLocation, uUserAssociations;
+  uConfigLocation, uUserAssociations, uVfsUtils;
 
 function ResolveExternalLaunch(const ATools: TExternalTools; AEdit: Boolean;
   const AFilePath: string): TExternalLaunch;
@@ -115,7 +115,7 @@ begin
       Dir := ExtractFilePath(APath);
       if Dir <> '' then
         ForceDirectories(Dir);
-      TFile.WriteAllText(APath, Root.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(APath, Root.ToJSON, TEncoding.UTF8);
       Result := True;
     except
       { leave Result = False }

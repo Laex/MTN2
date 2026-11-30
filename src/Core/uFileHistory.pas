@@ -35,7 +35,7 @@ implementation
 
 uses
   System.IOUtils, System.JSON, System.Generics.Collections,
-  uConfigLocation, uVfsTypes;
+  uConfigLocation, uVfsTypes, uVfsUtils;
 
 const
   cFileName = 'filehistory.json';
@@ -107,7 +107,7 @@ begin
       Arr.AddElement(Obj);
     end;
     try
-      TFile.WriteAllText(GetConfigFilePath(cFileName), Arr.Format(2), TEncoding.UTF8);
+      WriteTextFileSafely(GetConfigFilePath(cFileName), Arr.Format(2), TEncoding.UTF8);
     except
       // History is a convenience: a read-only config folder must not break F3/F4.
     end;

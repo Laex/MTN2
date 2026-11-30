@@ -41,7 +41,7 @@ implementation
 
 uses
   System.Classes, System.IOUtils, System.JSON, System.Generics.Collections,
-  uConfigLocation, uVfsTypes;
+  uConfigLocation, uVfsTypes, uVfsUtils;
 
 const
   cFileName = 'fileposition.json';
@@ -165,7 +165,7 @@ begin
         Obj.AddPair('wordWrap', TJSONBool.Create(GEntries[I].Position.WordWrap = fwwOn));
       Arr.AddElement(Obj);
     end;
-    TFile.WriteAllText(Path, Arr.ToJSON, TEncoding.UTF8);
+    WriteTextFileSafely(Path, Arr.ToJSON, TEncoding.UTF8);
   finally
     Arr.Free;
   end;

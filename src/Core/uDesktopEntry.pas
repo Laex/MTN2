@@ -91,7 +91,7 @@ procedure EnsureDesktopEntry(AKind: TDesktopEntryKind);
 implementation
 
 uses
-  System.Classes, System.IOUtils, uPlatformInfo, uResourceAccess, uUpdater;
+  System.Classes, System.IOUtils, uPlatformInfo, uResourceAccess, uUpdater, uVfsUtils;
 
 function DesktopEntryId(AKind: TDesktopEntryKind): string;
 begin
@@ -221,13 +221,13 @@ begin
       if Changed then
       begin
         TDirectory.CreateDirectory(ExtractFileDir(EntryPath));
-        TFile.WriteAllText(EntryPath, Wanted, Utf8);
+        WriteTextFileSafely(EntryPath, Wanted, Utf8);
       end;
       if Length(AIconPng) > 0 then
         if not TFile.Exists(IconPath) or not SameBytes(TFile.ReadAllBytes(IconPath), AIconPng) then
         begin
           TDirectory.CreateDirectory(ExtractFileDir(IconPath));
-          TFile.WriteAllBytes(IconPath, AIconPng);
+          RewriteFileSafely(IconPath, AIconPng);
           Changed := True;
         end;
     except

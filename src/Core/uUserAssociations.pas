@@ -95,7 +95,7 @@ implementation
 
 uses
   System.Classes, System.IOUtils, System.JSON,
-  uConfigLocation, uShellAssoc;
+  uConfigLocation, uShellAssoc, uVfsUtils;
 
 function NormalizeAssocExtension(const AExtOrName: string): string;
 begin
@@ -289,7 +289,7 @@ begin
       if Dir <> '' then
         ForceDirectories(Dir);
       Text := Root.ToJSON;
-      TFile.WriteAllText(APath, Text, TEncoding.UTF8);
+      WriteTextFileSafely(APath, Text, TEncoding.UTF8);
       Result := True;
     except
       { leave Result = False }

@@ -115,7 +115,7 @@ function UserMenuQuote(const AName: string): string;
 implementation
 
 uses
-  System.IOUtils, System.JSON, System.DateUtils, uConfigLocation, uStrings, uVfsTypes;
+  System.IOUtils, System.JSON, System.DateUtils, uConfigLocation, uStrings, uVfsTypes, uVfsUtils;
 
 const
   cUserMenuFile = 'usermenu.json';
@@ -369,7 +369,7 @@ begin
     Dir := ExtractFilePath(APath);
     if Dir <> '' then
       ForceDirectories(Dir);
-    TFile.WriteAllText(APath, UserMenuToJson(ARoot), TEncoding.UTF8);
+    WriteTextFileSafely(APath, UserMenuToJson(ARoot), TEncoding.UTF8);
     Result := True;
   except
     { leave Result = False }

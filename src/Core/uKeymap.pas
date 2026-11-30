@@ -374,7 +374,7 @@ const
 implementation
 
 uses
-  System.Math, uConfigLocation;
+  System.Math, uConfigLocation, uVfsUtils;
 
 function KeyBinding(AKey: Word; AShift: Boolean; AAlt: Boolean; ACtrl: Boolean): TKeyBinding;
 begin
@@ -1351,7 +1351,7 @@ begin
   ActualPath := APath;
   if ActualPath = '' then
     ActualPath := GetDefaultKeymapPath;
-  TFile.WriteAllText(ActualPath, KeymapOverridesToJson(AProfile), TEncoding.UTF8);
+  WriteTextFileSafely(ActualPath, KeymapOverridesToJson(AProfile), TEncoding.UTF8);
 end;
 
 const

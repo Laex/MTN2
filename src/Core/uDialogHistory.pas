@@ -29,7 +29,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, System.JSON, System.Generics.Collections,
-  uConfigLocation;
+  uConfigLocation, uVfsUtils;
 
 var
   GLoaded: Boolean;
@@ -106,7 +106,7 @@ begin
       Path := HistoryPath;
       if ExtractFilePath(Path) <> '' then
         ForceDirectories(ExtractFilePath(Path));
-      TFile.WriteAllText(Path, Root.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(Path, Root.ToJSON, TEncoding.UTF8);
     except
       { history is a convenience: a failed write is not an error }
     end;

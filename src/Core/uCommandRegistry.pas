@@ -151,7 +151,7 @@ implementation
 uses
   System.IOUtils, System.JSON,
   uStrings,
-  uKeymapRegistry;
+  uKeymapRegistry, uVfsUtils;
 
 type
   THookEntry = record
@@ -672,7 +672,7 @@ begin
     for Pair in FUserKeys do
       Root.AddPair(Pair.Key, Pair.Value);
     try
-      TFile.WriteAllText(FUserKeysPath, Root.Format(2), TEncoding.UTF8);
+      WriteTextFileSafely(FUserKeysPath, Root.Format(2), TEncoding.UTF8);
     except
       // The chord stays in effect for this run; only its persistence is lost.
     end;

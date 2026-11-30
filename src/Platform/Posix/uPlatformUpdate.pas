@@ -24,7 +24,8 @@ function PlatformUnpackPackage(const APackage, AStagingDir: string;
   out AError: string): Boolean;
 
 /// <summary>Renames or moves a file, also across volumes. With AReplace an
-/// existing destination is overwritten; without it the move fails instead.</summary>
+/// existing destination is overwritten; without it the move fails instead.
+/// The previous destination stays until the new file replaces it.</summary>
 function PlatformMoveFile(const ASource, ADest: string; AReplace: Boolean;
   out AError: string): Boolean;
 
@@ -130,8 +131,23 @@ begin
   end;
 end;
 
+procedure DeleteStaged(const APath: string);
+begin
+  if not TFile.Exists(APath) then
+    Exit;
+  try
+    TFile.Delete(APath);
+  except
+  end;
+end;
+
 function PlatformMoveFile(const ASource, ADest: string; AReplace: Boolean;
   out AError: string): Boolean;
+var
+  Code, SyncCode: Integer;
+  Staged: string;
+  I: Integer;
+  Stream: TFileStream;
 begin
   AError := '';
   if (not AReplace) and (TFile.Exists(ADest) or TDirectory.Exists(ADest)) then
@@ -139,24 +155,73 @@ begin
     AError := SysErrorMessage(EEXIST);
     Exit(False);
   end;
-  // rename() moves a file or a folder and, with AReplace, replaces an existing
-  // destination in one step, so a reader never sees a missing or half-written
-  // file; it only fails across volumes.
+  // rename() moves a file or a folder and replaces an existing file in one
+  // step. Across devices it fails with EXDEV and leaves both paths as they
+  // were; a folder is not copied over by removing the destination first.
   if c_rename(MarshaledAString(UTF8String(ASource)),
     MarshaledAString(UTF8String(ADest))) = 0 then
     Exit(True);
+  Code := GetLastError;
+  if (Code <> EXDEV) or TDirectory.Exists(ASource) or not TFile.Exists(ASource) then
+  begin
+    AError := SysErrorMessage(Code);
+    Exit(False);
+  end;
+  Staged := '';
+  for I := 0 to 99 do
+  begin
+    if I = 0 then
+      Staged := ADest + '.mtntmp'
+    else
+      Staged := ADest + '.mtntmp' + IntToStr(I);
+    if not TFile.Exists(Staged) and not TDirectory.Exists(Staged) then
+      Break;
+    Staged := '';
+  end;
+  if Staged = '' then
+  begin
+    AError := SysErrorMessage(EEXIST);
+    Exit(False);
+  end;
+  // The copy sits beside the destination until rename puts it in place, so a
+  // failed copy deletes only the staged file.
   try
-    if AReplace and TFile.Exists(ADest) then
-      TFile.Delete(ADest);
-    TFile.Move(ASource, ADest);
-    Result := True;
+    TFile.Copy(ASource, Staged, False);
+    Stream := TFileStream.Create(Staged, fmOpenRead or fmShareDenyNone);
+    try
+      if fsync(Integer(Stream.Handle)) <> 0 then
+      begin
+        SyncCode := GetLastError;
+        if (SyncCode <> EINVAL) and (SyncCode <> EROFS) and (SyncCode <> ENOSYS) then
+          raise EInOutError.Create(SysErrorMessage(SyncCode));
+      end;
+    finally
+      Stream.Free;
+    end;
   except
     on E: Exception do
     begin
+      DeleteStaged(Staged);
       AError := E.Message;
-      Result := False;
+      Exit(False);
     end;
   end;
+  if c_rename(MarshaledAString(UTF8String(Staged)),
+    MarshaledAString(UTF8String(ADest))) <> 0 then
+  begin
+    AError := SysErrorMessage(GetLastError);
+    DeleteStaged(Staged);
+    Exit(False);
+  end;
+  // The new bytes are already at the destination. A source that cannot be
+  // removed is a second copy of those bytes; reporting failure here would make
+  // the caller put the previous file back over a destination that is already
+  // the new one, and that put-back refuses to replace it.
+  try
+    TFile.Delete(ASource);
+  except
+  end;
+  Result := True;
 end;
 
 // The package builds put an empty file named no-self-update next to the program.

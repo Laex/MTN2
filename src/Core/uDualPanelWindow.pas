@@ -1637,7 +1637,7 @@ uses
   uPlatformInfo, uPlatformProcess, uPlatformFolders, uPlatformPaths, uImageInfo, uFileClip, uWinFileDragDrop, uStrings, uFileHistory, uChromeRows,
   uExternalTools, uEnvProfiles, uDialogHistory, uCloudFiles, uKeyChord, uConsoleSettings, uZipVfs,
   uCharWidth, uConfigMode, uPluginChrome, uColorPickerControl, uRenameJournal, uConfigLocation,
-  uDialogLiveUpdate, uDualPanelPluginJson, uPlatformFileOps;
+  uDialogLiveUpdate, uDualPanelPluginJson, uPlatformFileOps, uVfsUtils;
 
 const
   cLiveFilterHistory = 'livefilter';
@@ -8267,7 +8267,7 @@ begin
         Lines.Add(Line);
     end;
     try
-      TFile.WriteAllText(Path, Lines.Text, TEncoding.UTF8);
+      WriteTextFileSafely(Path, Lines.Text, TEncoding.UTF8);
     except
       on E: Exception do
         OpenStub(skShellInfo, 'Save list failed', E.Message);
@@ -9759,7 +9759,7 @@ begin
   Subscriber := APluginId + cPluginEditSubscriberSuffix;
   Path := TPath.Combine(TPath.GetTempPath, 'mtn2-plugin-edit.txt');
   try
-    TFile.WriteAllText(Path, AText, TUTF8Encoding.Create(False));
+    WriteTextFileSafely(Path, AText, TUTF8Encoding.Create(False));
   except
     AOnDone(AText);
     Exit;

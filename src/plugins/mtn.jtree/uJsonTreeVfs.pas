@@ -14,7 +14,7 @@ function JsonTreeVfsCallbacks: TVfsCallbacksCdeclV2;
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.IOUtils, System.JSON, uVfsTypes, uJsonTree;
+  System.SysUtils, System.Classes, System.IOUtils, System.JSON, uVfsTypes, uJsonTree, uVfsUtils;
 
 function UriOf(AURI: PAnsiChar): string;
 begin
@@ -203,7 +203,7 @@ begin
       Exit;
     if TFile.Exists(Target) and ((AFlags and 1) = 0) then
       Exit(Fail(ACtx, verAlreadyExists, 'The file exists'));
-    TFile.WriteAllText(Target, Text, TUTF8Encoding.Create(False));
+    WriteTextFileSafely(Target, Text, TUTF8Encoding.Create(False));
   except
     on E: Exception do
       Result := Fail(ACtx, verIOError, E.Message);

@@ -39,7 +39,7 @@ function PresetGet(const AValues: TPresetValues; const AKey, ADefault: string): 
 implementation
 
 uses
-  System.SysUtils, System.IOUtils, System.JSON;
+  System.SysUtils, System.IOUtils, System.JSON, uVfsUtils;
 
 procedure PresetAdd(var AValues: TPresetValues; const AKey, AValue: string);
 var
@@ -151,7 +151,7 @@ begin
     end;
     try
       ForceDirectories(ExtractFilePath(FPath));
-      TFile.WriteAllText(FPath, Root.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(FPath, Root.ToJSON, TEncoding.UTF8);
       Result := True;
     except
       Result := False;

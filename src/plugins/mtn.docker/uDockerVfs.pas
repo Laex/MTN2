@@ -484,9 +484,11 @@ begin
       Exit(Ord(verInvalidURI));
     if (Addr.Node <> dnFs) or (Addr.FsPath = '/') then
       Exit(Fail(ACtx, verNotSupported, 'Only files inside a container can be written'));
+    // cat into the file would empty it before the new text arrived.
     Result := Run(ACtx, Addr.Backend, ExecArgs(Addr, True,
-      ['sh', '-c', 'cat > "$1"', 'sh', Addr.FsPath]), string(UTF8String(AText)),
-      cReadTimeoutMs, Output);
+      ['sh', '-c', 'tmp="$1.mtn-new-$$"; cat > "$tmp" && mv -f "$tmp" "$1"; ' +
+       'status=$?; rm -f "$tmp"; exit $status', 'sh', Addr.FsPath]),
+      string(UTF8String(AText)), cReadTimeoutMs, Output);
   except
     on E: Exception do
       Result := Fail(ACtx, verIOError, E.Message);
@@ -628,12 +630,59 @@ begin
   end;
 end;
 
+function MergeStage(const AFolder: string): string;
+var
+  G: TGUID;
+  Folder: string;
+begin
+  // Inside the folder: replacing its files needs write access there, not in
+  // the parent. A sibling would fail when the parent cannot be written.
+  CreateGUID(G);
+  Folder := AFolder.TrimRight(['/']);
+  Result := Folder + '/.mtn-new-' + Copy(GUIDToString(G), 2, 8);
+end;
+
+function StagingName(const APath: string): string;
+var
+  G: TGUID;
+begin
+  CreateGUID(G);
+  Result := APath + '.mtn-new-' + Copy(GUIDToString(G), 2, 8);
+end;
+
+function FolderMergeArgs(const AAddr: TDockerAddr; const AStaged: string): TArray<string>;
+const
+  // Directories first, then each file. mv replaces the name in one step, so
+  // a file already in the folder is not emptied before the new one is there.
+  // A file that only the folder holds is not in the staged tree and stays.
+  Script = 'stage="$1"; to="$2"; ' +
+    'find "$stage" -mindepth 1 -type d -exec sh -c ' +
+    '''mkdir -p -- "$2/${1#"$3"/}"'' _ {} "$to" "$stage" \; && ' +
+    'find "$stage" -mindepth 1 ! -type d -exec sh -c ' +
+    '''mv -f -- "$1" "$2/${1#"$3"/}"'' _ {} "$to" "$stage" \; ; ' +
+    'status=$?; rm -rf "$stage"; exit $status';
+begin
+  Result := ExecArgs(AAddr, False, ['sh', '-c', Script, 'sh', AStaged, AAddr.FsPath]);
+end;
+
+procedure RemoveStaged(const AAddr: TDockerAddr; const AStaged: string);
+var
+  Output: string;
+  Gone: TDockerAddr;
+begin
+  Gone := AAddr;
+  Gone.FsPath := AStaged;
+  Run(nil, AAddr.Backend, ExecArgs(Gone, False, ['rm', '-rf', '--', AStaged]), '',
+    cListTimeoutMs, Output);
+end;
+
 function CopyToContainer(ACtx: PVfsOpContext; const AAddr: TDockerAddr;
   const ALocal: string; AOverwrite: Boolean): Int64;
 var
-  Output, Source, Problem: string;
+  Output, Source, Problem, Staged: string;
   Target: TRemoteTarget;
   IsDir: Boolean;
+  Beside: TDockerAddr;
 begin
   Source := ALocal;
   IsDir := TDirectory.Exists(WinApiPath(ALocal));
@@ -650,11 +699,49 @@ begin
     if AAddr.Backend <> dbDocker then
       Exit(Fail(ACtx, verNotSupported,
         'Copying onto an existing folder of a pod is not supported'));
+    // "cp" into the folder would empty a file there before the new bytes
+    // arrived. The tree lands in an empty directory inside it and each file
+    // is renamed into place.
+    Staged := MergeStage(AAddr.FsPath);
+    Beside := AAddr;
+    Beside.FsPath := Staged;
     Source := IncludeTrailingPathDelimiter(ALocal) + '.';
+    Result := Run(ACtx, AAddr.Backend, ExecArgs(AAddr, False, ['mkdir', '--', Staged]), '',
+      cListTimeoutMs, Output);
+    if Result <> Ord(verOk) then
+      Exit;
+    Result := Run(ACtx, AAddr.Backend, CopyArgs(Beside, False, Source), '',
+      cCopyTimeoutMs, Output);
+    if Result <> Ord(verOk) then
+    begin
+      RemoveStaged(AAddr, Staged);
+      Exit;
+    end;
+    Result := Run(ACtx, AAddr.Backend, FolderMergeArgs(AAddr, Staged), '',
+      cCopyTimeoutMs, Output);
+    if Result <> Ord(verOk) then
+      RemoveStaged(AAddr, Staged);
+    Exit;
   end
   else if (Target = rtDir) or ((Target = rtFile) and IsDir) then
     Exit(CopyTaken(ACtx, AAddr.FsPath));
-  Result := Run(ACtx, AAddr.Backend, CopyArgs(AAddr, False, Source), '', cCopyTimeoutMs, Output);
+  if Target = rtUnknown then
+    Exit(Run(ACtx, AAddr.Backend, CopyArgs(AAddr, False, Source), '', cCopyTimeoutMs, Output));
+  // The new file is written beside the name. "cp" onto the name itself would
+  // leave a fragment there when the copy stops.
+  Staged := StagingName(AAddr.FsPath);
+  Beside := AAddr;
+  Beside.FsPath := Staged;
+  Result := Run(ACtx, AAddr.Backend, CopyArgs(Beside, False, Source), '', cCopyTimeoutMs, Output);
+  if Result <> Ord(verOk) then
+  begin
+    RemoveStaged(AAddr, Staged);
+    Exit;
+  end;
+  Result := Run(ACtx, AAddr.Backend, ExecArgs(AAddr, False,
+    ['mv', '-f', '--', Staged, AAddr.FsPath]), '', cListTimeoutMs, Output);
+  if Result <> Ord(verOk) then
+    RemoveStaged(AAddr, Staged);
 end;
 
 // One side is a file inside a container, the other a local file: "cp" moves it.

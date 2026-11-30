@@ -6,6 +6,25 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.13.11 – 2026-12-01
+
+### Changed
+
+- Opening the top menu or the command palette no longer loads the bundled plugins for archives, document viewers, syntax highlighting, search, thumbnails and the workspace. Each is loaded when it is first used; the service bridge is still loaded with the menu.
+
+### Fixed
+
+- Saving over an existing file no longer discards its content until the new content is fully written. A failed save leaves the previous file. Importing settings stops when the current settings cannot be backed up, and a file is replaced only after its archive entry has been read in full.
+- A failed move no longer deletes the destination file before the new file is in place. Copying a link over a file no longer deletes that file before the link exists; a failed copy leaves the previous file. A folder that is not empty is not replaced by a link.
+- Copying a file or a folder onto another on a device writes the new data beside it and renames it into place. A failed copy leaves the previous file.
+- Saving a file in a container, or copying a file into one, writes the new data beside it and renames it into place. A failed save leaves the previous file.
+- Copying a folder into a folder in a container writes each new file beside its name and renames it into place. Files that only the destination holds stay. A failed copy leaves the previous file.
+- Saving a file with administrator rights on Linux copies it aside before replacing it. A failed save puts that copy back. A new file is written beside its name and renamed into place.
+- Copying with administrator rights on Linux no longer empties a file before the new copy is complete. A failed copy leaves the previous file. Copying a folder into a folder does that for each file and leaves files only the destination holds.
+- Moving a file or a folder with administrator rights on Linux onto another disk writes it beside the destination and renames it into place before the source is removed. A failed move leaves the previous file.
+- Moving a file with administrator rights on Linux between two mounts of the same disk writes it beside the destination and renames it into place. A failed move leaves the previous file.
+- Moving a file onto another disk writes it beside the destination and renames it into place. A failed move leaves the previous file. A folder is not copied onto that file.
+
 ## Dev v0.5.13.10 – 2026-11-30
 
 ### Fixed

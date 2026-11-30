@@ -23,6 +23,8 @@ type
     [Test] procedure TestJunction;
     [Test] procedure TestSuggestedLinkType;
     [Test] procedure TestCopyLinkNode;
+    [Test] procedure TestOverwriteKeepsTheFile;
+    [Test] procedure TestOverwriteReplacesAnEmptyDirectory;
   end;
 
 implementation
@@ -157,6 +159,70 @@ begin
   Assert.IsFalse(CopyLinkNode(NotLink, TPath.Combine(GRoot, 'copylink_none'), False, Err),
     'a plain file is not copied as a link');
   Assert.IsTrue(TFile.Exists(TPath.Combine(SrcDir, 'inside.txt')), 'the target is untouched');
+
+  TFile.WriteAllText(NotLink, 'old');
+  Assert.IsTrue(CopyLinkNode(LinkDir, NotLink, True, Err), 'a file is replaced by the link');
+  Assert.IsTrue(IsRecreatableLink(NotLink), 'the file name is now a link');
+  Assert.IsFalse(TFile.Exists(NotLink + '.mtnhold') or TDirectory.Exists(NotLink + '.mtnhold'),
+    'the previous file is not left beside it');
+  Assert.IsTrue(DeleteLinkNode(NotLink, Err), 'the link is removed');
+end;
+
+procedure PrepareLink(const ALink, ATarget: string; out AErr: TVfsError);
+var
+  Kind: TLinkKind;
+begin
+  if PlatformPosixPaths then
+    Kind := lkSymlinkDir
+  else
+    Kind := lkJunction;
+  TDirectory.CreateDirectory(ATarget);
+  TFile.WriteAllText(TPath.Combine(ATarget, 'inside.txt'), 'x');
+  Assert.IsTrue(CreateFileLink(ALink, ATarget, Kind, AErr), 'link is created');
+end;
+
+procedure TestOverwriteKeepsTheFile;
+var
+  Target, Link, Dest, FullDir: string;
+  Err: TVfsError;
+  I: Integer;
+begin
+  Target := TPath.Combine(GRoot, 'keep_target');
+  Link := TPath.Combine(GRoot, 'keep_src');
+  PrepareLink(Link, Target, Err);
+  Dest := TPath.Combine(GRoot, 'keep_dest.txt');
+  TFile.WriteAllText(Dest, 'keep');
+  TFile.WriteAllText(Dest + '.mtnhold', 'taken');
+  for I := 1 to 99 do
+    TFile.WriteAllText(Dest + '.mtnhold' + IntToStr(I), 'taken');
+  Assert.IsFalse(CopyLinkNode(Link, Dest, True, Err), 'no free place to set the file aside');
+  Assert.AreEqual('keep', TFile.ReadAllText(Dest), 'the file is still the previous one');
+
+  FullDir := TPath.Combine(GRoot, 'keep_full_dir');
+  TDirectory.CreateDirectory(FullDir);
+  TFile.WriteAllText(TPath.Combine(FullDir, 'kept.txt'), 'keep');
+  Assert.IsFalse(CopyLinkNode(Link, FullDir, True, Err), 'a directory with entries is refused');
+  Assert.AreEqual('keep', TFile.ReadAllText(TPath.Combine(FullDir, 'kept.txt')),
+    'the directory still has its file');
+  Assert.IsFalse(TFile.Exists(FullDir + '.mtnhold') or TDirectory.Exists(FullDir + '.mtnhold'),
+    'the directory was not moved aside');
+end;
+
+procedure TestOverwriteReplacesAnEmptyDirectory;
+var
+  Target, Link, Dir: string;
+  Err: TVfsError;
+begin
+  Target := TPath.Combine(GRoot, 'empty_target');
+  Link := TPath.Combine(GRoot, 'empty_src');
+  PrepareLink(Link, Target, Err);
+  Dir := TPath.Combine(GRoot, 'empty_dir');
+  TDirectory.CreateDirectory(Dir);
+  Assert.IsTrue(CopyLinkNode(Link, Dir, True, Err), Err.Message);
+  Assert.IsTrue(IsRecreatableLink(Dir), 'the empty directory is now a link');
+  Assert.IsFalse(TFile.Exists(Dir + '.mtnhold') or TDirectory.Exists(Dir + '.mtnhold'),
+    'the previous directory is not left beside it');
+  Assert.IsTrue(DeleteLinkNode(Dir, Err), 'the link is removed');
 end;
 
 procedure TestSuggestedLinkType;
@@ -226,6 +292,16 @@ end;
 procedure TTestCreateLink.TestCopyLinkNode;
 begin
   TestCreateLink.TestCopyLinkNode;
+end;
+
+procedure TTestCreateLink.TestOverwriteKeepsTheFile;
+begin
+  TestCreateLink.TestOverwriteKeepsTheFile;
+end;
+
+procedure TTestCreateLink.TestOverwriteReplacesAnEmptyDirectory;
+begin
+  TestCreateLink.TestOverwriteReplacesAnEmptyDirectory;
 end;
 
 initialization

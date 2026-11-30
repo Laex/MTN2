@@ -29,7 +29,7 @@ function PlanRenameUndo(const ASources, ADests: TArray<string>;
 implementation
 
 uses
-  System.Classes, System.IOUtils, System.JSON, System.Generics.Collections;
+  System.Classes, System.IOUtils, System.JSON, System.Generics.Collections, uVfsUtils;
 
 const
   cPairs = 'pairs';
@@ -64,7 +64,7 @@ begin
       Arr.AddElement(Pair);
     end;
     ForceDirectories(ExtractFilePath(AFile));
-    TFile.WriteAllText(AFile, Root.ToJSON, TEncoding.UTF8);
+    WriteTextFileSafely(AFile, Root.ToJSON, TEncoding.UTF8);
   finally
     Root.Free;
   end;

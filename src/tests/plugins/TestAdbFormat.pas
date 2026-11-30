@@ -16,6 +16,7 @@ type
     [Test] procedure TestShellQuoteClosesAroundAnApostrophe;
     [Test] procedure TestShellArgsSendOneQuotedScript;
     [Test] procedure TestEveryScriptQuotesItsPaths;
+    [Test] procedure TestCopyScriptDoesNotWriteOverTheDestination;
     [Test] procedure TestTransferArgsPassPathsOutsideTheShell;
     [Test] procedure TestDeviceListGivesSerialStateAndModel;
     [Test] procedure TestDeviceListSkipsDaemonMessages;
@@ -155,6 +156,25 @@ begin
   Check(CopyScript(Path, '/sdcard/new', True), ShellQuote(Path + '/.'));
   Check(ReadScript(Path, 0), Quoted);
   Check(ReadScript(Path, 100), Quoted);
+end;
+
+procedure TTestAdbFormat.TestCopyScriptDoesNotWriteOverTheDestination;
+var
+  Script, From, Dest: string;
+begin
+  From := '/sdcard/from';
+  Dest := '/sdcard/to';
+  Script := CopyScript(From, Dest, False);
+  Assert.IsTrue(Script.Contains('cp -R ' + ShellQuote(From) + ' ''' + Dest + '.mtn-new-'),
+    Script);
+  Assert.IsTrue(Script.Contains(' && mv -f '), Script);
+  Assert.IsFalse(Script.Contains('cp -R ' + ShellQuote(From) + ' ' + ShellQuote(Dest)),
+    Script);
+  Script := CopyScript(From, Dest, True);
+  Assert.IsTrue(Script.Contains('cp -R ' + ShellQuote(From + '/.') + ' "$stage"'), Script);
+  Assert.IsTrue(Script.Contains('mv -f -- '), Script);
+  Assert.IsFalse(Script.Contains('cp -R ' + ShellQuote(From + '/.') + ' ' + ShellQuote(Dest)),
+    Script);
 end;
 
 procedure TTestAdbFormat.TestTransferArgsPassPathsOutsideTheShell;

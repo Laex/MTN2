@@ -98,7 +98,7 @@ uses
   System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
   System.Generics.Defaults,
   uResourceAccess, uConfigLocation, uStrings, uDataTheme, uColorCoding,
-  uMarkdownColors;
+  uMarkdownColors, uVfsUtils;
 
 type
   TReadOnlyTheme = record
@@ -569,7 +569,7 @@ begin
   end;
   try
     TDirectory.CreateDirectory(UserThemesDirectory);
-    TFile.WriteAllText(UserThemePath(Id), ThemeDocToJson(ADoc), TEncoding.UTF8);
+    WriteTextFileSafely(UserThemePath(Id), ThemeDocToJson(ADoc), TEncoding.UTF8);
   except
     on E: Exception do
     begin

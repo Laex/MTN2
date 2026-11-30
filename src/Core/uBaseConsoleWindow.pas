@@ -366,7 +366,7 @@ type
 implementation
 
 uses
-  uStrings, uNotice, uKeymap, uCharWidth;
+  uStrings, uNotice, uKeymap, uCharWidth, uVfsUtils;
 
 { ---- helpers --------------------------------------------------------------- }
 
@@ -1262,7 +1262,7 @@ begin
     Enc := TUTF8Encoding.Create(False);
     try
       try
-        Lines.SaveToFile(APath, Enc);
+        WriteTextFileSafely(APath, Lines.Text, Enc);
         Result := True;
       except
         on E: Exception do

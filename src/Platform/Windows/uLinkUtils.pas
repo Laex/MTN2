@@ -48,8 +48,10 @@ function SuggestLinkTypeIndex(const ATargetPath, ALinkFolder: string): Integer;
 function IsRecreatableLink(const APath: string): Boolean;
 
 /// <summary>Creates at ADst a link of the same kind and target as the link
-/// at ASrc, replacing an existing node when AOverwrite is set. The target is
-/// not followed or copied.</summary>
+/// at ASrc, replacing an existing node when AOverwrite is set. The previous
+/// node is moved aside and put back when the new link cannot be created. A
+/// directory that is not empty is left as it is. The target is not followed
+/// or copied.</summary>
 function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
   out AError: TVfsError): Boolean;
 
@@ -354,13 +356,78 @@ begin
   Result := (APath <> '') and ReadLinkInfo(APath, Target, Kind);
 end;
 
+function NodeExists(const APath: string): Boolean;
+begin
+  Result := GetFileAttributes(PChar(WinApiPath(APath))) <> INVALID_FILE_ATTRIBUTES;
+end;
+
+function MoveNode(const AFrom, ATo: string): Boolean;
+begin
+  Result := MoveFileEx(PChar(WinApiPath(AFrom)), PChar(WinApiPath(ATo)), 0);
+end;
+
+function RemoveNode(const APath: string): Boolean;
+var
+  Attr: DWORD;
+begin
+  Attr := GetFileAttributes(PChar(WinApiPath(APath)));
+  if Attr = INVALID_FILE_ATTRIBUTES then
+    Exit(True);
+  if (Attr and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+    Result := RemoveDirectory(PChar(WinApiPath(APath)))
+  else
+    Result := Winapi.Windows.DeleteFile(PChar(WinApiPath(APath)));
+end;
+
+function DirectoryHasEntries(const APath: string): Boolean;
+var
+  Found: TSearchRec;
+begin
+  Result := False;
+  if FindFirst(IncludeTrailingPathDelimiter(WinApiPath(APath)) + '*', faAnyFile,
+    Found) <> 0 then
+    Exit;
+  try
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') then
+        Exit(True);
+    until FindNext(Found) <> 0;
+  finally
+    System.SysUtils.FindClose(Found);
+  end;
+end;
+
+function HoldPath(const APath: string; AIndex: Integer): string;
+begin
+  if AIndex = 0 then
+    Result := APath + '.mtnhold'
+  else
+    Result := APath + '.mtnhold' + IntToStr(AIndex);
+end;
+
 function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
   out AError: TVfsError): Boolean;
 var
-  Target: string;
+  Target, Hold, RemoveMsg: string;
   Kind: TLinkKind;
   Attr: DWORD;
-  Removed: Boolean;
+  I: Integer;
+  Parked: Boolean;
+
+  procedure RestoreHold;
+  begin
+    // Drop a half-created link so the previous node can take its name back.
+    RemoveNode(ADst);
+    if not MoveNode(Hold, ADst) then
+    begin
+      if AError.Message <> '' then
+        AError.Message := AError.Message + '; the previous file is at ' + Hold
+      else
+        AError := TVfsError.Make(vecIOError, 'Cannot restore the previous file: ' +
+          LastErrorMessage, PathToFileUri(Hold));
+    end;
+  end;
+
 begin
   AError := TVfsError.Ok;
   if not ReadLinkInfo(ASrc, Target, Kind) then
@@ -369,6 +436,8 @@ begin
     Exit(False);
   end;
   Attr := GetFileAttributes(PChar(WinApiPath(ADst)));
+  Parked := False;
+  Hold := '';
   if Attr <> INVALID_FILE_ATTRIBUTES then
   begin
     if not AOverwrite then
@@ -377,18 +446,63 @@ begin
         PathToFileUri(ADst));
       Exit(False);
     end;
-    if (Attr and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
-      Removed := RemoveDirectory(PChar(WinApiPath(ADst)))
-    else
-      Removed := Winapi.Windows.DeleteFile(PChar(WinApiPath(ADst)));
-    if not Removed then
+    // A plain directory still holds its entries. Only a file, an empty
+    // directory or a link node is moved aside.
+    if ((Attr and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+       ((Attr and FILE_ATTRIBUTE_REPARSE_POINT) = 0) and DirectoryHasEntries(ADst) then
     begin
+      AError := TVfsError.Make(vecIOError, 'Cannot replace the destination: ' +
+        SysErrorMessage(ERROR_DIR_NOT_EMPTY), PathToFileUri(ADst));
+      Exit(False);
+    end;
+    for I := 0 to 99 do
+    begin
+      Hold := HoldPath(ADst, I);
+      if NodeExists(Hold) then
+        Continue;
+      if MoveNode(ADst, Hold) then
+      begin
+        Parked := True;
+        Break;
+      end;
       AError := TVfsError.Make(vecIOError, 'Cannot replace the destination: ' +
         LastErrorMessage, PathToFileUri(ADst));
       Exit(False);
     end;
+    if not Parked then
+    begin
+      AError := TVfsError.Make(vecIOError, 'Cannot replace the destination',
+        PathToFileUri(ADst));
+      Exit(False);
+    end;
   end;
-  Result := CreateFileLink(ADst, Target, Kind, AError);
+  try
+    Result := CreateFileLink(WinApiPath(ADst), Target, Kind, AError);
+  except
+    on E: Exception do
+    begin
+      Result := False;
+      AError := TVfsError.Make(vecIOError, E.Message, PathToFileUri(ADst));
+    end;
+  end;
+  if not Result then
+  begin
+    if Parked then
+      RestoreHold;
+    Exit(False);
+  end;
+  if Parked and not RemoveNode(Hold) then
+  begin
+    RemoveMsg := LastErrorMessage;
+    RemoveNode(ADst);
+    if not MoveNode(Hold, ADst) then
+      AError := TVfsError.Make(vecIOError, 'Cannot restore the previous file: ' +
+        LastErrorMessage, PathToFileUri(Hold))
+    else
+      AError := TVfsError.Make(vecIOError, 'Cannot remove the previous file: ' +
+        RemoveMsg, PathToFileUri(ADst));
+    Exit(False);
+  end;
 end;
 
 function DeleteLinkNode(const APath: string; out AError: TVfsError): Boolean;

@@ -80,7 +80,7 @@ implementation
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.JSON, System.TypInfo,
   System.Generics.Collections, uKeymap, uConfigLocation, uStrings, uPlatformInfo, uUpdater,
-  uPluginManifest, uThemeRegistry, uThemeSpec;
+  uPluginManifest, uThemeRegistry, uThemeSpec, uVfsUtils;
 
 const
   cDisabledPluginsFile = 'disabled-plugins.json';
@@ -488,7 +488,7 @@ begin
   if (AFile = '') or (ADir = '') then
     Exit;
   try
-    TFile.WriteAllText(AFile, ADir, TUTF8Encoding.Create(False));
+    WriteTextFileSafely(AFile, ADir, TUTF8Encoding.Create(False));
   except
     // The shell function simply finds the file empty and stays where it is.
   end;

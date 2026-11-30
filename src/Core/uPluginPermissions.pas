@@ -52,7 +52,7 @@ function PluginPermissionsAllGranted(const APluginId: string): Boolean;
 implementation
 
 uses
-  System.Classes, System.IOUtils, System.JSON, System.Generics.Collections;
+  System.Classes, System.IOUtils, System.JSON, System.Generics.Collections, uVfsUtils;
 
 var
   GDeclared: TDictionary<string, TArray<string>>;
@@ -178,7 +178,7 @@ begin
         Grants.AddPair(Pair.Key, Arr);
       end;
       TDirectory.CreateDirectory(ExtractFilePath(AFileName));
-      TFile.WriteAllText(AFileName, Root.ToJSON, TEncoding.UTF8);
+      WriteTextFileSafely(AFileName, Root.ToJSON, TEncoding.UTF8);
     finally
       Root.Free;
     end;

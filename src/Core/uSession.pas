@@ -165,7 +165,7 @@ implementation
 
 uses
   System.Classes, System.Generics.Collections, System.IOUtils, System.JSON,
-  System.Math, uFeatureTips, uConfigLocation, uDisplaySettings, uConsoleSettings, uScreenSaver;
+  System.Math, uFeatureTips, uConfigLocation, uDisplaySettings, uConsoleSettings, uScreenSaver, uVfsUtils;
 
 function DefaultSessionFilePath: string;
 begin
@@ -708,7 +708,7 @@ begin
       if Dir <> '' then
         ForceDirectories(Dir);
       Text := Root.ToJSON;
-      TFile.WriteAllText(APath, Text, TEncoding.UTF8);
+      WriteTextFileSafely(APath, Text, TEncoding.UTF8);
       Result := True;
     except
       { leave Result = False }

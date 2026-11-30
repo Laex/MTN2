@@ -1301,7 +1301,7 @@ begin
     ParentDir := ExtractFilePath(ADestPath);
     if ParentDir <> '' then
       TDirectory.CreateDirectory(ParentDir);
-    TFile.WriteAllBytes(ADestPath, Data);
+    RewriteFileSafely(ADestPath, Data);
   except
     on E: Exception do
     begin

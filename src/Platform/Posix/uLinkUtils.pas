@@ -28,8 +28,10 @@ function SuggestLinkTypeIndex(const ATargetPath, ALinkFolder: string): Integer;
 function IsRecreatableLink(const APath: string): Boolean;
 
 /// <summary>Creates at ADst a symbolic link with the same target text as the
-/// link at ASrc, replacing an existing node when AOverwrite is set. The target
-/// is not followed or copied.</summary>
+/// link at ASrc, replacing an existing node when AOverwrite is set. The
+/// previous node is moved aside and put back when the new link cannot be
+/// created. A directory that is not empty is left as it is. The target is
+/// not followed or copied.</summary>
 function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
   out AError: TVfsError): Boolean;
 
@@ -39,7 +41,7 @@ function DeleteLinkNode(const APath: string; out AError: TVfsError): Boolean;
 implementation
 
 uses
-  System.IOUtils, Posix.Base, Posix.SysStat;
+  System.IOUtils, Posix.Base, Posix.SysStat, Posix.Errno;
 
 function c_symlink(ATarget, ALink: MarshaledAString): Integer; cdecl;
   external libc name 'symlink';
@@ -49,6 +51,10 @@ function c_unlink(APath: MarshaledAString): Integer; cdecl;
   external libc name 'unlink';
 function c_link(AExisting, ANew: MarshaledAString): Integer; cdecl;
   external libc name 'link';
+function c_rename(AOld, ANew: MarshaledAString): Integer; cdecl;
+  external libc name 'rename';
+function c_rmdir(APath: MarshaledAString): Integer; cdecl;
+  external libc name 'rmdir';
 
 function CanCreateSymlinks: Boolean;
 begin
@@ -114,12 +120,84 @@ begin
   Result := (APath <> '') and ReadLinkTarget(APath, Target);
 end;
 
+function NodeBytes(const APath: string): UTF8String;
+begin
+  Result := UTF8String(APath);
+end;
+
+function NodeExists(const APath: string): Boolean;
+var
+  St: _stat;
+begin
+  Result := lstat(MarshaledAString(NodeBytes(APath)), St) = 0;
+end;
+
+function MoveNode(const AFrom, ATo: string): Boolean;
+begin
+  Result := c_rename(MarshaledAString(NodeBytes(AFrom)),
+    MarshaledAString(NodeBytes(ATo))) = 0;
+end;
+
+function RemoveNode(const APath: string): Boolean;
+var
+  St: _stat;
+  P: UTF8String;
+begin
+  P := NodeBytes(APath);
+  if lstat(MarshaledAString(P), St) <> 0 then
+    Exit(True);
+  if S_ISDIR(St.st_mode) then
+    Result := c_rmdir(MarshaledAString(P)) = 0
+  else
+    Result := c_unlink(MarshaledAString(P)) = 0;
+end;
+
+function DirectoryHasEntries(const APath: string): Boolean;
+var
+  Found: TSearchRec;
+begin
+  Result := False;
+  if FindFirst(IncludeTrailingPathDelimiter(APath) + '*', faAnyFile, Found) <> 0 then
+    Exit;
+  try
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') then
+        Exit(True);
+    until FindNext(Found) <> 0;
+  finally
+    FindClose(Found);
+  end;
+end;
+
+function HoldPath(const APath: string; AIndex: Integer): string;
+begin
+  if AIndex = 0 then
+    Result := APath + '.mtnhold'
+  else
+    Result := APath + '.mtnhold' + IntToStr(AIndex);
+end;
+
 function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
   out AError: TVfsError): Boolean;
 var
-  Target: string;
+  Target, Node, Hold, RemoveMsg: string;
   St: _stat;
-  Dst: UTF8String;
+  I: Integer;
+  Parked: Boolean;
+
+  procedure RestoreHold;
+  begin
+    RemoveNode(Node);
+    if not MoveNode(Hold, Node) then
+    begin
+      if AError.Message <> '' then
+        AError.Message := AError.Message + '; the previous file is at ' + Hold
+      else
+        AError := TVfsError.Make(vecIOError, 'Cannot restore the previous file: ' +
+          SysErrorMessage(GetLastError), PathToFileUri(Hold));
+    end;
+  end;
+
 begin
   AError := TVfsError.Ok;
   if not ReadLinkTarget(ASrc, Target) then
@@ -127,8 +205,10 @@ begin
     AError := TVfsError.Make(vecIOError, 'Cannot read the link target', PathToFileUri(ASrc));
     Exit(False);
   end;
-  Dst := UTF8String(ExcludeTrailingPathDelimiter(ADst));
-  if lstat(MarshaledAString(Dst), St) = 0 then
+  Node := ExcludeTrailingPathDelimiter(ADst);
+  Parked := False;
+  Hold := '';
+  if lstat(MarshaledAString(NodeBytes(Node)), St) = 0 then
   begin
     if not AOverwrite then
     begin
@@ -136,14 +216,62 @@ begin
         PathToFileUri(ADst));
       Exit(False);
     end;
-    if c_unlink(MarshaledAString(Dst)) <> 0 then
+    // lstat reports a symlink to a directory as a link, so only a real
+    // directory can hold entries that must stay put.
+    if S_ISDIR(St.st_mode) and DirectoryHasEntries(Node) then
     begin
+      AError := TVfsError.Make(vecIOError, 'Cannot replace the destination: ' +
+        SysErrorMessage(ENOTEMPTY), PathToFileUri(ADst));
+      Exit(False);
+    end;
+    for I := 0 to 99 do
+    begin
+      Hold := HoldPath(Node, I);
+      if NodeExists(Hold) then
+        Continue;
+      if MoveNode(Node, Hold) then
+      begin
+        Parked := True;
+        Break;
+      end;
       AError := TVfsError.Make(vecIOError, 'Cannot replace the destination: ' +
         SysErrorMessage(GetLastError), PathToFileUri(ADst));
       Exit(False);
     end;
+    if not Parked then
+    begin
+      AError := TVfsError.Make(vecIOError, 'Cannot replace the destination',
+        PathToFileUri(ADst));
+      Exit(False);
+    end;
   end;
-  Result := CreateFileLink(ADst, Target, lkSymlinkFile, AError);
+  try
+    Result := CreateFileLink(Node, Target, lkSymlinkFile, AError);
+  except
+    on E: Exception do
+    begin
+      Result := False;
+      AError := TVfsError.Make(vecIOError, E.Message, PathToFileUri(ADst));
+    end;
+  end;
+  if not Result then
+  begin
+    if Parked then
+      RestoreHold;
+    Exit(False);
+  end;
+  if Parked and not RemoveNode(Hold) then
+  begin
+    RemoveMsg := SysErrorMessage(GetLastError);
+    RemoveNode(Node);
+    if not MoveNode(Hold, Node) then
+      AError := TVfsError.Make(vecIOError, 'Cannot restore the previous file: ' +
+        SysErrorMessage(GetLastError), PathToFileUri(Hold))
+    else
+      AError := TVfsError.Make(vecIOError, 'Cannot remove the previous file: ' +
+        RemoveMsg, PathToFileUri(ADst));
+    Exit(False);
+  end;
 end;
 
 function DeleteLinkNode(const APath: string; out AError: TVfsError): Boolean;

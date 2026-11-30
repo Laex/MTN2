@@ -29,6 +29,7 @@
     "xhtml", "xml", "xsd", "xslt", "yaml", "yaws", "yml", "zsh"
   ],
   "memoryMib": 64,
+  "declarative": true,
   "description": {
     "en": "Colors source code in the viewer (F3) and the editor (F4): about 70 languages, including multi-line comments and strings.",
     "ru": "Раскрашивает исходный код в просмотрщике (F3) и редакторе (F4): около 70 языков, включая многострочные комментарии и строки."

@@ -28,6 +28,8 @@ type
     [Test] procedure TestCopyUsesCpWithTheLocalPath;
     [Test] procedure ExistingTargetIsNotReplacedWithoutOverwrite;
     [Test] procedure FailedReplacementLeavesTheLocalFile;
+    [Test] procedure CopyOntoAContainerFileDoesNotTruncateIt;
+    [Test] procedure CopyOntoAContainerFolderDoesNotTruncateItsFiles;
     [Test] procedure TestExistsTellsFolderFromFile;
     [Test] procedure TestControlContainerReportsFailure;
   end;
@@ -288,7 +290,9 @@ begin
   Text := 'new text';
   Assert.AreEqual(Int64(Ord(verOk)), Cb.WriteText(PAnsiChar(Uri), PAnsiChar(Text), nil, nil));
   Assert.AreEqual('new text', GStdIn);
-  Assert.AreEqual('docker exec -i web sh -c cat > "$1" sh /etc/motd', LastCall);
+  Assert.AreEqual('docker exec -i web sh -c tmp="$1.mtn-new-$$"; cat > "$tmp" && ' +
+    'mv -f "$tmp" "$1"; status=$?; rm -f "$tmp"; exit $status sh /etc/motd', LastCall);
+  Assert.IsFalse(LastCall.Contains('cat > "$1"'), LastCall);
   Uri := 'docker:///containers/web/info.txt';
   Assert.AreEqual(Int64(Ord(verNotSupported)), Cb.WriteText(PAnsiChar(Uri), PAnsiChar(Text), nil, nil));
 end;
@@ -341,7 +345,7 @@ begin
   Assert.AreEqual(Int64(Ord(verOk)), Cb.CopyItem(PAnsiChar(Remote), PAnsiChar(Local), 1, nil, nil));
   Assert.IsTrue(LastCall.StartsWith('docker cp web:/etc/hosts '), LastCall);
   Assert.AreEqual(Int64(Ord(verOk)), Cb.CopyItem(PAnsiChar(Local), PAnsiChar(Remote), 1, nil, nil));
-  Assert.IsTrue(LastCall.EndsWith(' web:/etc/hosts'), LastCall);
+  Assert.IsTrue(LastCall.Contains(' mv -f -- ') and LastCall.EndsWith(' /etc/hosts'), LastCall);
   Other := 'docker:///containers/db/fs/x';
   Assert.AreEqual(Int64(Ord(verNotSupported)), Cb.CopyItem(PAnsiChar(Remote), PAnsiChar(Other), 1, nil, nil));
   Assert.AreEqual(Int64(Ord(verNotSupported)), Cb.MoveItem(PAnsiChar(Remote), PAnsiChar(Local), 1, nil, nil));
@@ -399,6 +403,79 @@ begin
     Assert.IsFalse(LastCall.EndsWith(' ' + Path), 'the copy must not write the file itself');
   finally
     TFile.Delete(Path);
+  end;
+end;
+
+procedure TTestDockerVfs.CopyOntoAContainerFileDoesNotTruncateIt;
+var
+  Cb: TVfsCallbacksCdeclV2;
+  Remote, Local: UTF8String;
+  Path, Cp: string;
+
+  function CpLine(out ALine: string): Boolean;
+  var
+    Line: string;
+  begin
+    for Line in GCalls do
+      if Line.Contains(' cp ') then
+      begin
+        ALine := Line;
+        Exit(True);
+      end;
+    ALine := '';
+    Result := False;
+  end;
+
+begin
+  Cb := DockerVfsCallbacks;
+  Path := TPath.GetTempFileName;
+  try
+    TFile.WriteAllText(Path, 'new');
+    GExit := function(ALine: string): Cardinal
+      begin
+        if ALine.Contains(' test -d ') then
+          Result := 1
+        else
+          Result := 0;
+      end;
+    Remote := 'docker:///containers/web/fs/etc/hosts';
+    Local := UTF8String(PathToFileUri(Path));
+    Assert.AreEqual(Int64(Ord(verOk)), Cb.CopyItem(PAnsiChar(Local), PAnsiChar(Remote), 1, nil, nil));
+    Assert.IsTrue(CpLine(Cp) and Cp.Contains(' web:/etc/hosts.mtn-new-'), Cp);
+    Assert.IsFalse(Cp.EndsWith(' web:/etc/hosts'), Cp);
+    Assert.IsTrue(LastCall.Contains(' mv -f -- ') and LastCall.EndsWith(' /etc/hosts'), LastCall);
+  finally
+    TFile.Delete(Path);
+  end;
+end;
+
+procedure TTestDockerVfs.CopyOntoAContainerFolderDoesNotTruncateItsFiles;
+var
+  Cb: TVfsCallbacksCdeclV2;
+  Remote, Local: UTF8String;
+  Dir, Cp: string;
+  Line: string;
+begin
+  Cb := DockerVfsCallbacks;
+  Dir := TPath.Combine(TPath.GetTempPath, 'mtn-docker-merge');
+  TDirectory.CreateDirectory(Dir);
+  try
+    TFile.WriteAllText(TPath.Combine(Dir, 'a.txt'), 'new');
+    Remote := 'docker:///containers/web/fs/etc';
+    Local := UTF8String(PathToFileUri(Dir));
+    Assert.AreEqual(Int64(Ord(verOk)), Cb.CopyItem(PAnsiChar(Local), PAnsiChar(Remote), 1, nil, nil));
+    Cp := '';
+    for Line in GCalls do
+      if Line.Contains(' cp ') then
+        Cp := Line;
+    Assert.IsTrue(Cp.Contains(' web:/etc/.mtn-new-'), Cp);
+    Assert.IsTrue(Cp.Contains(IncludeTrailingPathDelimiter(Dir) + '.'), Cp);
+    Assert.IsFalse(Cp.EndsWith(' web:/etc'), Cp);
+    Assert.IsTrue(LastCall.Contains('find "$stage"') and LastCall.Contains('mv -f -- '), LastCall);
+    Assert.IsTrue(LastCall.EndsWith(' /etc'), LastCall);
+    Assert.IsFalse(LastCall.Contains(' cp '), LastCall);
+  finally
+    TDirectory.Delete(Dir, True);
   end;
 end;
 

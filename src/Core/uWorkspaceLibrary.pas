@@ -52,7 +52,7 @@ implementation
 
 uses
   System.IOUtils, System.JSON, System.Generics.Collections,
-  System.Generics.Defaults, uConfigLocation;
+  System.Generics.Defaults, uConfigLocation, uVfsUtils;
 
 const
   cFileName = 'workspaces.json';
@@ -181,7 +181,7 @@ begin
       Arr.AddElement(Obj);
     end;
     ForceDirectories(ExtractFilePath(Path));
-    TFile.WriteAllText(Path, Root.ToJSON, TEncoding.UTF8);
+    WriteTextFileSafely(Path, Root.ToJSON, TEncoding.UTF8);
   finally
     Root.Free;
   end;

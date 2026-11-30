@@ -436,7 +436,7 @@ begin
       end;
       // The moment the running program starts using the new place.
       if Plan.ToMode = cmPortable then
-        TFile.WriteAllText(Marker, 'MTN2 portable mode' + sLineBreak)
+        WriteTextFileSafely(Marker, 'MTN2 portable mode' + sLineBreak, TEncoding.UTF8)
       else
       begin
         TFile.SetAttributes(Marker, []);

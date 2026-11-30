@@ -121,7 +121,7 @@ implementation
 
 uses
   System.IOUtils, System.JSON, System.Generics.Collections, uConfigLocation,
-  System.RegularExpressions, uStrings, uNotice, uKeyChord;
+  System.RegularExpressions, uStrings, uNotice, uKeyChord, uVfsUtils;
 
 const
   cMaxHistory = 100;
@@ -421,7 +421,7 @@ begin
   try
     for I := 0 to FHistory.Count - 1 do
       Arr.Add(FHistory[I]);
-    TFile.WriteAllText(Path, Arr.ToJSON, TEncoding.UTF8);
+    WriteTextFileSafely(Path, Arr.ToJSON, TEncoding.UTF8);
   finally
     Arr.Free;
   end;

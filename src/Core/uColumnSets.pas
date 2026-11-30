@@ -75,7 +75,7 @@ implementation
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.JSON,
   System.Generics.Collections, System.Generics.Defaults,
-  uConfigLocation;
+  uConfigLocation, uVfsUtils;
 
 const
   cFileName = 'columnsets.json';
@@ -325,7 +325,7 @@ function StoreRoot(ARoot: TJSONObject): Boolean;
 begin
   try
     ForceDirectories(ExtractFilePath(FilePath));
-    TFile.WriteAllText(FilePath, ARoot.Format(2), TEncoding.UTF8);
+    WriteTextFileSafely(FilePath, ARoot.Format(2), TEncoding.UTF8);
     Result := True;
   except
     Result := False;

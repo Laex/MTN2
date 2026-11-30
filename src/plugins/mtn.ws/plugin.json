@@ -3,6 +3,11 @@
   "name": "Workspace panel",
   "version": "0.1.0",
   "abi": 1,
+  "declarative": true,
+  "menuItems": [
+    {"id": "ws_open", "parent": "Commands", "caption": {"en": "Workspace", "ru": "Рабочее пространство"}, "priority": 42},
+    {"id": "ws_clear", "parent": "Commands", "caption": {"en": "Clear workspace", "ru": "Очистить рабочее пространство"}, "priority": 43}
+  ],
   "description": {
     "en": "Adds Workspace commands to the Commands menu: a panel of links to files and folders, and a library of saved sets of links.",
     "ru": "Добавляет в меню «Команды» работу с рабочим набором: панель ссылок на файлы и папки и библиотеку сохранённых наборов."

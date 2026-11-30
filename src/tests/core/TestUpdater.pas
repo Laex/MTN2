@@ -23,6 +23,9 @@ type
     [Test] procedure TestUnverifiedPackageNeedsConsent;
     [Test] procedure TestExtract;
     [Test] procedure TestApply;
+    [Test] procedure TestMoveReplacesAFile;
+    [Test] procedure TestFailedReplaceLeavesTheDestination;
+    [Test] procedure TestCrossVolumeMoveReplacesAFileAndLeavesAFolder;
     [Test] procedure TestRollback;
     [Test] procedure TestSchedule;
     [Test] procedure TestSettingsJson;
@@ -36,7 +39,8 @@ implementation
 uses
   uTestPaths,
   System.SysUtils, System.Classes, System.IOUtils, System.Zip, System.DateUtils,
-  uUpdater, uPlatformInfo, uPlatformPaths, uPlatformUpdate, uPlatformProcess;
+  uUpdater, uPlatformInfo, uPlatformPaths, uPlatformUpdate, uPlatformProcess
+  {$IFDEF MSWINDOWS}, Winapi.Windows{$ENDIF};
 
 const
   // The fixtures of the release parsers name Windows packages.
@@ -418,6 +422,130 @@ begin
   Assert.IsTrue(Length(R.AssetSha256) = 64, 'GitHub publishes its sha256');
 end;
 
+procedure TestMoveReplacesAFile;
+var
+  Src, Dst, Err: string;
+begin
+  Src := TPath.Combine(GTemp, 'move-src.txt');
+  Dst := TPath.Combine(GTemp, 'move-dst.txt');
+  TFile.WriteAllText(Src, 'new');
+  TFile.WriteAllText(Dst, 'old');
+  Assert.IsTrue(PlatformMoveFile(Src, Dst, True, Err), Err);
+  Assert.AreEqual('new', TFile.ReadAllText(Dst), 'the destination has the new bytes');
+  Assert.IsFalse(TFile.Exists(Src), 'the source name is gone');
+end;
+
+procedure TestFailedReplaceLeavesTheDestination;
+var
+  Src, Dst, Err: string;
+begin
+  Src := TPath.Combine(GTemp, 'move-src-dir');
+  Dst := TPath.Combine(GTemp, 'move-dest.txt');
+  ForceDirectories(Src);
+  TFile.WriteAllText(TPath.Combine(Src, 'inside.txt'), 'from-source');
+  TFile.WriteAllText(Dst, 'keep');
+  {$IFDEF MSWINDOWS}
+  // MoveFileEx replaces the destination in one step. The previous file is not
+  // removed before the folder is at that name.
+  Assert.IsTrue(PlatformMoveFile(Src, Dst, True, Err), Err);
+  Assert.IsTrue(TFile.Exists(TPath.Combine(Dst, 'inside.txt')), 'the folder took the file name');
+  Assert.IsFalse(TDirectory.Exists(Src) or TFile.Exists(Src), 'the source name is gone');
+  {$ELSE}
+  // rename() of a folder onto a file fails. The file must still be there:
+  // deleting it first and then failing the move would drop the only copy.
+  Assert.IsFalse(PlatformMoveFile(Src, Dst, True, Err), 'a folder does not replace a file');
+  Assert.AreEqual('keep', TFile.ReadAllText(Dst), 'the file is unchanged');
+  Assert.IsTrue(TFile.Exists(TPath.Combine(Src, 'inside.txt')), 'the folder is unchanged');
+  Assert.IsTrue(Err <> '', 'the failure is reported');
+  {$ENDIF}
+end;
+
+{$IFDEF MSWINDOWS}
+function VolumeSerial(const ARoot: string): DWORD;
+var
+  Serial, Len, Flags: DWORD;
+begin
+  Serial := 0;
+  Len := 0;
+  Flags := 0;
+  if not GetVolumeInformation(PChar(ARoot), nil, 0, @Serial, Len, Flags, nil, 0) then
+    Exit(0);
+  Result := Serial;
+end;
+
+function OtherFixedDir: string;
+var
+  Mine, Serial, Mask, Bit: DWORD;
+  Letter: Char;
+  Root, Dir: string;
+begin
+  Result := '';
+  Mine := VolumeSerial(ExtractFileDrive(GTemp) + '\');
+  if Mine = 0 then
+    Exit;
+  Mask := GetLogicalDrives;
+  Bit := 1;
+  for Letter := 'A' to 'Z' do
+  begin
+    if (Mask and Bit) <> 0 then
+    begin
+      Root := Letter + ':\';
+      Serial := VolumeSerial(Root);
+      if (GetDriveType(PChar(Root)) = DRIVE_FIXED) and (Serial <> 0) and
+         (Serial <> Mine) then
+      begin
+        Dir := Root + 'mtn2-move-' + IntToStr(PlatformCurrentProcessId);
+        if not TDirectory.Exists(Dir) then
+        begin
+          try
+            TDirectory.CreateDirectory(Dir);
+            Exit(Dir);
+          except
+          end;
+        end;
+      end;
+    end;
+    Bit := Bit shl 1;
+  end;
+end;
+{$ENDIF}
+
+procedure TestCrossVolumeMoveReplacesAFileAndLeavesAFolder;
+{$IFDEF MSWINDOWS}
+var
+  Dir, Src, Dst, Err: string;
+{$ENDIF}
+begin
+  {$IFNDEF MSWINDOWS}
+  Assert.Pass('volumes are a Windows path');
+  {$ELSE}
+  Dir := OtherFixedDir;
+  if Dir = '' then
+    Assert.Pass('this machine has one fixed volume');
+  try
+    Src := TPath.Combine(GTemp, 'cross-src.txt');
+    Dst := TPath.Combine(Dir, 'cross-dst.txt');
+    TFile.WriteAllText(Src, 'new');
+    TFile.WriteAllText(Dst, 'old');
+    Assert.IsTrue(PlatformMoveFile(Src, Dst, True, Err), Err);
+    Assert.AreEqual('new', TFile.ReadAllText(Dst), 'the destination has the new bytes');
+    Assert.IsFalse(TFile.Exists(Src), 'the source name is gone');
+    Assert.IsFalse(TFile.Exists(Dst + '.mtntmp'), 'the staged copy is gone');
+
+    Src := TPath.Combine(GTemp, 'cross-src-dir');
+    ForceDirectories(Src);
+    TFile.WriteAllText(TPath.Combine(Src, 'inside.txt'), 'from-source');
+    TFile.WriteAllText(Dst, 'keep');
+    Assert.IsFalse(PlatformMoveFile(Src, Dst, True, Err),
+      'a folder is not copied onto the file');
+    Assert.AreEqual('keep', TFile.ReadAllText(Dst), 'the file is unchanged');
+    Assert.IsTrue(TFile.Exists(TPath.Combine(Src, 'inside.txt')), 'the folder is unchanged');
+  finally
+    TDirectory.Delete(Dir, True);
+  end;
+  {$ENDIF}
+end;
+
 { TTestUpdater }
 
 procedure TTestUpdater.SetupFixture;
@@ -502,6 +630,21 @@ end;
 procedure TTestUpdater.TestApply;
 begin
   TestUpdater.TestApply;
+end;
+
+procedure TTestUpdater.TestMoveReplacesAFile;
+begin
+  TestUpdater.TestMoveReplacesAFile;
+end;
+
+procedure TTestUpdater.TestFailedReplaceLeavesTheDestination;
+begin
+  TestUpdater.TestFailedReplaceLeavesTheDestination;
+end;
+
+procedure TTestUpdater.TestCrossVolumeMoveReplacesAFileAndLeavesAFolder;
+begin
+  TestUpdater.TestCrossVolumeMoveReplacesAFileAndLeavesAFolder;
 end;
 
 procedure TTestUpdater.TestRollback;

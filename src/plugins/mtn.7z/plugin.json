@@ -3,6 +3,17 @@
   "name": "7-Zip archives",
   "version": "0.1.0",
   "abi": 1,
+  "declarative": true,
+  "commands": [
+    {"id": "sevenzip.unpackeach"},
+    {"id": "sevenzip.test"},
+    {"id": "sevenzip.sfx", "when": {"os": "windows"}}
+  ],
+  "menuItems": [
+    {"id": "sevenzip.unpackeach", "caption": {"en": "Unpack each archive", "ru": "Распаковать каждый архив отдельно"}, "priority": 71},
+    {"id": "sevenzip.test", "caption": {"en": "Test archive (checksums)", "ru": "Проверить архив (контрольные суммы)"}, "priority": 72},
+    {"id": "sevenzip.sfx", "caption": {"en": "Make self-extracting archive (.exe)", "ru": "Создать самораспаковывающийся архив (.exe)"}, "priority": 73, "when": {"os": "windows"}}
+  ],
   "description": {
     "en": "Opens 7z, RAR, TAR, GZ, ISO, CAB, WIM, VHD, MSI, DEB, RPM and other archives like folders (Enter on the file) and unpacks them with F5. Can also pack into 7z and delete entries from archives. Uses 7z.dll from this folder on Windows or the 7zz / 7z program on Linux.",
     "ru": "Открывает архивы и образы 7z, RAR, TAR, GZ, ISO, CAB, WIM, VHD, MSI, DEB, RPM и другие как папки (Enter на файле) и распаковывает их по F5. Умеет упаковывать в 7z и удалять записи из архивов. Использует 7z.dll из этой папки в Windows или программу 7zz / 7z в Linux."
