@@ -6,11 +6,23 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
-## Dev v0.5.13.11 – 2026-12-01
+## v0.5.14 – 2026-12-01
+
+### New
+
+- The command palette (Shift+F9) lists the numbered items of the Change Drive list (Android, Docker, Recycle bin and others); Enter opens the item in the active panel.
+- Plugins menu, **Git: add to the index**, **remove from the index**, **commit...** and **switch branch...** (Git status plugin). The first two work on the marked files or the one under the cursor; the commit dialog lists what is in the index. Pull, push and stash stay in the console.
+- Plugins menu, **Mark duplicate copies...** (Temporary panel plugin): after a duplicate search, marks the spare copies so that F8 deletes them. In every group one copy stays unmarked - the newest, the oldest or the one with the shortest path - or all copies in a chosen folder stay. Files changed since the search are not marked.
+- Android devices open as panel folders through `adb` (the `mtn.adb` plugin, **Android** in the Change Drive list): the list of connected devices with their state and model, and the files of a device with copying to and from it, viewing, editing, renaming, new folders and deleting. When `adb` is not in PATH or the device is not authorized, the panel says so.
+- The Interface settings, Keyboard page, have the option "Ctrl+Enter keeps the cursor on the panel": Ctrl+Enter and Ctrl+Shift+Enter put the name or path into the command line while the cursor stays on the file panel, so the next one can be inserted at once. Off by default.
 
 ### Changed
 
 - Opening the top menu or the command palette no longer loads the bundled plugins for archives, document viewers, syntax highlighting, search, thumbnails and the workspace. Each is loaded when it is first used; the service bridge is still loaded with the menu.
+- On a screen less than 24 rows high the Settings window keeps the section list, the setting description and the buttons in place and scrolls only the fields. The section list follows the selected section and shows arrows when more sections are out of view; on a very low screen the description is left out.
+- Search in the viewer and editor and replace in the editor are faster on large documents, above all in large files opened as a stream and with regular expressions.
+- A search or replace that takes more than a quarter of a second opens a progress window with the percentage (for replace also the number of matches); Esc or its Cancel button stops it, and the text cannot be edited until it ends. A stopped Replace All changes nothing; after "All" in step-by-step replace the replacements already made stay and one Ctrl+Z takes them back.
+- Search and moving through large tables in the Markdown view are no longer slow: a search over a table of a few hundred rows took tens of seconds.
 
 ### Fixed
 
@@ -24,18 +36,8 @@ This file describes what changes for the user from version to version: new featu
 - Moving a file or a folder with administrator rights on Linux onto another disk writes it beside the destination and renames it into place before the source is removed. A failed move leaves the previous file.
 - Moving a file with administrator rights on Linux between two mounts of the same disk writes it beside the destination and renames it into place. A failed move leaves the previous file.
 - Moving a file onto another disk writes it beside the destination and renames it into place. A failed move leaves the previous file. A folder is not copied onto that file.
-
-## Dev v0.5.13.10 – 2026-11-30
-
-### Fixed
-
 - Windows: a download or extraction is refused when two names would become one file, or a name ends in a dot or space, contains a colon or is a device name; before, one file could replace another or be lost.
 - Windows: a folder holding a name that ends in a dot or space is not sent to SFTP, a ZIP archive or a plugin panel other than 7z, nor packed into separate archives; the neighbouring file could be taken instead.
-
-## Dev v0.5.13.8 – 2026-11-30
-
-### Fixed
-
 - Moving or copying a file or folder onto itself through another path (a junction, a symbolic link, a substituted or network drive) is refused. A move of this kind with "Overwrite" could delete the only copy.
 - Changing only the letter case of a non-Latin folder name renames the folder. Before, answering "Overwrite" could delete its content.
 - A folder that cannot be read (no access, a read error, a broken link) is reported instead of being treated as empty. Copying and moving offer to retry or skip it, and a move with something skipped keeps the source. Packing into a ZIP stops with an error.
@@ -64,28 +66,8 @@ This file describes what changes for the user from version to version: new featu
 - A move between two addresses that lead to one place is refused instead of deleting the only copy.
 - Copying or moving a folder between disks keeps the additional NTFS data streams of folders.
 - ADB: a file being replaced on the device stays whole when sending the new one fails.
-
-## Dev v0.5.13.5 – 2026-11-28
-
-### New
-
-- The command palette (Shift+F9) lists the numbered items of the Change Drive list (Android, Docker, Recycle bin and others); Enter opens the item in the active panel.
-
-### Fixed
-
 - The Android panel finds `adb` in the Android SDK folder (`ANDROID_HOME`, `ANDROID_SDK_ROOT` or the default one) when it is not in PATH.
 - In a translated interface the command palette finds settings by the word "settings" in that language.
-
-## Dev v0.5.13.4 – 2026-11-27
-
-### New
-
-- Plugins menu, **Git: add to the index**, **remove from the index**, **commit...** and **switch branch...** (Git status plugin). The first two work on the marked files or the one under the cursor; the commit dialog lists what is in the index. Pull, push and stash stay in the console.
-- Plugins menu, **Mark duplicate copies...** (Temporary panel plugin): after a duplicate search, marks the spare copies so that F8 deletes them. In every group one copy stays unmarked - the newest, the oldest or the one with the shortest path - or all copies in a chosen folder stay. Files changed since the search are not marked.
-- Android devices open as panel folders through `adb` (the `mtn.adb` plugin, **Android** in the Change Drive list): the list of connected devices with their state and model, and the files of a device with copying to and from it, viewing, editing, renaming, new folders and deleting. When `adb` is not in PATH or the device is not authorized, the panel says so.
-
-### Fixed
-
 - In the dialogs **Panelize command output** and **Line filter** the shadow of the buttons no longer covers the bottom border of the dialog.
 - The status line under a plugin dialog with a list, and under other list dialogs without a line of their own, no longer says **Code page** and **Enter=Apply**; it reads **Dialog** and **Enter=OK**.
 - In a dialog, the colored status segments of plugins no longer cover the hints of the status line, **Esc=Cancel** among them.
@@ -93,22 +75,6 @@ This file describes what changes for the user from version to version: new featu
 - Two-way folder synchronization no longer copies a deleted file back. A file that the previous synchronization saw on both sides and that is now missing on one is marked for deletion on the other (`XX`, `[-L]` / `[-R]`) and removed after the copying and a confirmation; a copy changed since waits for a manual choice. The `X` key can now delete a one-sided file in two-way mode: before, the row showed `XX` but nothing was removed.
 - A `cd` command, or a full path typed into the command line, that names nothing on disk no longer moves the panel to a "Path not found" folder. The panel stays where it is and the line goes to the console, which reports the error itself; a compound line such as `cd folder && git status` runs there too.
 - A console line that wraps onto the next row is read whole: a long typed command is no longer cut short in the history or when the arrows bring the draft back, is not glued to a command run from a menu, and a long path in a cmd or PowerShell prompt no longer hides the current folder and the end of a command.
-
-## Dev v0.5.13.3 – 2026-11-26
-
-### New
-
-- The Interface settings, Keyboard page, have the option "Ctrl+Enter keeps the cursor on the panel": Ctrl+Enter and Ctrl+Shift+Enter put the name or path into the command line while the cursor stays on the file panel, so the next one can be inserted at once. Off by default.
-
-### Changed
-
-- On a screen less than 24 rows high the Settings window keeps the section list, the setting description and the buttons in place and scrolls only the fields. The section list follows the selected section and shows arrows when more sections are out of view; on a very low screen the description is left out.
-- Search in the viewer and editor and replace in the editor are faster on large documents, above all in large files opened as a stream and with regular expressions.
-- A search or replace that takes more than a quarter of a second opens a progress window with the percentage (for replace also the number of matches); Esc or its Cancel button stops it, and the text cannot be edited until it ends. A stopped Replace All changes nothing; after "All" in step-by-step replace the replacements already made stay and one Ctrl+Z takes them back.
-- Search and moving through large tables in the Markdown view are no longer slow: a search over a table of a few hundred rows took tens of seconds.
-
-### Fixed
-
 - A Word master document no longer opens as raw archive bytes: F3, Quick View and content search show the text of its subdocuments in place of the links. Subdocuments are read from the folder of the document and below; a missing or outside one is named in the text.
 
 ## v0.5.13 – 2026-11-26
