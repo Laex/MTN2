@@ -10,9 +10,27 @@ interface
 
 uses
   DUnitX.TestFramework, System.SysUtils, System.Classes, System.Generics.Collections,
-  uVfsTypes, uNetTypes, uNetManager, uNetTestServers;
+  uVfsTypes, uNetTypes, uNetClient, uNetManager, uNetTestServers;
 
 type
+  // One folder that holds the given entries.
+  TListedClient = class(TNetClient)
+  protected
+    function ItemUrl(const APath: string; AIsDir: Boolean): string; override;
+    function ListRaw(const APath: string; AOp: TNetOp;
+      out AEntries: TNetEntries): TNetResult; override;
+  public
+    Entries: TNetEntries;
+    function Stat(const APath: string; AOp: TNetOp; out AEntry: TNetEntry): TNetResult; override;
+    function Download(const ARemote, ALocal: string; AOp: TNetOp;
+      AKeepTime: Boolean; AKnownSize: Int64 = -1; AKnownModified: Int64 = 0): TNetResult; override;
+    function RemoveFile(const APath: string; AOp: TNetOp): TNetResult; override;
+    function RemoveDir(const APath: string; AOp: TNetOp): TNetResult; override;
+    function MakeDir(const APath: string; AOp: TNetOp): TNetResult; override;
+    function Rename(const AFrom, ATo: string; AOverwrite: Boolean;
+      AOp: TNetOp): TNetResult; override;
+  end;
+
   TScriptPrompter = class(TInterfacedObject, INetPrompter)
   public
     Secrets: TQueue<string>;
@@ -86,6 +104,18 @@ type
     [Test] procedure TestChangedHostKeyIsReported;
     [Test] procedure TestReadBytesHonoursSizeLimitAndBufferRetry;
     [Test] procedure TestCancelStopsACopyAndReportsCancelled;
+  end;
+
+  /// <summary>Downloads from a scripted server that needs no network.</summary>
+  [TestFixture]
+  TTestNetDownloadChecks = class
+  private
+    FDir: string;
+  public
+    [Setup] procedure Setup;
+    [TearDown] procedure TearDown;
+    [Test] procedure LeftOutFolderLinkFailsTheDownload;
+    [Test] procedure NamesThatBecomeOneFileFailTheDownload;
   end;
 
 implementation
@@ -880,7 +910,112 @@ begin
   Delete_('net://ftp1/cancel.bin');
 end;
 
+function TListedClient.ItemUrl(const APath: string; AIsDir: Boolean): string;
+begin
+  Result := APath;
+end;
+
+function TListedClient.ListRaw(const APath: string; AOp: TNetOp;
+  out AEntries: TNetEntries): TNetResult;
+begin
+  AEntries := Entries;
+  Result := nrOk;
+end;
+
+function TListedClient.Stat(const APath: string; AOp: TNetOp;
+  out AEntry: TNetEntry): TNetResult;
+begin
+  AEntry := Default(TNetEntry);
+  AEntry.IsDir := True;
+  Result := nrOk;
+end;
+
+function TListedClient.Download(const ARemote, ALocal: string; AOp: TNetOp;
+  AKeepTime: Boolean; AKnownSize, AKnownModified: Int64): TNetResult;
+begin
+  TFile.WriteAllText(ALocal, ARemote);
+  Result := nrOk;
+end;
+
+function TListedClient.RemoveFile(const APath: string; AOp: TNetOp): TNetResult;
+begin
+  Result := nrNotSupported;
+end;
+
+function TListedClient.RemoveDir(const APath: string; AOp: TNetOp): TNetResult;
+begin
+  Result := nrNotSupported;
+end;
+
+function TListedClient.MakeDir(const APath: string; AOp: TNetOp): TNetResult;
+begin
+  Result := nrNotSupported;
+end;
+
+function TListedClient.Rename(const AFrom, ATo: string; AOverwrite: Boolean;
+  AOp: TNetOp): TNetResult;
+begin
+  Result := nrNotSupported;
+end;
+
+function NetItem(const AName: string; AIsDir, AIsLink: Boolean): TNetEntry;
+begin
+  Result := Default(TNetEntry);
+  Result.Name := AName;
+  Result.IsDir := AIsDir;
+  Result.IsLink := AIsLink;
+end;
+
+function DownloadListed(const AEntries: TNetEntries; const ADir: string;
+  out AError: string): TNetResult;
+var
+  Client: TListedClient;
+  Op: TNetOp;
+begin
+  Client := TListedClient.Create(Default(TNetSession));
+  Op := TNetOp.Create;
+  try
+    Client.Entries := AEntries;
+    Result := DownloadNode(Client, '/folder', ADir, True, False, Op);
+    AError := Op.ErrorText;
+  finally
+    Op.Free;
+    Client.Free;
+  end;
+end;
+
+procedure TTestNetDownloadChecks.Setup;
+begin
+  FDir := TPath.Combine(TPath.GetTempPath, 'mtn2-netdl-' + TGUID.NewGuid.ToString);
+end;
+
+procedure TTestNetDownloadChecks.TearDown;
+begin
+  if TDirectory.Exists(FDir) then
+    TDirectory.Delete(FDir, True);
+end;
+
+procedure TTestNetDownloadChecks.LeftOutFolderLinkFailsTheDownload;
+var
+  Error: string;
+begin
+  Assert.IsTrue(DownloadListed([NetItem('a.txt', False, False),
+    NetItem('up', True, True)], FDir, Error) = nrIO);
+  Assert.Contains(Error, 'up');
+  Assert.IsTrue(TFile.Exists(TPath.Combine(FDir, 'a.txt')), 'the rest still arrives');
+end;
+
+procedure TTestNetDownloadChecks.NamesThatBecomeOneFileFailTheDownload;
+var
+  Error: string;
+begin
+  Assert.IsTrue(DownloadListed([NetItem('a?b', False, False),
+    NetItem('a_b', False, False)], FDir, Error) = nrIO);
+  Assert.IsFalse(TFile.Exists(TPath.Combine(FDir, 'a_b')));
+end;
+
 initialization
+  TDUnitX.RegisterTestFixture(TTestNetDownloadChecks);
   TDUnitX.RegisterTestFixture(TTestNetVfs);
 
 end.

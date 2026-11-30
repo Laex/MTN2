@@ -266,7 +266,8 @@ type
 implementation
 
 uses
-  System.SyncObjs, System.Generics.Collections, uLinkUtils, uNotice;
+  System.SyncObjs, System.Generics.Collections, uLinkUtils, uNotice,
+  uSourceStream;
 
 // False when either side is not a readable file (a folder, a missing path, an
 // unreachable share): a conflict rule cannot decide those.
@@ -2696,7 +2697,7 @@ begin
       CapTotal := 0;
       LastProgTick := 0;
       try
-        Src := TFileStream.Create(WinApiPath(ASrcPath), fmOpenRead or fmShareDenyWrite);
+        Src := TSourceStream.Create(WinApiPath(ASrcPath), fmOpenRead or fmShareDenyWrite);
         Dst := TFileStream.Create(WinApiPath(ADstPath), fmOpenWrite or fmShareDenyWrite);
         Dst.Seek(0, soEnd);
         Total := Src.Size;

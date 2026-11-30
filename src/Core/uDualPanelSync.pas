@@ -44,6 +44,13 @@ type
     RightUtcTicks: Int64;
   end;
 
+  // A pair about to be copied and what its target held before the copy.
+  TSyncCopyProbe = record
+    RelPath, Source, Target: string;
+    Existed: Boolean;
+    Size, Ticks: Int64;
+  end;
+
   TSyncCompareDone = reference to procedure(const AItems: TArray<TSyncItem>;
     const AError: string);
 
@@ -146,6 +153,15 @@ function FormatDirSyncPlanStatus(const AItems: TArray<TSyncItem>;
 function FitSyncPath(const APath: string; AMaxLen: Integer): string;
 
 function FileUtcTicks(const APath: string): Int64;
+function ProbeSyncCopy(const ARel, ASource, ATarget: string): TSyncCopyProbe;
+/// <summary>Probes of the pairs CollectDirSyncJobPairs sends to the copy
+/// job.</summary>
+function ProbeSyncCopies(const AItems: TArray<TSyncItem>; ATwoWay: Boolean;
+  AMirror: Boolean = False): TArray<TSyncCopyProbe>;
+/// <summary>The relative paths whose target does not hold the copy: left as it
+/// was, absent or of another size. A finished job may have skipped
+/// them.</summary>
+function SyncCopiesNotMade(const AProbes: TArray<TSyncCopyProbe>): TArray<string>;
 function DirSyncStateFilePath: string;
 function LoadDirSyncSnapshotFromFile(const AFile, ALeftRoot,
   ARightRoot: string): TArray<TSyncSnapshotEntry>;
@@ -167,7 +183,8 @@ implementation
 
 uses
   System.JSON, System.Generics.Collections, System.Generics.Defaults,
-  System.Math, uConfigLocation, uStrings;
+  System.Math, uConfigLocation, uStrings, uVfsUtils, uPlatformFileOps,
+  uSourceStream;
 
 const
   cDirSyncStateFile = 'dirsync-state.json';
@@ -175,7 +192,66 @@ const
 
 function FileUtcTicks(const APath: string): Int64;
 begin
-  Result := Round(TFile.GetLastWriteTimeUtc(APath) * MSecsPerDay);
+  Result := Round(TFile.GetLastWriteTimeUtc(WinApiPath(APath)) * MSecsPerDay);
+end;
+
+// False when there is no such file.
+function ReadSyncTarget(const APath: string; out ASize, ATicks: Int64): Boolean;
+begin
+  ASize := 0;
+  ATicks := 0;
+  Result := TFile.Exists(WinApiPath(APath));
+  if not Result then
+    Exit;
+  ASize := TFile.GetSize(WinApiPath(APath));
+  ATicks := FileUtcTicks(APath);
+end;
+
+function ProbeSyncCopy(const ARel, ASource, ATarget: string): TSyncCopyProbe;
+begin
+  Result.RelPath := ARel;
+  Result.Source := ASource;
+  Result.Target := ATarget;
+  Result.Existed := ReadSyncTarget(ATarget, Result.Size, Result.Ticks);
+end;
+
+function ProbeSyncCopies(const AItems: TArray<TSyncItem>; ATwoWay: Boolean;
+  AMirror: Boolean): TArray<TSyncCopyProbe>;
+var
+  Sources, Targets: TArray<string>;
+  Item: TSyncItem;
+  I: Integer;
+begin
+  SetLength(Result, 0);
+  for Item in AItems do
+  begin
+    // One item at a time keeps the relative path next to its pair.
+    CollectDirSyncJobPairs([Item], Sources, Targets, ATwoWay, AMirror);
+    for I := 0 to High(Sources) do
+      Result := Result + [ProbeSyncCopy(Item.RelPath,
+        FileUriToPath(Sources[I]), FileUriToPath(Targets[I]))];
+  end;
+end;
+
+function SyncCopyArrived(const AProbe: TSyncCopyProbe): Boolean;
+var
+  Size, Ticks, SourceSize, SourceTicks: Int64;
+begin
+  if not ReadSyncTarget(AProbe.Target, Size, Ticks) or
+     not ReadSyncTarget(AProbe.Source, SourceSize, SourceTicks) then
+    Exit(False);
+  Result := (Size = SourceSize) and
+    (not AProbe.Existed or (Size <> AProbe.Size) or (Ticks <> AProbe.Ticks));
+end;
+
+function SyncCopiesNotMade(const AProbes: TArray<TSyncCopyProbe>): TArray<string>;
+var
+  Probe: TSyncCopyProbe;
+begin
+  SetLength(Result, 0);
+  for Probe in AProbes do
+    if not SyncCopyArrived(Probe) then
+      Result := Result + [Probe.RelPath];
 end;
 
 function NormSyncRoot(const ARoot: string): string;
@@ -241,7 +317,8 @@ begin
   Result := False;
   if (ALeft = '') or (ARight = '') then
     Exit;
-  if not TFile.Exists(ALeft) or not TFile.Exists(ARight) then
+  if not TFile.Exists(WinApiPath(ALeft)) or
+     not TFile.Exists(WinApiPath(ARight)) then
     Exit;
   try
     SizeL := TFile.GetSize(WinApiPath(ALeft));
@@ -250,9 +327,9 @@ begin
       Exit;
     if SizeL = 0 then
       Exit(True);
-    SL := TFileStream.Create(WinApiPath(ALeft), fmOpenRead or fmShareDenyNone);
+    SL := TSourceStream.Create(WinApiPath(ALeft), fmOpenRead or fmShareDenyNone);
     try
-      SR := TFileStream.Create(WinApiPath(ARight), fmOpenRead or fmShareDenyNone);
+      SR := TSourceStream.Create(WinApiPath(ARight), fmOpenRead or fmShareDenyNone);
       try
         SetLength(BL, cChunk);
         SetLength(BR, cChunk);
@@ -410,50 +487,53 @@ begin
   Result := False;
 end;
 
+// Raises when a folder cannot be read: its files would otherwise look absent,
+// and be copied or taken for deleted. A protected system folder that refuses
+// access is left out instead, as it does on every drive root.
 procedure CollectFiles(const ADir, ARelBase: string;
   APaths: TDictionary<string, string>; const AProgress: ISyncProgress = nil;
-  const AFilter: ISyncFilter = nil);
+  const AFilter: ISyncFilter = nil; AProtected: Boolean = False);
 var
   SR: TSearchRec;
-  Code: Integer;
+  Items: TArray<TSearchRec>;
+  ListError: TVfsError;
   ChildDir, ChildRel: string;
 begin
   if AProgress <> nil then
     AProgress.NoteDir(ADir);
-  Code := FindFirst(SafeCombinePath(ADir, '*'), faAnyFile, SR);
-  try
-    while Code = 0 do
+  ListError := TVfsError.Ok;
+  if not TryListFolder(ADir, Items, ListError) then
+  begin
+    if AProtected and (ListError.Code = vecAccessDenied) then
+      Exit;
+    raise EInOutError.Create(ListError.Message);
+  end;
+  for SR in Items do
+  begin
+    if (AProgress <> nil) and AProgress.Cancelled then
+      Exit;
+    if ARelBase = '' then
+      ChildRel := SR.Name
+    else
+      ChildRel := ARelBase + PathDelim + SR.Name;
+    if (SR.Attr and faDirectory) <> 0 then
     begin
-      if (AProgress <> nil) and AProgress.Cancelled then
-        Exit;
-      if (SR.Name <> '.') and (SR.Name <> '..') then
+      if (AFilter = nil) or not AFilter.Skip(ChildRel, True,
+         (SR.Attr and faSymLink) <> 0) then
       begin
-        if ARelBase = '' then
-          ChildRel := SR.Name
-        else
-          ChildRel := ARelBase + PathDelim + SR.Name;
-        if (SR.Attr and faDirectory) <> 0 then
-        begin
-          if (AFilter = nil) or not AFilter.Skip(ChildRel, True,
-             (SR.Attr and faSymLink) <> 0) then
-          begin
-            ChildDir := SafeCombinePath(ADir, SR.Name);
-            if AFilter <> nil then
-              AFilter.EnterDir(ChildRel, ChildDir);
-            CollectFiles(ChildDir, ChildRel, APaths, AProgress, AFilter);
-          end;
-        end
-        else if (AFilter = nil) or not AFilter.Skip(ChildRel, False, False) then
-        begin
-          APaths.AddOrSetValue(ChildRel, SafeCombinePath(ADir, SR.Name));
-          if AProgress <> nil then
-            AProgress.NoteFile;
-        end;
+        ChildDir := SafeCombinePath(ADir, SR.Name);
+        if AFilter <> nil then
+          AFilter.EnterDir(ChildRel, ChildDir);
+        CollectFiles(ChildDir, ChildRel, APaths, AProgress, AFilter,
+          PlatformIsProtectedSystemDir(SR));
       end;
-      Code := FindNext(SR);
+    end
+    else if (AFilter = nil) or not AFilter.Skip(ChildRel, False, False) then
+    begin
+      APaths.AddOrSetValue(ChildRel, SafeCombinePath(ADir, SR.Name));
+      if AProgress <> nil then
+        AProgress.NoteFile;
     end;
-  finally
-    System.SysUtils.FindClose(SR);
   end;
 end;
 
@@ -710,10 +790,10 @@ begin
       Rel := Pair.Key;
       SrcPath := Pair.Value;
       DstPath := SafeCombinePath(Dst, Rel);
-      if not TFile.Exists(DstPath) then
+      if not TFile.Exists(WinApiPath(DstPath)) then
         AppendSyncItem(Result, MakeSyncItem(Rel, SrcPath, DstPath, srMissing))
-      else if CompareFileTimes(TFile.GetLastWriteTimeUtc(SrcPath),
-        TFile.GetLastWriteTimeUtc(DstPath)) > 0 then
+      else if CompareFileTimes(TFile.GetLastWriteTimeUtc(WinApiPath(SrcPath)),
+        TFile.GetLastWriteTimeUtc(WinApiPath(DstPath))) > 0 then
         AppendSyncItem(Result, MakeSyncItem(Rel, SrcPath, DstPath, srNewer))
       else if AByContent and not FilesContentEqual(SrcPath, DstPath) then
         AppendSyncItem(Result, MakeSyncItem(Rel, SrcPath, DstPath, srContentDiff));
@@ -792,8 +872,8 @@ end;
 
 function TimeVerdict(const ALeftPath, ARightPath: string): TPairVerdict;
 begin
-  case CompareFileTimes(TFile.GetLastWriteTimeUtc(ALeftPath),
-    TFile.GetLastWriteTimeUtc(ARightPath)) of
+  case CompareFileTimes(TFile.GetLastWriteTimeUtc(WinApiPath(ALeftPath)),
+    TFile.GetLastWriteTimeUtc(WinApiPath(ARightPath))) of
     1: Result := pvLeftNewer;
     -1: Result := pvRightNewer;
   else
@@ -1416,7 +1496,9 @@ begin
     Doc := TJSONObject.Create;
     Doc.AddPair('pairs', NewPairs);
     NewPairs := nil;
-    TFile.WriteAllText(AFile, Doc.ToJSON, TEncoding.UTF8);
+    // A torn file would read as no state at all.
+    RewriteFileSafely(AFile, TEncoding.UTF8.GetPreamble +
+      TEncoding.UTF8.GetBytes(Doc.ToJSON));
   finally
     for I := 0 to Kept.Count - 1 do
       Kept[I].Free;
@@ -1448,7 +1530,7 @@ begin
     Result := 0;
 end;
 
-// A conflict stays as it was, and a deletion not carried out yet keeps the
+// An unresolved pair stays as it was, and a deletion not carried out yet keeps the
 // entry that tells it apart from a new file.
 function KeepsPreviousEntry(const APrev: TSyncSnapshotEntry;
   AIsConflict, AOneSided: Boolean): Boolean;
@@ -1467,6 +1549,7 @@ var
   Keys: TStringList;
   Entries: TArray<TSyncSnapshotEntry>;
   Ent, Prev: TSyncSnapshotEntry;
+  Unresolved: Boolean;
   I: Integer;
 begin
   Left := ExcludeTrailingPathDelimiter(ALeftRoot);
@@ -1492,21 +1575,26 @@ begin
     for Rel in RightMap.Keys do
       Keys.Add(Rel);
 
-    SetLength(Entries, Keys.Count);
+    SetLength(Entries, 0);
     for I := 0 to Keys.Count - 1 do
     begin
       Rel := Keys[I];
-      Ent.RelPath := Rel;
+      Unresolved := RelInList(Rel, AConflictRels);
       if OldMap.TryGetValue(Rel, Prev) and
-         KeepsPreviousEntry(Prev, RelInList(Rel, AConflictRels),
+         KeepsPreviousEntry(Prev, Unresolved,
            LeftMap.ContainsKey(Rel) <> RightMap.ContainsKey(Rel)) then
         Ent := Prev
+      // The current times of a pair never brought together would read as in
+      // sync from then on.
+      else if Unresolved then
+        Continue
       else
       begin
+        Ent.RelPath := Rel;
         Ent.LeftUtcTicks := FileTicksIn(LeftMap, Rel);
         Ent.RightUtcTicks := FileTicksIn(RightMap, Rel);
       end;
-      Entries[I] := Ent;
+      Entries := Entries + [Ent];
     end;
     SaveDirSyncSnapshotToFile(AFile, Left, Right, Entries);
   finally

@@ -6,7 +6,14 @@
 interface
 
 uses
-  System.SysUtils, System.Masks, System.IOUtils;
+  System.SysUtils, System.Classes, System.Masks, System.IOUtils, uVfsTypes;
+
+/// <summary>Reads the whole listing of the folder APath, '.' and '..' left
+/// out. False when it could not be read to the end, with the reason in AError:
+/// the items collected so far are not the folder's content. AError is not
+/// touched on success.</summary>
+function TryListFolder(const APath: string; out AItems: TArray<TSearchRec>;
+  var AError: TVfsError): Boolean;
 
 /// <summary>Case-insensitive compare that treats digit runs as numbers
 /// (file2 &lt; file10). Text between the digit runs is compared as a whole
@@ -41,10 +48,68 @@ function DeletePathTree(const APath: string): Boolean;
 /// does not leave ADest missing. AStaged is consumed on success.</summary>
 function ReplacePathWith(const AStaged, ADest: string; out AError: string): Boolean;
 
+/// <summary>Puts AStaged in the place of ADest. Folders merge, so what only
+/// ADest holds stays; a file replaces a file; a file and a folder sharing a
+/// name are refused. AStaged is consumed on success.</summary>
+function MergeTreeInto(const AStaged, ADest: string; out AError: string): Boolean;
+
+/// <summary>Writes ABytes as the content of APath, in place, so that links,
+/// rights and extra streams stay. A copy of the previous content exists until
+/// the new one is on the disk. Raises on failure, after putting the previous
+/// content back; where that fails too, the message names the kept copy.</summary>
+procedure RewriteFileSafely(const APath: string; const ABytes: TBytes);
+
+/// Asks the job's resolver what to do with a file that already exists at the
+/// destination. Without a resolver nothing changes and the caller's overwrite
+/// flag decides. Skip is reported as vecAlreadyExists, which CopyTree counts as
+/// a skipped item and moves past.
+procedure AskFileConflict(const ASrc: string; var ADst: string;
+  ACancel: IJobCancelToken; var AOverwrite, AAppend: Boolean;
+  var AError: TVfsError);
+
 implementation
 
 uses
-  uPlatformInfo, uPlatformUpdate, uPlatformFileOps, uVfsTypes;
+  uPlatformInfo, uPlatformUpdate, uPlatformFileOps,
+  uSourceStream;
+
+function TryListFolder(const APath: string; out AItems: TArray<TSearchRec>;
+  var AError: TVfsError): Boolean;
+var
+  SR: TSearchRec;
+  Code, Failure, Count: Integer;
+  Kind: TVfsErrorCode;
+begin
+  Count := 0;
+  AItems := nil;
+  Code := FindFirst(WinApiPath(SafeCombinePath(APath, '*')), faAnyFile, SR);
+  try
+    while Code = 0 do
+    begin
+      if (SR.Name <> '.') and (SR.Name <> '..') then
+      begin
+        if Count = Length(AItems) then
+          SetLength(AItems, Count * 2 + 16);
+        AItems[Count] := SR;
+        Inc(Count);
+      end;
+      Code := FindNext(SR);
+    end;
+    Failure := PlatformScanFailure(Code);
+  finally
+    System.SysUtils.FindClose(SR);
+  end;
+  SetLength(AItems, Count);
+  Result := Failure = 0;
+  if Result then
+    Exit;
+  if PlatformSearchDenied(Failure) then
+    Kind := vecAccessDenied
+  else
+    Kind := vecIOError;
+  AError := TVfsError.Make(Kind, Format('Cannot read folder %s: %s',
+    [APath, SysErrorMessage(Failure)]), PathToFileUri(APath));
+end;
 
 // One non-digit run of each name. Whole runs, never single chars mixed with
 // an ASCII fast path: per-char "ASCII ordinal, else locale" is not
@@ -196,7 +261,8 @@ end;
 
 function PathIsPresent(const APath: string): Boolean;
 begin
-  Result := (APath <> '') and (TFile.Exists(APath) or TDirectory.Exists(APath));
+  Result := (APath <> '') and (TFile.Exists(WinApiPath(APath)) or
+    TDirectory.Exists(WinApiPath(APath)));
 end;
 
 function UnusedSiblingPath(const ADest, ASuffix: string): string;
@@ -289,6 +355,193 @@ begin
   end;
   DeletePathTree(Hold);
   Result := True;
+end;
+
+function MergeTreeInto(const AStaged, ADest: string; out AError: string): Boolean;
+var
+  Items: TArray<TSearchRec>;
+  SR: TSearchRec;
+  Err: TVfsError;
+  StagedIsDir: Boolean;
+begin
+  AError := '';
+  if not PathIsPresent(ADest) then
+    Exit(ReplacePathWith(AStaged, ADest, AError));
+  StagedIsDir := LocalPathIsDirectory(AStaged) and not PlatformIsLinkNode(AStaged);
+  if StagedIsDir <> LocalPathIsDirectory(ADest) then
+  begin
+    AError := 'A file and a folder share the name ' + ADest;
+    Exit(False);
+  end;
+  if not StagedIsDir then
+    Exit(ReplacePathWith(AStaged, ADest, AError));
+  Err := TVfsError.Ok;
+  if not TryListFolder(AStaged, Items, Err) then
+  begin
+    AError := Err.Message;
+    Exit(False);
+  end;
+  for SR in Items do
+    if not MergeTreeInto(SafeCombinePath(AStaged, SR.Name),
+      SafeCombinePath(ADest, SR.Name), AError) then
+      Exit(False);
+  Result := PlatformDeleteNode(AStaged, True, Err);
+  if not Result then
+    AError := Err.Message;
+end;
+
+procedure FlushStream(AStream: THandleStream);
+begin
+  if not PlatformFlushFile(AStream.Handle) then
+    RaiseLastOSError;
+end;
+
+// Opens an existing file without recreating it. The room a longer content
+// needs is taken first, so a full disk fails with the content untouched.
+function OpenForRewrite(const APath: string; ANewSize: Int64): TFileStream;
+begin
+  if not TFile.Exists(WinApiPath(APath)) then
+    Exit(TFileStream.Create(WinApiPath(APath), fmCreate));
+  Result := TFileStream.Create(WinApiPath(APath), fmOpenReadWrite or fmShareDenyWrite);
+  try
+    if ANewSize > Result.Size then
+      Result.Size := ANewSize;
+    Result.Position := 0;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+procedure CopyContent(const AFrom, ATo: string);
+var
+  Source, Dest: TFileStream;
+begin
+  Source := TSourceStream.Create(WinApiPath(AFrom), fmOpenRead or fmShareDenyNone);
+  try
+    Dest := OpenForRewrite(ATo, Source.Size);
+    try
+      if Source.Size > 0 then
+        Dest.CopyFrom(Source, 0);
+      Dest.Size := Source.Size;
+      FlushStream(Dest);
+    finally
+      Dest.Free;
+    end;
+  finally
+    Source.Free;
+  end;
+end;
+
+// Beside the file, or in the temp folder when the folder takes no new files.
+function MakeSafetyCopy(const APath: string): string;
+var
+  Name: string;
+begin
+  Name := '.mtn2-backup-' + TPath.GetGUIDFileName(False);
+  Result := APath + Name;
+  try
+    CopyContent(APath, Result);
+  except
+    System.SysUtils.DeleteFile(WinApiPath(Result));
+    Result := TPath.Combine(TPath.GetTempPath, ExtractFileName(APath) + Name);
+    try
+      CopyContent(APath, Result);
+    except
+      System.SysUtils.DeleteFile(WinApiPath(Result));
+      raise;
+    end;
+  end;
+end;
+
+procedure RewriteFileSafely(const APath: string; const ABytes: TBytes);
+var
+  Backup: string;
+  Stream: TFileStream;
+begin
+  Backup := '';
+  if TFile.Exists(WinApiPath(APath)) and (TFile.GetSize(WinApiPath(APath)) > 0) then
+    Backup := MakeSafetyCopy(APath);
+  try
+    Stream := OpenForRewrite(APath, Length(ABytes));
+    try
+      if Length(ABytes) > 0 then
+        Stream.WriteBuffer(ABytes[0], Length(ABytes));
+      Stream.Size := Length(ABytes);
+      FlushStream(Stream);
+    finally
+      Stream.Free;
+    end;
+  except
+    on E: Exception do
+    begin
+      if Backup <> '' then
+      begin
+        try
+          CopyContent(Backup, APath);
+        except
+          raise EInOutError.CreateFmt(
+            '%s. The file could not be restored; its previous content is in %s',
+            [E.Message, Backup]);
+        end;
+        System.SysUtils.DeleteFile(WinApiPath(Backup));
+      end;
+      raise;
+    end;
+  end;
+  if Backup <> '' then
+    System.SysUtils.DeleteFile(WinApiPath(Backup));
+end;
+
+procedure AskFileConflict(const ASrc: string; var ADst: string;
+  ACancel: IJobCancelToken; var AOverwrite, AAppend: Boolean;
+  var AError: TVfsError);
+var
+  Resolver: TVfsConflictResolver;
+  NewDst: string;
+begin
+  Resolver := JobConflictResolver(ACancel);
+  if not Assigned(Resolver) then
+    Exit;
+  while TFile.Exists(WinApiPath(ADst)) or TDirectory.Exists(WinApiPath(ADst)) do
+  begin
+    if JobCancelRequested(ACancel) then
+    begin
+      AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(ASrc));
+      Exit;
+    end;
+    NewDst := '';
+    case Resolver(ASrc, ADst, NewDst) of
+      vcaOverwrite:
+        begin
+          AOverwrite := True;
+          Exit;
+        end;
+      vcaAppend:
+        begin
+          AAppend := TFile.Exists(WinApiPath(ADst));
+          AOverwrite := not AAppend;
+          Exit;
+        end;
+      vcaSkip:
+        begin
+          AError := TVfsError.Make(vecAlreadyExists, 'Destination already exists',
+            PathToFileUri(ADst));
+          Exit;
+        end;
+      vcaRename:
+        if NewDst <> '' then
+          ADst := NewDst
+        else
+        begin
+          AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(ASrc));
+          Exit;
+        end;
+    else
+      AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(ASrc));
+      Exit;
+    end;
+  end;
 end;
 
 end.

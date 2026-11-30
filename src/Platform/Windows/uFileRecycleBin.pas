@@ -417,6 +417,15 @@ var
   Res: Integer;
   HR: HRESULT;
 begin
+  // The Shell drops a space or dot at the end of a name and would recycle the
+  // neighbour without it. The caller offers a permanent delete instead.
+  if PathHasBlankEndedName(APath) then
+  begin
+    AError := TVfsError.Make(vecNotSupported,
+      'The Recycle Bin cannot take a name ending in a space or a dot',
+      PathToFileUri(APath));
+    Exit;
+  end;
   Path := ExcludeTrailingPathDelimiter(TPath.GetFullPath(APath));
   if Path = '' then
   begin

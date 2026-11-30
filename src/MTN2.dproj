@@ -254,6 +254,8 @@
         <DCCReference Include="Core\uKeyChord.pas"/>
         <DCCReference Include="Core\uKeyRouting.pas"/>
         <DCCReference Include="Core\uVfsUtils.pas"/>
+        <DCCReference Include="Core\uCopiedSource.pas"/>
+        <DCCReference Include="Core\uSharedPlace.pas"/>
         <DCCReference Include="Core\uDialogRenderer.pas"/>
         <DCCReference Include="Core\uDualPanelCmdLine.pas"/>
         <DCCReference Include="Core\uFileVfsScanner.pas"/>
@@ -333,6 +335,7 @@
         <DCCReference Include="Core\uFileVfs.pas"/>
         <DCCReference Include="Core\uZipVfs.pas"/>
         <DCCReference Include="Core\uZipNames.pas"/>
+        <DCCReference Include="Core\uSourceStream.pas"/>
         <DCCReference Include="Core\uZipArchiveCache.pas"/>
         <DCCReference Include="Core\uFindArchive.pas"/>
         <DCCReference Include="Core\uFindSession.pas"/>

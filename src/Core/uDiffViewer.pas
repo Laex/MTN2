@@ -28,6 +28,8 @@ type
     FLeftEnc, FRightEnc: TTextFileEncoding;
     FLeftEol, FRightEol: string;
     FLeftFinal, FRightFinal: Boolean;
+    // What each file held when it was read or last saved.
+    FLeftBytes, FRightBytes: TBytes;
     FVisible: Boolean;
     FDiscardArmed: Boolean;
     FSaving: Boolean;
@@ -53,6 +55,8 @@ type
     procedure CopySelected(AToRight: Boolean);
     procedure DoUndo;
     procedure SaveSide(ALeft: Boolean; const ANext: TProc);
+    procedure SaveFailed(const AMessage: string);
+    procedure WriteSide(ALeft: Boolean; const AText: string; const ANext: TProc);
     procedure Save;
     procedure RequestClose;
     function StatusSegments: TArray<string>;
@@ -196,6 +200,8 @@ begin
           end;
           if Usable then
           begin
+            FLeftBytes := ALeftBytes;
+            FRightBytes := ARightBytes;
             ReleaseModel;
             FModel := TDiffMerge.Create(LeftLines, RightLines);
             Usable := FModel.HunkCount > 0;
@@ -296,23 +302,93 @@ begin
   EnsureCursorVisible;
 end;
 
+procedure TDiffViewer.SaveFailed(const AMessage: string);
+begin
+  FSaving := False;
+  FNote := T('ui.diffMerge.saveFailed', 'Save failed: %s', [AMessage]);
+  Changed;
+end;
+
 procedure TDiffViewer.SaveSide(ALeft: Boolean; const ANext: TProc);
 var
   Uri, Text: string;
   Enc: TTextFileEncoding;
+  Old: TBytes;
   Life: ILifeFlag;
+  Gen: Integer;
 begin
   if ALeft then
   begin
     Uri := FLeftUri;
     Enc := FLeftEnc;
+    Old := FLeftBytes;
     Text := JoinTextLines(FModel.LeftLines, FLeftEol, FLeftFinal);
   end
   else
   begin
     Uri := FRightUri;
     Enc := FRightEnc;
+    Old := FRightBytes;
     Text := JoinTextLines(FModel.RightLines, FRightEol, FRightFinal);
+  end;
+  if not TextFitsEncoding(Text, Enc) then
+  begin
+    SaveFailed(T('ui.diffMerge.cannotEncode', '%s cannot hold some characters',
+      [TextEncodingName(Enc)]));
+    Exit;
+  end;
+  if not BytesSurviveDecoding(Old, Enc) then
+  begin
+    SaveFailed(T('ui.diffMerge.lossyBytes',
+      'parts of the file are not valid %s and would change', [TextEncodingName(Enc)]));
+    Exit;
+  end;
+  Life := FLife;
+  Gen := FLoadGen;
+  // A file written by someone else since it was read is not overwritten blindly.
+  FVfs.ReadBytesAsync(Uri, cMaxBytes, TJobCancelToken.Create,
+    procedure(const ABytes: TBytes; const AError: TVfsError)
+    begin
+      if not Life.Alive or (Gen <> FLoadGen) or not Assigned(FModel) then
+        Exit;
+      if (AError.Code <> vecOk) and (AError.Code <> vecNotFound) then
+      begin
+        SaveFailed(AError.Message);
+        Exit;
+      end;
+      if (AError.Code = vecOk) and ((Length(ABytes) <> Length(Old)) or
+        ((Length(Old) > 0) and not CompareMem(@ABytes[0], @Old[0], Length(Old)))) then
+      begin
+        // Seen once: the next save overwrites unless the file changes again.
+        if ALeft then
+          FLeftBytes := ABytes
+        else
+          FRightBytes := ABytes;
+        SaveFailed(T('ui.diffMerge.changedOnDisk',
+          'the file changed on disk; save again to overwrite it'));
+        Exit;
+      end;
+      WriteSide(ALeft, Text, ANext);
+    end);
+end;
+
+procedure TDiffViewer.WriteSide(ALeft: Boolean; const AText: string;
+  const ANext: TProc);
+var
+  Uri, Text: string;
+  Enc: TTextFileEncoding;
+  Life: ILifeFlag;
+begin
+  Text := AText;
+  if ALeft then
+  begin
+    Uri := FLeftUri;
+    Enc := FLeftEnc;
+  end
+  else
+  begin
+    Uri := FRightUri;
+    Enc := FRightEnc;
   end;
   Life := FLife;
   FVfs.WriteTextAsync(Uri, Text, Enc, TJobCancelToken.Create,
@@ -322,11 +398,13 @@ begin
         Exit;
       if not ASuccess then
       begin
-        FSaving := False;
-        FNote := T('ui.diffMerge.saveFailed', 'Save failed: %s', [AError.Message]);
-        Changed;
+        SaveFailed(AError.Message);
         Exit;
       end;
+      if ALeft then
+        FLeftBytes := EncodeTextBytes(Text, Enc)
+      else
+        FRightBytes := EncodeTextBytes(Text, Enc);
       FModel.MarkSaved(ALeft, not ALeft);
       if Assigned(ANext) then
         ANext()

@@ -14,7 +14,7 @@ unit uNetVfs;
 interface
 
 uses
-  uPluginHostAbi, uNetManager;
+  uPluginHostAbi, uNetManager, uNetTypes, uNetClient;
 
 /// <summary>Sets the manager the callbacks work with (nil to detach).</summary>
 procedure NetVfsAttach(AManager: TNetManager);
@@ -24,11 +24,16 @@ function NetVfsCallbacks: TVfsCallbacksCdeclV2;
 /// net://Name/dir (the host joins a row name onto net:/// that way).</summary>
 function NormalizeNetUri(const AUri: string): string;
 
+/// <summary>Downloads a file or a folder. Fails when something is left out or
+/// two items would be written to one local file.</summary>
+function DownloadNode(AClient: TNetClient; const ARemote, ALocal: string;
+  AOverwrite, AKeepTime: Boolean; AOp: TNetOp): TNetResult;
+
 implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.JSON, System.Generics.Collections,
-  System.SyncObjs, System.DateUtils, uVfsTypes, uNetTypes, uNetSessions, uNetClient, uNetCurlApi;
+  System.SyncObjs, System.DateUtils, uVfsTypes, uNetSessions, uNetCurlApi;
 
 const
   cPageEntries = 1500;
@@ -635,6 +640,40 @@ begin
   end;
 end;
 
+// The names a folder's entries get on disk, checked before any is written: two
+// that become one would overwrite each other.
+function CheckLocalNames(const AItems: TNetEntries; AOp: TNetOp): TNetResult;
+var
+  Seen: TStringList;
+  E: TNetEntry;
+  Name: string;
+begin
+  Result := nrOk;
+  Seen := TStringList.Create;
+  try
+{$IFDEF POSIX}
+    Seen.CaseSensitive := True;
+{$ENDIF}
+    Seen.Sorted := True;
+    for E in AItems do
+    begin
+      Name := SafeLocalName(E.Name);
+      if AOp.ExactNames and (Name <> E.Name) then
+        AOp.ErrorText := 'This name cannot pass through the local disk: ' + E.Name
+      else if Seen.IndexOf(Name) >= 0 then
+        AOp.ErrorText := 'Two names become one file here: ' + E.Name
+      else
+      begin
+        Seen.Add(Name);
+        Continue;
+      end;
+      Exit(nrIO);
+    end;
+  finally
+    Seen.Free;
+  end;
+end;
+
 function DownloadEntry(AClient: TNetClient; const ARemote, ALocal: string; const AEntry: TNetEntry;
   AOverwrite, AKeepTime: Boolean; AOp: TNetOp): TNetResult;
 var
@@ -657,11 +696,17 @@ begin
     Result := AClient.ListDir(ARemote, AOp, Items);
     if Result <> nrOk then
       Exit;
+    Result := CheckLocalNames(Items, AOp);
+    if Result <> nrOk then
+      Exit;
     for E in Items do
     begin
       // Links are not followed into: a link to a folder could lead back up.
       if E.IsLink and E.IsDir then
+      begin
+        AOp.SkippedLink := PosixJoin(ARemote, E.Name);
         Continue;
+      end;
       Result := DownloadEntry(AClient, PosixJoin(ARemote, E.Name),
         TPath.Combine(ALocal, SafeLocalName(E.Name)), E, AOverwrite, AKeepTime, AOp);
       if Result <> nrOk then
@@ -679,14 +724,21 @@ begin
     Inc(AOp.Base, AEntry.Size);
 end;
 
-function DownloadNode(AClient: TNetClient; const ARemote, ALocal: string; AOverwrite, AKeepTime: Boolean;
-  AOp: TNetOp): TNetResult;
+function DownloadNode(AClient: TNetClient; const ARemote, ALocal: string;
+  AOverwrite, AKeepTime: Boolean; AOp: TNetOp): TNetResult;
 var
   Entry: TNetEntry;
 begin
+  AOp.SkippedLink := '';
   Result := AClient.Stat(ARemote, AOp, Entry);
   if Result = nrOk then
     Result := DownloadEntry(AClient, ARemote, ALocal, Entry, AOverwrite, AKeepTime, AOp);
+  // The rest arrived; success would let a move delete what did not.
+  if (Result = nrOk) and (AOp.SkippedLink <> '') then
+  begin
+    AOp.ErrorText := 'Links to folders are not copied: ' + AOp.SkippedLink;
+    Result := nrIO;
+  end;
 end;
 
 function IsNetUri(const AUri: string): Boolean;
@@ -778,6 +830,7 @@ begin
   Temp := TPath.Combine(TPath.GetTempPath, 'mtn2-net-' + TGUID.NewGuid.ToString);
   try
     TDirectory.CreateDirectory(Temp);
+    AOp.ExactNames := True;
     AOp.Base := 0;
     AOp.GrandTotal := Size * 2;
     Result := GManager.Execute(AFrom, AOp,

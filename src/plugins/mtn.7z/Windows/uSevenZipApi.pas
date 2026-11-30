@@ -38,7 +38,8 @@ function SevenZipListArchive(const AArchivePath: string; out AItems: TArray<T7zI
 function SevenZipExtractFile(const AArchivePath, AInnerPath: string; AMaxBytes: Int64;
   out ABytes: TBytes; out AError: string): Boolean;
 /// <summary>Unpacks one entry straight into a local file, so its size is not
-/// bounded by the plugin buffer. A failed unpack removes the partial file.</summary>
+/// bounded by the plugin buffer. The file takes the name only once it is whole;
+/// a failed unpack leaves what was there.</summary>
 function SevenZipExtractToFile(const AArchivePath, AInnerPath, ADestPath: string;
   out AError: string): Boolean;
 /// <summary>Unpacks the contents of one archive folder (the root when AInnerDir
@@ -84,6 +85,7 @@ function SevenZipResolveNestedArchive(const AOuterArchivePath, AEntryPath: strin
 implementation
 
 uses
+  uSourceStream,
   System.Generics.Collections;
 
 const
@@ -313,13 +315,17 @@ type
     FTargets: TDictionary<UInt32, string>;
     FCurrent: ISequentialOutStream;
     FCurrentPath: string;
-    FFailedPath: string;
+    FPartPath: string;
+    FFilesWritten: Integer;
     FOpRes: Int32;
     FPassword: string;
     FHasPassword: Boolean;
     FAsked: Boolean;
     FCreateError: string;
   public
+    destructor Destroy; override;
+    /// <summary>How many files took their names.</summary>
+    property FilesWritten: Integer read FFilesWritten;
     constructor Create(ATargets: TDictionary<UInt32, string>; AHasPassword: Boolean;
       const APassword: string);
     function SetTotal(total: UInt64): HRESULT; stdcall;
@@ -336,8 +342,6 @@ type
     property Asked: Boolean read FAsked;
     /// <summary>Message of the failure to create a target file, empty if none.</summary>
     property CreateError: string read FCreateError;
-    /// <summary>Target of the first item that did not unpack.</summary>
-    property FailedPath: string read FFailedPath;
   end;
 
   T7zUpdateCallback = class(TInterfacedObject, IProgress, IArchiveUpdateCallback)
@@ -462,10 +466,65 @@ begin
     Result := SystemTimeToDateTime(Sys);
 end;
 
+const
+  cPartExt = '.mtnpart';
+
+// A name nothing else uses next to APath, for a file written before it takes
+// the place of another.
+function StagingName(const APath, AExt: string): string;
+var
+  Id: string;
+begin
+  Id := TGUID.NewGuid.ToString;
+  Result := APath + '.' + Copy(Id, 2, 8) + AExt;
+end;
+
+// Win32 drops a space or dot at the end of a name, so a write under such a
+// name would land on the neighbour without it.
+function HasNameWindowsWouldCut(const APath: string): Boolean;
+var
+  Segment: string;
+begin
+  Result := False;
+  for Segment in APath.Split(['/', '\']) do
+    if (Segment <> '') and (Segment <> '.') and (Segment <> '..') and
+       CharInSet(Segment[Length(Segment)], [' ', '.']) then
+      Exit(True);
+end;
+
+// Gives the finished file its name, replacing a file that has it.
+function PublishFile(const AFrom, ATo: string; out AError: string): Boolean;
+begin
+  Result := MoveFileEx(PChar(AFrom), PChar(ATo),
+    MOVEFILE_REPLACE_EXISTING or MOVEFILE_COPY_ALLOWED);
+  if Result then
+    AError := ''
+  else if GetLastError = ERROR_ACCESS_DENIED then
+    AError := 'Access denied'
+  else
+    AError := SysErrorMessage(GetLastError);
+end;
+
+// A rebuilt archive has to be on the disk before it takes the place of its source.
+function FlushFileByName(const APath: string): Boolean;
+var
+  H: THandle;
+begin
+  H := CreateFile(PChar(APath), GENERIC_WRITE, FILE_SHARE_READ, nil,
+    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+  if H = INVALID_HANDLE_VALUE then
+    Exit(False);
+  try
+    Result := FlushFileBuffers(H);
+  finally
+    CloseHandle(H);
+  end;
+end;
+
 constructor T7zFileStream.Create(const APath: string; AMode: Word);
 begin
   inherited Create;
-  FStream := TFileStream.Create(APath, AMode);
+  FStream := TSourceStream.Create(APath, AMode);
 end;
 
 destructor T7zFileStream.Destroy;
@@ -478,7 +537,14 @@ function T7zFileStream.Read(data: Pointer; size: UInt32; processedSize: PUInt32)
 var
   N: Longint;
 begin
-  N := FStream.Read(data^, size);
+  if Assigned(processedSize) then
+    processedSize^ := 0;
+  // No exception may cross into the engine.
+  try
+    N := FStream.Read(data^, size);
+  except
+    Exit(E_FAIL);
+  end;
   if Assigned(processedSize) then
     processedSize^ := UInt32(N);
   Result := S_OK;
@@ -815,16 +881,17 @@ begin
   outStream := nil;
   FCurrent := nil;
   FCurrentPath := '';
+  FPartPath := '';
   if (askExtractMode <> 0) or not FTargets.TryGetValue(index, Path) then
     Exit(S_OK);
   try
-    FCurrent := T7zFileStream.Create(Path, fmCreate);
+    FPartPath := StagingName(Path, cPartExt);
+    FCurrent := T7zFileStream.Create(FPartPath, fmCreate);
   except
     on E: Exception do
     begin
       FCreateError := E.Message;
-      if FFailedPath = '' then
-        FFailedPath := Path;
+      FPartPath := '';
       Exit(E_ABORT);
     end;
   end;
@@ -839,19 +906,44 @@ begin
 end;
 
 function T7zTreeExtractCallback.SetOperationResult(opRes: Int32): HRESULT;
+var
+  Error: string;
 begin
   if (opRes <> 0) and (FOpRes = 0) then
-  begin
     FOpRes := opRes;
-    FFailedPath := FCurrentPath;
-  end;
-  // Releasing the stream closes the file before the next item starts.
+  // Releasing the stream closes the file before it takes its name.
   FCurrent := nil;
-  FCurrentPath := '';
+  Result := S_OK;
   if opRes <> 0 then
     Result := E_ABORT
-  else
-    Result := S_OK;
+  else if FPartPath <> '' then
+  begin
+    if PublishFile(FPartPath, FCurrentPath, Error) then
+    begin
+      FPartPath := '';
+      Inc(FFilesWritten);
+    end
+    else
+    begin
+      FCreateError := Error;
+      Result := E_ABORT;
+    end;
+  end;
+  if (Result <> S_OK) and (FPartPath <> '') then
+  begin
+    DeleteFile(PChar(FPartPath));
+    FPartPath := '';
+  end;
+  FCurrentPath := '';
+end;
+
+destructor T7zTreeExtractCallback.Destroy;
+begin
+  // An extraction cut short leaves a file that never got its name.
+  FCurrent := nil;
+  if FPartPath <> '' then
+    DeleteFile(PChar(FPartPath));
+  inherited;
 end;
 
 function T7zTreeExtractCallback.CryptoGetTextPassword(out password: TBStr): HRESULT;
@@ -953,8 +1045,12 @@ end;
 
 function T7zUpdateCallback.GetStream(index: UInt32; out inStream: ISequentialInStream): HRESULT;
 begin
-  inStream := T7zFileStream.Create(FPath, fmOpenRead or fmShareDenyWrite);
-  Result := S_OK;
+  try
+    inStream := T7zFileStream.Create(FPath, fmOpenRead or fmShareDenyWrite);
+    Result := S_OK;
+  except
+    Result := E_FAIL;
+  end;
 end;
 
 function T7zUpdateCallback.SetOperationResult(opRes: Int32): HRESULT;
@@ -1541,17 +1637,22 @@ var
   Dummy: string;
   I: Integer;
   Idx: UInt32;
-  Want, ParentDir: string;
+  Want, ParentDir, Part: string;
   Dst: T7zFileStream;
   Hold: ISequentialOutStream;
   Cb: T7zExtractCallback;
   HoldCb: IArchiveExtractCallback;
   Hr: HRESULT;
   Password: string;
-  HasPassword, Done: Boolean;
+  HasPassword: Boolean;
 begin
   Result := False;
   AError := '';
+  if HasNameWindowsWouldCut(ADestPath) then
+  begin
+    AError := 'A name ending in a space or a dot cannot be written';
+    Exit;
+  end;
   Want := SevenZipNormInner(AInnerPath);
   if Want = '' then
   begin
@@ -1564,12 +1665,20 @@ begin
     Exit;
   end;
   Idx := $FFFFFFFF;
+  // The name in the same case first: an archive can hold both.
   for I := 0 to High(Items) do
-    if (not Items[I].IsDir) and SameText(Items[I].Path, Want) then
+    if (not Items[I].IsDir) and (Items[I].Path = Want) then
     begin
       Idx := Items[I].Index;
       Break;
     end;
+  if Idx = $FFFFFFFF then
+    for I := 0 to High(Items) do
+      if (not Items[I].IsDir) and SameText(Items[I].Path, Want) then
+      begin
+        Idx := Items[I].Index;
+        Break;
+      end;
   if Idx = $FFFFFFFF then
   begin
     AError := 'Not found';
@@ -1585,13 +1694,13 @@ begin
       AError := SysErrorMessage(GetLastError);
     Exit;
   end;
-  Done := False;
+  Part := StagingName(ADestPath, cPartExt);
   GLock.Acquire;
   try
     if not OpenArchive(AArchivePath, Arc, AError) then
       Exit;
     try
-      Dst := T7zFileStream.Create(ADestPath, fmCreate);
+      Dst := T7zFileStream.Create(Part, fmCreate);
     except
       on E: Exception do
       begin
@@ -1617,14 +1726,16 @@ begin
         AError := 'Extract failed';
       Exit;
     end;
-    Done := True;
-    Result := True;
+    // Both references have to go before the file can be renamed.
+    HoldCb := nil;
+    Hold := nil;
+    Result := PublishFile(Part, ADestPath, AError);
   finally
     HoldCb := nil;
     Hold := nil;
     GLock.Release;
-    if not Done then
-      DeleteFile(PChar(ADestPath));
+    if not Result and FileExists(Part) then
+      DeleteFile(PChar(Part));
   end;
 end;
 
@@ -1638,7 +1749,9 @@ var
   Arc: IInArchive;
   Cb: T7zTreeExtractCallback;
   HoldCb: IArchiveExtractCallback;
-  Want, Prefix, Rel, Dest, Password, Dir, FailedPath: string;
+  Want, Prefix, Rel, Dest, Password, Dir: string;
+  Taken: TDictionary<string, Boolean>;
+  LeftOut: Integer;
   I: Integer;
   Key: UInt32;
   Found, HasPassword: Boolean;
@@ -1656,6 +1769,8 @@ begin
 
   Targets := TDictionary<UInt32, string>.Create;
   Written := TList<string>.Create;
+  Taken := TDictionary<string, Boolean>.Create;
+  LeftOut := 0;
   try
     Found := Want = '';
     for I := 0 to High(Items) do
@@ -1668,10 +1783,15 @@ begin
       if Rel = '' then
         Continue;
       Found := True;
-      // An entry that climbs out of the target folder is not unpacked.
+      // An entry that climbs out of the target folder, or whose name Windows
+      // would change, is not unpacked.
       if (Rel = '..') or Rel.StartsWith('../') or Rel.EndsWith('/..') or
-         (Pos('/../', Rel) > 0) or (Pos(':', Rel) > 0) then
+         (Pos('/../', Rel) > 0) or (Pos(':', Rel) > 0) or
+         HasNameWindowsWouldCut(Rel) then
+      begin
+        Inc(LeftOut);
         Continue;
+      end;
       Dest := TPath.Combine(ADestDir, Rel.Replace('/', PathDelim));
       if Items[I].IsDir then
       begin
@@ -1683,6 +1803,13 @@ begin
         AError := 'Already exists';
         Exit;
       end;
+      // Names the archive keeps apart can be one file on disk: the first stays.
+      if Taken.ContainsKey(AnsiLowerCase(Dest)) then
+      begin
+        Inc(LeftOut);
+        Continue;
+      end;
+      Taken.Add(AnsiLowerCase(Dest), True);
       Targets.Add(Items[I].Index, Dest);
     end;
     if not Found then
@@ -1691,25 +1818,26 @@ begin
       Exit;
     end;
 
-    try
-      ForceDirectories(ADestDir);
-      for Dest in Written do
-        ForceDirectories(Dest);
-      for Dest in Targets.Values do
+    Written.Add(ADestDir);
+    for Dest in Targets.Values do
+    begin
+      Dir := ExcludeTrailingPathDelimiter(ExtractFilePath(Dest));
+      if (Dir <> '') and not Written.Contains(Dir) then
+        Written.Add(Dir);
+    end;
+    for Dir in Written do
+      if not ForceDirectories(Dir) then
       begin
-        Dir := ExtractFilePath(Dest);
-        if (Dir <> '') and not DirectoryExists(Dir) then
-          ForceDirectories(Dir);
-      end;
-    except
-      on E: Exception do
-      begin
-        AError := E.Message;
+        AError := 'Cannot create the folder ' + Dir;
         Exit;
       end;
-    end;
     if Targets.Count = 0 then
-      Exit(True);
+    begin
+      Result := LeftOut = 0;
+      if not Result then
+        AError := Format('%d entries were not unpacked', [LeftOut]);
+      Exit;
+    end;
 
     SetLength(Indices, Targets.Count);
     I := 0;
@@ -1743,18 +1871,20 @@ begin
         end
         else
           AError := 'Extract failed';
-        FailedPath := Cb.FailedPath;
-        HoldCb := nil;
-        if FailedPath <> '' then
-          DeleteFile(PChar(FailedPath));
         Exit;
       end;
-      Result := True;
+      if Cb.FilesWritten <> Targets.Count then
+        AError := 'Extract failed'
+      else if LeftOut > 0 then
+        AError := Format('%d entries were not unpacked', [LeftOut])
+      else
+        Result := True;
     finally
       HoldCb := nil;
       GLock.Release;
     end;
   finally
+    Taken.Free;
     Written.Free;
     Targets.Free;
   end;
@@ -2071,13 +2201,82 @@ begin
   end;
 end;
 
+// Lists a folder into AItems. A folder that cannot be listed raises: packing
+// the rest would report a copy that is not whole.
+// True when an entry, or a folder some entry lies in, has this name in this case.
+function ArchiveHasName(const AArc: IInArchive; ACount: UInt32; const AName: string): Boolean;
+var
+  I: UInt32;
+  Item: T7zItem;
+begin
+  Result := False;
+  if ACount = 0 then
+    Exit;
+  for I := 0 to ACount - 1 do
+  begin
+    ReadItem(AArc, I, Item);
+    if (Item.Path = AName) or Item.Path.StartsWith(AName + '/') then
+      Exit(True);
+  end;
+end;
+
+procedure CollectPackFolder(const ADir, AInner: string; var AItems: TArray<T7zPackItem>);
+var
+  SR: TSearchRec;
+  Code: Integer;
+  Item: T7zPackItem;
+  Local, Inner: string;
+  Empty: Boolean;
+begin
+  Empty := True;
+  Code := System.SysUtils.FindFirst(IncludeTrailingPathDelimiter(ADir) + '*',
+    faAnyFile, SR);
+  if Code = 0 then
+  try
+    repeat
+      if (SR.Name <> '.') and (SR.Name <> '..') then
+      begin
+        Empty := False;
+        Local := IncludeTrailingPathDelimiter(ADir) + SR.Name;
+        if AInner = '' then
+          Inner := SR.Name
+        else
+          Inner := AInner + '/' + SR.Name;
+        if (SR.Attr and faDirectory) <> 0 then
+          CollectPackFolder(Local, Inner, AItems)
+        else
+        begin
+          FillChar(Item, SizeOf(Item), 0);
+          Item.LocalPath := Local;
+          Item.InnerPath := Inner;
+          Item.Size := SR.Size;
+          FillPackTimes(Local, Item);
+          AppendPackItem(AItems, Item);
+        end;
+      end;
+      Code := System.SysUtils.FindNext(SR);
+    until Code <> 0;
+  finally
+    System.SysUtils.FindClose(SR);
+  end;
+  if (Code <> ERROR_NO_MORE_FILES) and (Code <> ERROR_FILE_NOT_FOUND) then
+    raise EInOutError.CreateFmt('Cannot read %s: %s', [ADir, SysErrorMessage(Code)]);
+  if Empty and (AInner <> '') then
+  begin
+    FillChar(Item, SizeOf(Item), 0);
+    Item.LocalPath := ADir;
+    Item.InnerPath := AInner;
+    Item.IsDir := True;
+    FillPackTimes(ADir, Item);
+    AppendPackItem(AItems, Item);
+  end;
+end;
+
 procedure CollectPackTree(const ALocalPath, AInnerPath: string;
   var AItems: TArray<T7zPackItem>);
 var
   Item: T7zPackItem;
-  Files: TArray<string>;
-  One, Rel, Inner: string;
-  Root: string;
+  Root, Inner: string;
 begin
   Root := ExcludeTrailingPathDelimiter(ALocalPath);
   Inner := SevenZipNormInner(AInnerPath);
@@ -2089,45 +2288,12 @@ begin
       Item.InnerPath := ExtractFileName(Root)
     else
       Item.InnerPath := Inner;
-    Item.IsDir := False;
     Item.Size := TFile.GetSize(Root);
     FillPackTimes(Root, Item);
     AppendPackItem(AItems, Item);
-    Exit;
-  end;
-  if not TDirectory.Exists(Root) then
-    Exit;
-  Files := TDirectory.GetFiles(Root, '*', TSearchOption.soAllDirectories);
-  if Length(Files) = 0 then
-  begin
-    FillChar(Item, SizeOf(Item), 0);
-    Item.LocalPath := Root;
-    Item.InnerPath := Inner;
-    Item.IsDir := True;
-    FillPackTimes(Root, Item);
-    if Item.InnerPath <> '' then
-      AppendPackItem(AItems, Item);
-    Exit;
-  end;
-  for One in Files do
-  begin
-    Rel := Copy(One, Length(Root) + 2, MaxInt);
-    Rel := StringReplace(Rel, '\', '/', [rfReplaceAll]);
-    FillChar(Item, SizeOf(Item), 0);
-    Item.LocalPath := One;
-    if Inner = '' then
-      Item.InnerPath := Rel
-    else
-      Item.InnerPath := Inner + '/' + Rel;
-    Item.IsDir := False;
-    try
-      Item.Size := TFile.GetSize(One);
-    except
-      Item.Size := 0;
-    end;
-    FillPackTimes(One, Item);
-    AppendPackItem(AItems, Item);
-  end;
+  end
+  else if TDirectory.Exists(Root) then
+    CollectPackFolder(Root, Inner, AItems);
 end;
 
 function SevenZipAddLocalPath(const AArchivePath, ALocalPath, AInnerPath: string;
@@ -2150,14 +2316,22 @@ begin
   Result := False;
   AError := '';
   SetLength(NewItems, 0);
-  CollectPackTree(ALocalPath, AInnerPath, NewItems);
+  try
+    CollectPackTree(ALocalPath, AInnerPath, NewItems);
+  except
+    on E: Exception do
+    begin
+      AError := E.Message;
+      Exit;
+    end;
+  end;
   if Length(NewItems) = 0 then
   begin
     AError := 'Nothing to pack';
     Exit;
   end;
     ExistsArc := FileExists(AArchivePath);
-  TmpPath := AArchivePath + '.mtn2-pack.tmp';
+  TmpPath := StagingName(AArchivePath, '.mtn2-pack.tmp');
   GLock.Acquire;
   try
     if not Assigned(GCreateObject) then
@@ -2185,7 +2359,8 @@ begin
         for J := 0 to High(NewItems) do
         begin
           Want := SevenZipNormInner(NewItems[J].InnerPath);
-          if SameText(Old.Path, Want) then
+          if (Old.Path = Want) or
+             (SameText(Old.Path, Want) and not ArchiveHasName(ArcIn, N, Want)) then
           begin
             if not AOverwrite then
             begin
@@ -2242,8 +2417,8 @@ begin
     end;
     // One replacing rename: the archive keeps its name until the rebuilt one
     // takes over, so a failure never leaves the path empty.
-    if not MoveFileEx(PChar(TmpPath), PChar(AArchivePath),
-      MOVEFILE_REPLACE_EXISTING or MOVEFILE_COPY_ALLOWED) then
+    if not FlushFileByName(TmpPath) or not MoveFileEx(PChar(TmpPath),
+      PChar(AArchivePath), MOVEFILE_REPLACE_EXISTING or MOVEFILE_COPY_ALLOWED) then
     begin
       if FileExists(TmpPath) then
         TFile.Delete(TmpPath);
@@ -2270,7 +2445,7 @@ var
   Old: T7zItem;
   Want, TmpPath, Password: string;
   Removed, K: Integer;
-  HeadersEncrypted, HasPassword: Boolean;
+  HeadersEncrypted, HasPassword, Exact: Boolean;
 begin
   Result := False;
   AError := '';
@@ -2280,7 +2455,7 @@ begin
     AError := 'Not found';
     Exit;
   end;
-  TmpPath := AArchivePath + '.mtn2-pack.tmp';
+  TmpPath := StagingName(AArchivePath, '.mtn2-pack.tmp');
   GLock.Acquire;
   try
     if not Assigned(GCreateObject) then
@@ -2300,10 +2475,13 @@ begin
       Exit;
     end;
     Removed := 0;
+    Exact := ArchiveHasName(ArcIn, N, Want);
     for I := 0 to N - 1 do
     begin
       ReadItem(ArcIn, I, Old);
-      if SameText(Old.Path, Want) or Old.Path.StartsWith(Want + '/', True) then
+      if (Exact and ((Old.Path = Want) or Old.Path.StartsWith(Want + '/'))) or
+         (not Exact and (SameText(Old.Path, Want) or
+         Old.Path.StartsWith(Want + '/', True))) then
         Inc(Removed)
       else
       begin
@@ -2340,8 +2518,8 @@ begin
       AError := Format('UpdateItems failed: 0x%x', [Hr]);
       Exit;
     end;
-    if not MoveFileEx(PChar(TmpPath), PChar(AArchivePath),
-      MOVEFILE_REPLACE_EXISTING or MOVEFILE_COPY_ALLOWED) then
+    if not FlushFileByName(TmpPath) or not MoveFileEx(PChar(TmpPath),
+      PChar(AArchivePath), MOVEFILE_REPLACE_EXISTING or MOVEFILE_COPY_ALLOWED) then
     begin
       if FileExists(TmpPath) then
         TFile.Delete(TmpPath);

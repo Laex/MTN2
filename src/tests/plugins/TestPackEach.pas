@@ -18,12 +18,15 @@ type
     [Test] procedure TestOneArchivePerItem;
     [Test] procedure TestExistingArchiveIsNotReplaced;
     [Test] procedure TestCancelLeavesNoArchive;
+    [Test] procedure FolderThatCannotBeReadFailsThePacking;
+    [Test] procedure FileNamedLikeTheTemporaryOneStays;
   end;
 
 implementation
 
 uses
-  System.SysUtils, System.IOUtils, System.Classes, System.Zip, uArchiveTest, uPackEach;
+  System.SysUtils, System.IOUtils, System.Classes, System.Zip, uArchiveTest, uPackEach,
+  uTestFolderLock;
 
 var
   Root: string;
@@ -117,6 +120,47 @@ begin
     end, Count), 'cancelled reports False');
   Assert.AreEqual(0, Count, 'nothing created');
   Assert.AreEqual(0, Integer(Length(TDirectory.GetFiles(Dst))), 'folder is empty');
+end;
+
+procedure TTestPackEach.FolderThatCannotBeReadFailsThePacking;
+var
+  Src, Locked, Dest: string;
+  Count: Integer;
+begin
+  Src := TPath.Combine(Root, 'unreadable');
+  Locked := TPath.Combine(Src, 'locked');
+  Dest := TPath.Combine(Root, 'unreadable-out');
+  ForceDirectories(Locked);
+  ForceDirectories(Dest);
+  TFile.WriteAllText(TPath.Combine(Locked, 'a.txt'), 'a');
+  LockFolderListing(Locked);
+  try
+    Assert.WillRaise(
+      procedure
+      begin
+        PackEachToZip([Src], Dest, nil, Count);
+      end, EInOutError);
+    Assert.AreEqual(0, Integer(Length(TDirectory.GetFiles(Dest))));
+  finally
+    UnlockFolderListing(Locked);
+  end;
+end;
+
+procedure TTestPackEach.FileNamedLikeTheTemporaryOneStays;
+var
+  Src, Dest, Other: string;
+  Count: Integer;
+begin
+  Src := TPath.Combine(Root, 'single.txt');
+  Dest := TPath.Combine(Root, 'tmp-out');
+  ForceDirectories(Dest);
+  TFile.WriteAllText(Src, 'x');
+  Other := TPath.Combine(Dest, 'single.zip.tmp');
+  TFile.WriteAllText(Other, 'keep');
+
+  Assert.IsTrue(PackEachToZip([Src], Dest, nil, Count));
+
+  Assert.AreEqual('keep', TFile.ReadAllText(Other));
 end;
 
 initialization

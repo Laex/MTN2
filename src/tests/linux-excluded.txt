@@ -60,3 +60,8 @@ plugins/TestNetVfs
 plugins/TestNetPlugin
 plugins/TestWinSysFormat  # Windows-only plugin
 plugins/TestWinSysSystem
+vfs/TestSameFileTransfer       # junctions and substituted drives
+vfs/TestUnreadableFolder       # folder access lists
+vfs/TestCopyStreams            # NTFS data streams
+panels/TestSyncUnreadable      # folder access lists
+vfs/TestReadFailure            # byte-range locks

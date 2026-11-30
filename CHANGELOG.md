@@ -6,6 +6,39 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.13.8 – 2026-11-30
+
+### Fixed
+
+- Moving or copying a file or folder onto itself through another path (a junction, a symbolic link, a substituted or network drive) is refused. A move of this kind with "Overwrite" could delete the only copy.
+- Changing only the letter case of a non-Latin folder name renames the folder. Before, answering "Overwrite" could delete its content.
+- A folder that cannot be read (no access, a read error, a broken link) is reported instead of being treated as empty. Copying and moving offer to retry or skip it, and a move with something skipped keeps the source. Packing into a ZIP stops with an error.
+- Folder synchronization stops with an error when it cannot read a folder, instead of taking its files for missing. Protected system folders such as "System Volume Information" are left out.
+- A move that copies and then deletes (to another drive, or into a folder with the same name) removes from the source only what it copied and what has not changed since. A file written to or created during the move stays in the source, and the move reports it.
+- A move to or from a plugin panel also removes from the source only what was copied. A move to a temporary panel (F6) is refused: it deleted the file itself.
+- SFTP: a failed or incomplete transfer is reported as an error and does not cost the source or the file being replaced.
+- A copied file is written through to the disk before a move deletes the source, and copying keeps additional NTFS data streams of files.
+- Editor and compare window: saving from the hex view keeps the text edits. Characters the encoding cannot hold and bytes that could not be read are reported instead of being replaced without notice, a file changed by another program is not overwritten at once, and a failed save leaves the previous file whole.
+- ZIP archives: existing files are not overwritten without asking; damaged entries, entries with unsafe names and entries that become one file are reported; deleting does not remove a name that differs in letter case; an archive changed by another program is not overwritten.
+- 7z archives: a failed extraction keeps the file it was to replace, skipped entries and files that could not be packed are reported, empty folders are packed, and deleting removes only the chosen names. On Linux, warnings are no longer taken for success.
+- A file that fails to read part way is reported as an error instead of being taken to end there.
+- Operations with administrator rights ask before overwriting, honour verification and report what was skipped.
+- Windows: operations on a name ending in a dot or space do not act on the neighbouring file without it. Such an item, when chosen itself, cannot be sent to the Recycle Bin or to a plugin panel other than 7z.
+- Linux: an item moved to the trash does not replace an earlier one with the same name.
+- Folder synchronization does not record skipped or unresolved items as synchronized, and an interrupted save of its state does not leave it half written.
+- Splitting and joining files does not overwrite other files and refuses an incomplete set of parts.
+- Checksums: an existing checksum file is not overwritten without notice; folders that cannot be read and damaged lines are reported.
+- rclone: an existing file is not overwritten without the overwrite option, and cleaning up after a failed transfer keeps unrelated ".partial" files.
+- Docker and Kubernetes: an existing target is not overwritten or filled without the overwrite option, and a failed copy leaves the local file as it was.
+- ADB: a failed transfer from the device keeps the file it was to replace, and changing the letter case of a name does not overwrite another file.
+- FTP, WebDAV and S3: a download that leaves out links to folders, or gives two items one local name, is reported as failed, so a move keeps the source.
+- Extracting from a plugin panel stops before writing when two names would become one file or a name cannot be written to the disk.
+- Packing each item into its own archive stops on a folder that cannot be read and keeps existing ".tmp" files.
+- Exporting a file list replaces an existing file only on a second save under the same name.
+- A move between two addresses that lead to one place is refused instead of deleting the only copy.
+- Copying or moving a folder between disks keeps the additional NTFS data streams of folders.
+- ADB: a file being replaced on the device stays whole when sending the new one fails.
+
 ## Dev v0.5.13.5 – 2026-11-28
 
 ### New

@@ -426,6 +426,23 @@ begin
   Result := ReadItem(AURI, AMaxBytes, ACtx, ABuf, ABufSize, False, ANegotiatedSize);
 end;
 
+// A push that fails leaves what it wrote to unusable, so a file to be replaced
+// is sent next to it first.
+function PushFile(ACtx: PVfsOpContext; const ASerial, ALocal, ARemote: string;
+  AReplacing: Boolean; ATimeout: Cardinal): Int64;
+var
+  Staged, Output: string;
+begin
+  if not AReplacing then
+    Exit(Run(ACtx, PushArgs(ASerial, ALocal, ARemote), ATimeout, Output));
+  Staged := ARemote + '.mtn-new-' + Copy(TPath.GetGUIDFileName(False), 1, 8);
+  Result := Run(ACtx, PushArgs(ASerial, ALocal, Staged), ATimeout, Output);
+  if Succeeded(Result) then
+    Result := Shell(ACtx, ASerial, MoveScript(Staged, ARemote), cCommandTimeoutMs);
+  if not Succeeded(Result) then
+    Shell(ACtx, ASerial, RemoveScript(Staged), cCommandTimeoutMs);
+end;
+
 function VfsWriteText(AURI: PAnsiChar; AText: PAnsiChar; AUserData: Pointer;
   ACtx: PVfsOpContext): Int64; cdecl;
 var
@@ -442,7 +459,7 @@ begin
     Temp := TPath.Combine(TPath.GetTempPath, 'mtn2-adb-' + TGUID.NewGuid.ToString);
     TFile.WriteAllBytes(Temp, Bytes);
     try
-      Result := Run(ACtx, PushArgs(Addr.Serial, Temp, Addr.Path), cCommandTimeoutMs, Output);
+      Result := PushFile(ACtx, Addr.Serial, Temp, Addr.Path, True, cCommandTimeoutMs);
     finally
       TFile.Delete(Temp);
     end;
@@ -491,14 +508,39 @@ end;
 function PullItem(ACtx: PVfsOpContext; const AFrom: TAdbAddr; const ALocal: string;
   AFlags: Int64): Int64;
 var
-  Output: string;
+  Output, Target: string;
+  Replacing: Boolean;
 begin
+  Replacing := TFile.Exists(WinApiPath(ALocal));
   // pull would put the source inside an existing folder.
-  if TDirectory.Exists(ALocal) or
-     (((AFlags and cFlagOverwrite) = 0) and TFile.Exists(ALocal)) then
+  if TDirectory.Exists(WinApiPath(ALocal)) or
+     (((AFlags and cFlagOverwrite) = 0) and Replacing) then
     Exit(AlreadyExists(ACtx, ALocal));
-  Result := Run(ACtx, PullArgs(AFrom.Serial, AFrom.Path, ALocal, (AFlags and cFlagKeepTimes) <> 0),
-    cNoTimeout, Output);
+  // A pull that fails removes what it wrote to, so a file to be replaced is
+  // received next to it first.
+  Target := ALocal;
+  if Replacing then
+    Target := FreeSiblingPath(ALocal, '.mtn-new');
+  try
+    Result := Run(ACtx, PullArgs(AFrom.Serial, AFrom.Path, Target,
+      (AFlags and cFlagKeepTimes) <> 0), cNoTimeout, Output);
+    if not Replacing or not Succeeded(Result) then
+      Exit;
+    // A folder does not take the place of a file.
+    if TDirectory.Exists(WinApiPath(Target)) then
+      Exit(AlreadyExists(ACtx, ALocal));
+    if not TFile.Exists(WinApiPath(Target)) then
+      Exit(Fail(ACtx, verIOError, 'Nothing was received: ' + ALocal));
+    MoveOverFile(Target, ALocal);
+  finally
+    if Replacing then
+    begin
+      if TFile.Exists(WinApiPath(Target)) then
+        TFile.Delete(WinApiPath(Target))
+      else if TDirectory.Exists(WinApiPath(Target)) then
+        TDirectory.Delete(WinApiPath(Target), True);
+    end;
+  end;
 end;
 
 // push leaves out folders without files.
@@ -559,7 +601,7 @@ begin
     Exit(Fail(ACtx, verNotFound, 'Not found: ' + ALocal));
   if (Kind = rkDir) or ((Kind = rkFile) and not AOverwrite) then
     Exit(AlreadyExists(ACtx, ARemote));
-  Result := Run(ACtx, PushArgs(ASerial, ALocal, ARemote), cNoTimeout, Output);
+  Result := PushFile(ACtx, ASerial, ALocal, ARemote, Kind = rkFile, cNoTimeout);
 end;
 
 function CopyOnDevice(ACtx: PVfsOpContext; const AFrom, ATo: TAdbAddr; AOverwrite: Boolean): Int64;
@@ -623,6 +665,25 @@ begin
   end;
 end;
 
+// True in ATaken when the folder of APath lists that name in this letter case.
+function ListsName(ACtx: PVfsOpContext; const ASerial, APath: string;
+  out ATaken: Boolean): Int64;
+var
+  Output, Line, Name: string;
+  Slash: Integer;
+begin
+  ATaken := False;
+  Slash := APath.LastIndexOf('/');
+  Name := Copy(APath, Slash + 2, MaxInt);
+  Result := Run(ACtx, ShellArgs(ASerial, 'ls -A -1 ' +
+    ShellQuote(Copy(APath, 1, Slash + 1))), cListTimeoutMs, Output);
+  if not Succeeded(Result) then
+    Exit;
+  for Line in Output.Split([#10]) do
+    if Line.TrimRight([#13]) = Name then
+      ATaken := True;
+end;
+
 // Rename and move inside one device. The panel moves to and from a local folder
 // as a copy followed by a delete.
 function VfsMoveItem(AFromURI, AToURI: PAnsiChar; AFlags: Int64; AUserData: Pointer;
@@ -630,21 +691,29 @@ function VfsMoveItem(AFromURI, AToURI: PAnsiChar; AFlags: Int64; AUserData: Poin
 var
   FromAddr, ToAddr: TAdbAddr;
   Kind: TRemoteKind;
+  Taken: Boolean;
 begin
   try
     if not ParseItemUri(UriOf(AFromURI), FromAddr) or not ParseItemUri(UriOf(AToURI), ToAddr) or
        (FromAddr.Serial <> ToAddr.Serial) then
       Exit(Fail(ACtx, verNotSupported, 'Items are moved inside one device only'));
-    // A change of letter case: a card that ignores case reports the new name as taken.
-    if not SameText(FromAddr.Path, ToAddr.Path) or (FromAddr.Path = ToAddr.Path) then
+    Result := KindOf(ACtx, ToAddr.Serial, ToAddr.Path, Kind);
+    if not Succeeded(Result) then
+      Exit;
+    // A change of letter case: a card that ignores case finds the item itself
+    // under the new name, so only a listed name counts as taken there.
+    if (Kind <> rkNone) and (FromAddr.Path <> ToAddr.Path) and
+       SameText(FromAddr.Path, ToAddr.Path) then
     begin
-      Result := KindOf(ACtx, ToAddr.Serial, ToAddr.Path, Kind);
+      Result := ListsName(ACtx, ToAddr.Serial, ToAddr.Path, Taken);
       if not Succeeded(Result) then
         Exit;
-      // mv would put the source inside an existing folder.
-      if (Kind = rkDir) or ((Kind = rkFile) and ((AFlags and cFlagOverwrite) = 0)) then
-        Exit(AlreadyExists(ACtx, ToAddr.Path));
+      if not Taken then
+        Kind := rkNone;
     end;
+    // mv would put the source inside an existing folder.
+    if (Kind = rkDir) or ((Kind = rkFile) and ((AFlags and cFlagOverwrite) = 0)) then
+      Exit(AlreadyExists(ACtx, ToAddr.Path));
     Result := Shell(ACtx, FromAddr.Serial, MoveScript(FromAddr.Path, ToAddr.Path), cCommandTimeoutMs);
   except
     on E: Exception do

@@ -1,6 +1,6 @@
 # Export list
 
-Files > Export list... saves the selected items (or, with nothing selected, the item under the cursor) to a file.
+Files > Export list... saves the selected items (or, with nothing selected, the item under the cursor) to a file. A file already there is replaced only when the list is saved under that name once more.
 
 **The dialog asks for**
 - the file name;

@@ -93,6 +93,16 @@ type
     // for a plain local file, where FStreamPath is the user's own file.
     FStreamPathIsTemp: Boolean;
     FStreamEncoding: TTextFileEncoding;
+    // A text document has two forms, FLines and FRawBytes; edits made to one
+    // reach the other in SwitchRepresentation.
+    FLinesAhead: Boolean;
+    FBytesAhead: Boolean;
+    // FRawBytes holds edits that are not on the disk.
+    FBytesEdited: Boolean;
+    // The encoding FRawBytes is in.
+    FDecodedEncoding: TTextFileEncoding;
+    // The warning that saving changes bytes the encoding cannot read was shown.
+    FLossAccepted: Boolean;
     FStreamFileSize: Int64;
     // Byte offset of each line start; capacity may exceed FIndexCount. Line I
     // is known once entry I + 1 exists, so the last entry is either the open
@@ -139,6 +149,11 @@ type
     procedure NotifyChanged;
     procedure ApplyLoadedText(const AText: string);
     function BuildSaveText: string;
+    procedure SaveFailed(const AMessage: string);
+    function UnencodableMessage: string;
+    function LossyBytesMessage: string;
+    procedure WriteDocument(ASaveGen: Cardinal; ARaw: Boolean; const AText: string;
+      const ABytes: TBytes; AEncoding: TTextFileEncoding);
     procedure RefreshReadOnly;
     procedure WriteArchiveEntryAsync(const AURI: string; const ABytes: TBytes;
       const AOnDone: TVfsBoolCallback);
@@ -195,7 +210,15 @@ type
     destructor Destroy; override;
     procedure OpenAsync(const AURI: string; AWantEdit: Boolean = False);
     procedure Close;
+    /// <summary>Saves the lines, or the bytes when ARawBytes. A first call is
+    /// refused, with the reason in Error, when the file changed on disk or when
+    /// writing the text would change bytes that cannot be read; the next call
+    /// goes through. Characters the encoding cannot hold always refuse.</summary>
     procedure SaveAsync(ARawBytes: Boolean = False);
+    /// <summary>Carries the edits of one form of a text document to the other,
+    /// before the hex view (AToBytes) or the text view takes over. False, with
+    /// the reason in AError, when the edits cannot be carried over.</summary>
+    function SwitchRepresentation(AToBytes: Boolean; out AError: string): Boolean;
     function TryPromoteStreaming: Boolean;
     function TryClearOsReadOnly(out AError: string): Boolean;
     /// <summary>Set encoding; when ARedecode, rebuild lines from FRawBytes.</summary>
@@ -239,6 +262,8 @@ type
       const AChanged: TBytes = nil);
     property URI: string read FURI;
     property Path: string read FPath;
+    /// <summary>Byte edits the lines do not show yet.</summary>
+    property BytesAhead: Boolean read FBytesAhead;
     property Ready: Boolean read FReady;
     property Loading: Boolean read FLoading;
     /// <summary>Bytes read so far while Loading.</summary>
@@ -300,7 +325,8 @@ implementation
 
 uses
   System.IOUtils, uPlatformFileOps,
-  uVfsRegistry, uStrings;
+  uVfsRegistry, uVfsUtils, uStrings,
+  uSourceStream;
 
 // A denied open or read would otherwise show the RTL's own English text
 // ("Cannot create file ..."), which names the wrong operation.
@@ -418,6 +444,10 @@ begin
   FKnownSize := 0;
   FKnownWriteTime := 0;
   FReadStatValid := False;
+  FLinesAhead := False;
+  FBytesAhead := False;
+  FBytesEdited := False;
+  FLossAccepted := False;
 end;
 
 function TEditorDoc.LineCount: Integer;
@@ -474,7 +504,7 @@ begin
     if (Length(FBlock) > 0) and (AStart < FBlockStart) then
       From := Max(Int64(0), Min(AStart, AEnd - cStreamBlockBytes));
     // Local read, synchronous: the paint path calls GetLine per visible row.
-    FS := TFileStream.Create(WinApiPath(FStreamPath), fmOpenRead or fmShareDenyNone);
+    FS := TSourceStream.Create(WinApiPath(FStreamPath), fmOpenRead or fmShareDenyNone);
     try
       FS.Position := From;
       SetLength(FBlock, Max(Int64(cStreamBlockBytes), AEnd - From));
@@ -531,6 +561,7 @@ begin
   begin
     FLines[AIndex] := AValue;
     TouchHighlight(AIndex);
+    FLinesAhead := True;
     MarkDirty;
   end;
 end;
@@ -556,6 +587,7 @@ begin
   for I := 0 to FBookmarks.Count - 1 do
     if FBookmarks[I] >= AIndex then
       FBookmarks[I] := FBookmarks[I] + 1;
+  FLinesAhead := True;
   MarkDirty;
 end;
 
@@ -576,6 +608,7 @@ begin
       FBookmarks[I] := FBookmarks[I] - 1;
   if FLines.Count = 0 then
     FLines.Add('');
+  FLinesAhead := True;
   MarkDirty;
 end;
 
@@ -597,6 +630,7 @@ end;
 procedure TEditorDoc.ClearDirty;
 begin
   FDirty := False;
+  FBytesEdited := False;
   SetLength(FByteChanged, 0);
 end;
 
@@ -694,6 +728,7 @@ begin
   for I := FBookmarks.Count - 1 downto 0 do
     if FBookmarks[I] >= FLines.Count then
       FBookmarks.Delete(I);
+  FLinesAhead := True;
   if AMarkDirty then
     FDirty := True;
   NotifyChanged;
@@ -1142,7 +1177,7 @@ begin
       Resume := OldSize;
       SetLength(Offsets, 256);
       try
-        FS := TFileStream.Create(WinApiPath(Path), fmOpenRead or fmShareDenyNone);
+        FS := TSourceStream.Create(WinApiPath(Path), fmOpenRead or fmShareDenyNone);
         try
           NewSize := FS.Size;
           if NewSize > OldSize then
@@ -1245,6 +1280,10 @@ var
   I, Start: Integer;
   Ch: Char;
 begin
+  FDecodedEncoding := FEncoding;
+  FLinesAhead := False;
+  FBytesAhead := False;
+  FLossAccepted := False;
   FLines.Clear;
   TouchHighlight(0);
   FCrlf := Pos(#13#10, AText) > 0;
@@ -1308,7 +1347,11 @@ begin
     Text := DecodeTextWithEncoding(FRawBytes, AEncoding);
     ApplyLoadedText(Text);
     FBinary := False;
-    ClearDirty;
+    // Edits held by the bytes survive the new reading of them.
+    if FBytesEdited then
+      FDirty := True
+    else
+      ClearDirty;
     FError := '';
     if FReadOnly then
       FStatus := 'Read-only'
@@ -1342,6 +1385,8 @@ begin
   if Length(FByteChanged) <> Length(FRawBytes) then
     SetLength(FByteChanged, Length(FRawBytes));
   FByteChanged[AIndex] := 1;
+  FBytesAhead := True;
+  FBytesEdited := True;
   FDirty := True;
   NotifyChanged;
 end;
@@ -1377,6 +1422,8 @@ begin
   else
     FillChar(FByteChanged[0], N + 1, 0);
   FByteChanged[AIndex] := 1;
+  FBytesAhead := True;
+  FBytesEdited := True;
   FDirty := True;
   NotifyChanged;
 end;
@@ -1406,6 +1453,8 @@ begin
       Move(FRawBytes[AIndex + 1], Tmp[AIndex], N - AIndex - 1);
     FRawBytes := Tmp;
   end;
+  FBytesAhead := True;
+  FBytesEdited := True;
   FDirty := True;
   NotifyChanged;
 end;
@@ -1434,8 +1483,12 @@ begin
     FByteChanged := Copy(AChanged)
   else
     SetLength(FByteChanged, 0);
+  FBytesAhead := True;
   if AMarkDirty then
+  begin
+    FBytesEdited := True;
     FDirty := True;
+  end;
   NotifyChanged;
 end;
 
@@ -1675,7 +1728,7 @@ begin
       Exit;
     end;
     ASize := TFile.GetSize(WinApiPath(APath));
-    FS := TFileStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
+    FS := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
     try
       if ASize < cStreamSampleBytes then
         SampleLen := ASize
@@ -1825,7 +1878,7 @@ begin
   HasPending := False;
   PendingByte := 0;
   try
-    FS := TFileStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
+    FS := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
     try
       if IsUtf16 then
         Pos := 2
@@ -2045,6 +2098,9 @@ begin
   if Path = '' then
     Exit;
   try
+    // Stat before the read, so a write in between is seen when saving.
+    FKnownSize := TFile.GetSize(WinApiPath(Path));
+    FKnownWriteTime := TFile.GetLastWriteTime(WinApiPath(Path));
     Bytes := TFile.ReadAllBytes(WinApiPath(Path));
   except
     on E: Exception do
@@ -2113,112 +2169,177 @@ begin
   Result := True;
 end;
 
+procedure TEditorDoc.SaveFailed(const AMessage: string);
+begin
+  FError := AMessage;
+  FStatus := AMessage;
+  NotifyChanged;
+end;
+
+function TEditorDoc.UnencodableMessage: string;
+var
+  I: Integer;
+begin
+  I := 0;
+  while (I < FLines.Count - 1) and TextFitsEncoding(FLines[I], FEncoding) do
+    Inc(I);
+  Result := T('ui.editor.cannotEncode',
+    'Not saved: %s cannot hold some characters (line %d); choose another encoding',
+    [TextEncodingName(FEncoding), I + 1]);
+end;
+
+function TEditorDoc.LossyBytesMessage: string;
+begin
+  Result := T('ui.editor.lossyBytes',
+    'Not saved: parts of the file are not valid %s and would change; repeat to proceed',
+    [TextEncodingName(FDecodedEncoding)]);
+end;
+
+function TEditorDoc.SwitchRepresentation(AToBytes: Boolean; out AError: string): Boolean;
+var
+  Text: string;
+  Decoded: TTextFileEncoding;
+begin
+  AError := '';
+  Result := True;
+  if FBinary or FStreaming then
+    Exit;
+  if AToBytes and FLinesAhead then
+  begin
+    Text := BuildSaveText;
+    if not TextFitsEncoding(Text, FEncoding) then
+    begin
+      AError := UnencodableMessage;
+      Exit(False);
+    end;
+    if not FLossAccepted and not BytesSurviveDecoding(FRawBytes, FDecodedEncoding) then
+    begin
+      FLossAccepted := True;
+      AError := LossyBytesMessage;
+      Exit(False);
+    end;
+    FRawBytes := EncodeTextBytes(Text, FEncoding);
+    SetLength(FByteChanged, 0);
+    FDecodedEncoding := FEncoding;
+    FLinesAhead := False;
+    FBytesEdited := True;
+  end
+  else if (not AToBytes) and FBytesAhead then
+  begin
+    Decoded := FDecodedEncoding;
+    ApplyLoadedText(DecodeTextWithEncoding(FRawBytes, Decoded));
+    FDecodedEncoding := Decoded;
+    NotifyChanged;
+  end;
+end;
+
 procedure TEditorDoc.SaveAsync(ARawBytes: Boolean);
 var
-  Life: ILifeFlag;
   SaveGen: Cardinal;
-  URI, Text, Path: string;
+  Raw: Boolean;
+  Text, Err: string;
   Enc: TTextFileEncoding;
-  Raw: TBytes;
-  OnDone: TVfsBoolCallback;
+  Bytes: TBytes;
 begin
-  Life := FLife;
   if (not FReady) or FSaving or FLoading then
     Exit;
   if FStreaming then
   begin
-    FError := 'Streaming view is read-only';
-    FStatus := FError;
-    NotifyChanged;
+    SaveFailed('Streaming view is read-only');
     Exit;
   end;
   if FReadOnly then
   begin
-    FError := 'File is read-only';
-    FStatus := FError;
-    NotifyChanged;
+    SaveFailed('File is read-only');
     Exit;
   end;
-  if ARawBytes or FBinary then
+  Raw := ARawBytes or FBinary;
+  if Raw and HasArchiveChain(FURI) then
   begin
-    if HasArchiveChain(FURI) then
-    begin
-      FError := 'Cannot save binary into an archive';
-      FStatus := FError;
-      NotifyChanged;
-      Exit;
-    end;
-    Path := FPath;
-    if Path = '' then
-    begin
-      FError := 'Cannot save';
-      FStatus := FError;
-      NotifyChanged;
-      Exit;
-    end;
-    Raw := Copy(FRawBytes);
-    Inc(FSaveGen);
-    SaveGen := FSaveGen;
-    FSaving := True;
-    FError := '';
-    FStatus := 'Saving...';
-    NotifyChanged;
-    TThread.CreateAnonymousThread(
-      procedure
-      var
-        Ok: Boolean;
-        Err: string;
-      begin
-        Ok := False;
-        Err := '';
-        try
-          TFile.WriteAllBytes(WinApiPath(Path), Raw);
-          Ok := True;
-        except
-          on E: Exception do
-            Err := DocFileErrorText(E);
-        end;
-        TThread.Queue(nil,
-          procedure
-          begin
-            if not Life.Alive or (SaveGen <> FSaveGen) then
-              Exit;
-            FSaving := False;
-            if not Ok then
-            begin
-              FError := Err;
-              FStatus := FError;
-            end
-            else
-            begin
-              ClearDirty;
-              FError := '';
-              FStatus := 'Saved';
-              RefreshReadOnly;
-              StartWatchingCurrentFile;
-              RecordKnownFileStat; // so the watcher notification our own write triggers is a no-op
-            end;
-            NotifyChanged;
-          end);
-      end).Start;
+    SaveFailed('Cannot save binary into an archive');
     Exit;
   end;
-
-  URI := FURI;
-  Text := BuildSaveText;
+  if Raw and (FPath = '') then
+  begin
+    SaveFailed('Cannot save');
+    Exit;
+  end;
+  if not SwitchRepresentation(Raw, Err) then
+  begin
+    SaveFailed(Err);
+    Exit;
+  end;
+  Text := '';
+  Bytes := nil;
   Enc := FEncoding;
+  if Raw then
+    Bytes := Copy(FRawBytes)
+  else
+  begin
+    Text := BuildSaveText;
+    if not TextFitsEncoding(Text, Enc) then
+    begin
+      SaveFailed(UnencodableMessage);
+      Exit;
+    end;
+    if not FLossAccepted and not BytesSurviveDecoding(FRawBytes, FDecodedEncoding) then
+    begin
+      FLossAccepted := True;
+      SaveFailed(LossyBytesMessage);
+      Exit;
+    end;
+  end;
   Inc(FSaveGen);
   SaveGen := FSaveGen;
   FSaving := True;
   FError := '';
   FStatus := 'Saving...';
-  FCancel := TJobCancelToken.Create;
   NotifyChanged;
+  if (FPath = '') or HasArchiveChain(FURI) then
+  begin
+    WriteDocument(SaveGen, Raw, Text, Bytes, Enc);
+    Exit;
+  end;
+  // The watcher does not reload a document with edits, and may miss a change
+  // on a network drive: compare the file with what was read before writing.
+  StatFileAsync(FPath, FGen,
+    procedure(AExists: Boolean; ASize: Int64; AWriteTime: TDateTime)
+    begin
+      if SaveGen <> FSaveGen then
+        Exit;
+      if AExists and (not KnownStatPending) and
+        ((ASize <> FKnownSize) or (AWriteTime <> FKnownWriteTime)) then
+      begin
+        // Seen once: the next save overwrites unless the file changes again.
+        FKnownSize := ASize;
+        FKnownWriteTime := AWriteTime;
+        Inc(FKnownStatSeq);
+        FSaving := False;
+        SaveFailed(T('ui.editor.changedOnDisk',
+          'Not saved: the file changed on disk; save again to overwrite it'));
+        Exit;
+      end;
+      WriteDocument(SaveGen, Raw, Text, Bytes, Enc);
+    end);
+end;
 
+procedure TEditorDoc.WriteDocument(ASaveGen: Cardinal; ARaw: Boolean;
+  const AText: string; const ABytes: TBytes; AEncoding: TTextFileEncoding);
+var
+  Life: ILifeFlag;
+  URI, Path, Text: string;
+  Raw: TBytes;
+  OnDone: TVfsBoolCallback;
+begin
+  Life := FLife;
+  URI := FURI;
+  Path := FPath;
+  Text := AText;
+  Raw := ABytes;
   OnDone :=
     procedure(const ASuccess: Boolean; const AError: TVfsError)
     begin
-      if not Life.Alive or (SaveGen <> FSaveGen) then
+      if not Life.Alive or (ASaveGen <> FSaveGen) then
         Exit;
       FSaving := False;
       FCancel := nil;
@@ -2231,7 +2352,14 @@ begin
       end
       else
       begin
-        FRawBytes := EncodeTextBytes(Text, Enc);
+        if not ARaw then
+        begin
+          FRawBytes := EncodeTextBytes(Text, AEncoding);
+          FDecodedEncoding := AEncoding;
+          FLinesAhead := False;
+          FBytesAhead := False;
+          FLossAccepted := False;
+        end;
         ClearDirty;
         FError := '';
         FStatus := 'Saved';
@@ -2243,10 +2371,37 @@ begin
       NotifyChanged;
     end;
 
+  if ARaw then
+  begin
+    TThread.CreateAnonymousThread(
+      procedure
+      var
+        Ok: Boolean;
+        Failure: TVfsError;
+      begin
+        Ok := False;
+        Failure := TVfsError.Ok;
+        try
+          RewriteFileSafely(Path, Raw);
+          Ok := True;
+        except
+          on E: Exception do
+            Failure := TVfsError.Make(vecIOError, DocFileErrorText(E), URI);
+        end;
+        TThread.Queue(nil,
+          procedure
+          begin
+            OnDone(Ok, Failure);
+          end);
+      end).Start;
+    Exit;
+  end;
+
+  FCancel := TJobCancelToken.Create;
   if HasArchiveChain(URI) then
-    WriteArchiveEntryAsync(URI, EncodeTextBytes(Text, Enc), OnDone)
+    WriteArchiveEntryAsync(URI, EncodeTextBytes(Text, AEncoding), OnDone)
   else
-    FVfs.WriteTextAsync(URI, Text, Enc, FCancel, OnDone);
+    FVfs.WriteTextAsync(URI, Text, AEncoding, FCancel, OnDone);
 end;
 
 // Archive backends take a file to copy in, not text: the entry is staged in a

@@ -76,6 +76,7 @@ type
     FDstRoot: string;
     FSnapshotPending: Boolean;
     FPendingConflictRels: TArray<string>;
+    FPendingCopies: TArray<TSyncCopyProbe>;
     FPrunePending: Boolean;
     FByContent: Boolean;
     FComparedByContent: Boolean;
@@ -1341,7 +1342,7 @@ begin
         FOnOpenStub(T('ui.dirSync.title', 'Synchronize'), Msg);
       try
         CommitDirSyncSnapshot(FSrcRoot, FDstRoot,
-          CollectDirSyncUnresolvedRels(FItems, AFields.SyncTwoWay));
+          CollectDirSyncUnresolvedRels(FItems, AFields.SyncTwoWay, Mirror));
       except
       end;
     end
@@ -1349,6 +1350,7 @@ begin
     begin
       FPendingConflictRels := CollectDirSyncUnresolvedRels(FItems,
         AFields.SyncTwoWay, Mirror);
+      FPendingCopies := ProbeSyncCopies(FItems, AFields.SyncTwoWay, Mirror);
       FSnapshotPending := True;
       // The removals wait for the copy: a failed copy leaves the target
       // untouched.
@@ -1394,14 +1396,18 @@ begin
   if not ASuccess then
   begin
     SetLength(FPendingConflictRels, 0);
+    SetLength(FPendingCopies, 0);
     SetLength(FPendingDeletes, 0);
     Exit;
   end;
   try
-    CommitDirSyncSnapshot(FSrcRoot, FDstRoot, FPendingConflictRels);
+    // A job succeeds with files it skipped; those stay unresolved.
+    CommitDirSyncSnapshot(FSrcRoot, FDstRoot,
+      FPendingConflictRels + SyncCopiesNotMade(FPendingCopies));
   except
   end;
   SetLength(FPendingConflictRels, 0);
+  SetLength(FPendingCopies, 0);
   StartPendingDeletes;
 end;
 

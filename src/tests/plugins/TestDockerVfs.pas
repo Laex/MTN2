@@ -26,6 +26,8 @@ type
     [Test] procedure TestDeleteAndCreateRunInsideTheContainer;
     [Test] procedure TestRootOfAContainerIsNotDeleted;
     [Test] procedure TestCopyUsesCpWithTheLocalPath;
+    [Test] procedure ExistingTargetIsNotReplacedWithoutOverwrite;
+    [Test] procedure FailedReplacementLeavesTheLocalFile;
     [Test] procedure TestExistsTellsFolderFromFile;
     [Test] procedure TestControlContainerReportsFailure;
   end;
@@ -33,7 +35,8 @@ type
 implementation
 
 uses
-  System.SysUtils, System.JSON, uPluginHostAbi, uDockerFormat, uDockerVfs;
+  System.SysUtils, System.IOUtils, System.JSON, uPluginHostAbi, uVfsTypes,
+  uDockerFormat, uDockerVfs;
 
 var
   GCalls: TArray<string>;
@@ -329,7 +332,12 @@ var
 begin
   Cb := DockerVfsCallbacks;
   Remote := 'docker:///containers/web/fs/etc/hosts';
-  Local := 'file:///C:/Temp/hosts';
+  Local := 'file:///C:/Temp/mtn-docker-test/hosts';
+  // Nothing at the path inside the container.
+  GExit := function(ALine: string): Cardinal
+    begin
+      Result := Ord(ALine.Contains(' test '));
+    end;
   Assert.AreEqual(Int64(Ord(verOk)), Cb.CopyItem(PAnsiChar(Remote), PAnsiChar(Local), 1, nil, nil));
   Assert.IsTrue(LastCall.StartsWith('docker cp web:/etc/hosts '), LastCall);
   Assert.AreEqual(Int64(Ord(verOk)), Cb.CopyItem(PAnsiChar(Local), PAnsiChar(Remote), 1, nil, nil));
@@ -337,6 +345,59 @@ begin
   Other := 'docker:///containers/db/fs/x';
   Assert.AreEqual(Int64(Ord(verNotSupported)), Cb.CopyItem(PAnsiChar(Remote), PAnsiChar(Other), 1, nil, nil));
   Assert.AreEqual(Int64(Ord(verNotSupported)), Cb.MoveItem(PAnsiChar(Remote), PAnsiChar(Local), 1, nil, nil));
+end;
+
+procedure TTestDockerVfs.ExistingTargetIsNotReplacedWithoutOverwrite;
+var
+  Cb: TVfsCallbacksCdeclV2;
+  Remote, Local: UTF8String;
+  Path: string;
+begin
+  Cb := DockerVfsCallbacks;
+  Path := TPath.GetTempFileName;
+  try
+    Remote := 'docker:///containers/web/fs/etc/hosts';
+    Local := UTF8String(PathToFileUri(Path));
+
+    Assert.AreEqual(Int64(Ord(verAlreadyExists)),
+      Cb.CopyItem(PAnsiChar(Remote), PAnsiChar(Local), 0, nil, nil));
+    Assert.AreEqual(0, Integer(Length(GCalls)));
+
+    // The fake "test" answers yes: the file is there.
+    Assert.AreEqual(Int64(Ord(verAlreadyExists)),
+      Cb.CopyItem(PAnsiChar(Local), PAnsiChar(Remote), 0, nil, nil));
+    Assert.IsFalse(LastCall.StartsWith('docker cp '), LastCall);
+  finally
+    TFile.Delete(Path);
+  end;
+end;
+
+procedure TTestDockerVfs.FailedReplacementLeavesTheLocalFile;
+var
+  Cb: TVfsCallbacksCdeclV2;
+  Remote, Local: UTF8String;
+  Path: string;
+begin
+  Cb := DockerVfsCallbacks;
+  Path := TPath.GetTempFileName;
+  try
+    TFile.WriteAllText(Path, 'keep');
+    GExit := function(ALine: string): Cardinal
+      begin
+        // Not a folder; the copy fails.
+        Result := Ord(ALine.Contains(' test -d ') or ALine.Contains(' cp '));
+      end;
+    Remote := 'docker:///containers/web/fs/etc/hosts';
+    Local := UTF8String(PathToFileUri(Path));
+
+    Assert.AreNotEqual(Int64(Ord(verOk)),
+      Cb.CopyItem(PAnsiChar(Remote), PAnsiChar(Local), 1, nil, nil));
+
+    Assert.AreEqual('keep', TFile.ReadAllText(Path));
+    Assert.IsFalse(LastCall.EndsWith(' ' + Path), 'the copy must not write the file itself');
+  finally
+    TFile.Delete(Path);
+  end;
 end;
 
 procedure TTestDockerVfs.TestExistsTellsFolderFromFile;

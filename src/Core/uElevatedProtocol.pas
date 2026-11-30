@@ -5,8 +5,10 @@ unit uElevatedProtocol;
   followed by a UTF-8 JSON object. The program sends requests (copy, move,
   delete, create folder, write text, cancel); the helper answers each request
   with progress messages and one final "done" message that carries the error,
-  if any. The helper runs only these operations on plain local paths; there is
-  no way to start a program through it. }
+  if any, and how many files were skipped. A copy that asks about existing
+  files sends a "conflict" message and waits for the program's answer request.
+  The helper runs only these operations on plain local paths; there is no way
+  to start a program through it. }
 
 interface
 
@@ -20,7 +22,7 @@ const
 
 type
   TElevatedOp = (eoHello, eoCopy, eoMove, eoDelete, eoMkDir, eoWriteText,
-    eoCancel, eoQuit);
+    eoCancel, eoQuit, eoAnswer);
 
   TElevatedRequest = record
     Id: Integer;
@@ -31,6 +33,13 @@ type
     Mode: TVfsDeleteMode;
     Overwrite: Boolean;
     Preserve: Boolean;
+    /// <summary>Copy, move: compare what was written with its source.</summary>
+    Verify: Boolean;
+    /// <summary>Copy, move: ask about each file that exists already.</summary>
+    Ask: Boolean;
+    /// <summary>Answer: ordinal of TVfsConflictAction; a new name for the
+    /// destination comes in ToURI.</summary>
+    Action: Integer;
     Text: string;
     /// <summary>Ordinal of TTextFileEncoding.</summary>
     Encoding: Integer;
@@ -39,7 +48,7 @@ type
     Nonce: string;
   end;
 
-  TElevatedReplyKind = (erkHello, erkProgress, erkDone);
+  TElevatedReplyKind = (erkHello, erkProgress, erkDone, erkConflict);
 
   TElevatedReply = record
     Id: Integer;
@@ -50,6 +59,8 @@ type
     Code: TVfsErrorCode;
     Msg: string;
     URI: string;
+    /// <summary>Done: files the operation left out.</summary>
+    Skipped: Integer;
   end;
 
 function EncodeRequest(const ARequest: TElevatedRequest): TBytes;
@@ -89,6 +100,9 @@ begin
     O.AddPair('mode', TJSONNumber.Create(Ord(ARequest.Mode)));
     O.AddPair('overwrite', TJSONBool.Create(ARequest.Overwrite));
     O.AddPair('preserve', TJSONBool.Create(ARequest.Preserve));
+    O.AddPair('verify', TJSONBool.Create(ARequest.Verify));
+    O.AddPair('ask', TJSONBool.Create(ARequest.Ask));
+    O.AddPair('action', TJSONNumber.Create(ARequest.Action));
     O.AddPair('text', ARequest.Text);
     O.AddPair('enc', TJSONNumber.Create(ARequest.Encoding));
     O.AddPair('nonce', ARequest.Nonce);
@@ -167,6 +181,9 @@ begin
     ARequest.Mode := TVfsDeleteMode(ModeNo);
     ARequest.Overwrite := JsonBool(O, 'overwrite');
     ARequest.Preserve := JsonBool(O, 'preserve');
+    ARequest.Verify := JsonBool(O, 'verify');
+    ARequest.Ask := JsonBool(O, 'ask');
+    ARequest.Action := JsonInt(O, 'action', 0);
     ARequest.Text := JsonStr(O, 'text');
     ARequest.Encoding := JsonInt(O, 'enc', 0);
     ARequest.Nonce := JsonStr(O, 'nonce');
@@ -194,6 +211,7 @@ begin
     O.AddPair('code', TJSONNumber.Create(Ord(AReply.Code)));
     O.AddPair('msg', AReply.Msg);
     O.AddPair('uri', AReply.URI);
+    O.AddPair('skipped', TJSONNumber.Create(AReply.Skipped));
     Result := TEncoding.UTF8.GetBytes(O.ToJSON);
   finally
     O.Free;
@@ -230,6 +248,7 @@ begin
     AReply.Code := TVfsErrorCode(CodeNo);
     AReply.Msg := JsonStr(O, 'msg');
     AReply.URI := JsonStr(O, 'uri');
+    AReply.Skipped := JsonInt(O, 'skipped', 0);
   finally
     O.Free;
   end;
@@ -300,7 +319,7 @@ begin
       Result := IsElevatableUri(ARequest.FromURI) and IsElevatableUri(ARequest.ToURI);
     eoDelete, eoMkDir, eoWriteText:
       Result := IsElevatableUri(ARequest.FromURI);
-    eoHello, eoCancel, eoQuit:
+    eoHello, eoCancel, eoQuit, eoAnswer:
       Result := True;
   else
     Result := False;

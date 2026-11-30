@@ -32,6 +32,8 @@ type
     [Test] procedure TestPackWithEncryptedNames;
     [Test] procedure TestPackCompressionLevel;
     [Test] procedure TestExtractFolderInOnePass;
+    [Test] procedure DamagedEntryDoesNotReplaceAFile;
+    [Test] procedure FolderPacksWholeOrNotAtAll;
     [Test] procedure TestArchiveIntegrity;
     [Test] procedure TestSplitArchiveVolumes;
     [Test] procedure TestEncryptedArchiveIntegrity;
@@ -448,6 +450,96 @@ begin
       Assert.AreEqual('alpha', TFile.ReadAllText(TPath.Combine(Dest, 'a.txt')), Tag + 'overwritten');
       Assert.IsFalse(SevenZipExtractTree(Arc, 'missing', Dest, True, Err), Tag + 'missing folder');
       Assert.AreEqual('Not found', Err, Tag + 'missing folder error');
+    finally
+      SevenZipUnloadEngine;
+    end;
+  end;
+end;
+
+procedure TTestSevenZipOpen.DamagedEntryDoesNotReplaceAFile;
+var
+  Dll, Arc, Src, Dest, Err, Tag: string;
+  Bytes: TBytes;
+  I: Integer;
+begin
+  if Length(Engines) = 0 then
+    Assert.Pass('SKIP: no 7-Zip engine found');
+  Src := NewPackSource('damage.txt', StringOfChar('q', 3000));
+  Dest := TPath.Combine(ExtractFilePath(Src), 'damage-dest.txt');
+  for Dll in Engines do
+  begin
+    Tag := Dll + ': ';
+    Arc := NewPackArchive('damage.7z');
+    Assert.IsTrue(SevenZipLoadEngine(Dll), Tag + 'load');
+    try
+      SevenZipSetCompressionLevel(Arc, 0);
+      Assert.IsTrue(SevenZipAddLocalPath(Arc, Src, 'damage.txt', True, Err), Tag + Err);
+      Bytes := TFile.ReadAllBytes(Arc);
+      I := 0;
+      while (I + 8 < Length(Bytes)) and not ((Bytes[I] = Ord('q')) and
+        (Bytes[I + 7] = Ord('q'))) do
+        Inc(I);
+      Assert.IsTrue(I + 8 < Length(Bytes), Tag + 'stored content not found');
+      Bytes[I + 100] := Ord('z');
+      TFile.WriteAllBytes(Arc, Bytes);
+      TFile.WriteAllText(Dest, 'mine');
+
+      Assert.IsFalse(SevenZipExtractToFile(Arc, 'damage.txt', Dest, Err), Tag + 'one file');
+      Assert.AreEqual('mine', TFile.ReadAllText(Dest), Tag + 'one file');
+      Assert.IsFalse(SevenZipExtractTree(Arc, '', ExtractFileDir(Dest), True, Err),
+        Tag + 'folder');
+      Assert.AreEqual(0, Integer(Length(TDirectory.GetFiles(ExtractFileDir(Dest),
+        '*.mtnpart'))), Tag + 'no part file is left');
+      Assert.AreEqual(StringOfChar('q', 3000), TFile.ReadAllText(Src),
+        Tag + 'the damaged copy did not take the name');
+    finally
+      SevenZipSetCompressionLevel(Arc, -1);
+      SevenZipUnloadEngine;
+    end;
+  end;
+end;
+
+procedure TTestSevenZipOpen.FolderPacksWholeOrNotAtAll;
+var
+  Dll, Arc, SrcDir, Dest, Err, Tag, Busy: string;
+  Holder: TFileStream;
+  Before: Int64;
+begin
+  if Length(Engines) = 0 then
+    Assert.Pass('SKIP: no 7-Zip engine found');
+  SrcDir := TPath.Combine(TPath.GetTempPath, 'mtn2-7z-whole-src');
+  Dest := TPath.Combine(TPath.GetTempPath, 'mtn2-7z-whole-dst');
+  for Dll in Engines do
+  begin
+    Tag := Dll + ': ';
+    if TDirectory.Exists(SrcDir) then
+      TDirectory.Delete(SrcDir, True);
+    if TDirectory.Exists(Dest) then
+      TDirectory.Delete(Dest, True);
+    TDirectory.CreateDirectory(TPath.Combine(SrcDir, 'empty'));
+    Busy := TPath.Combine(SrcDir, 'a.txt');
+    TFile.WriteAllText(Busy, 'alpha');
+    Arc := NewPackArchive('whole.7z');
+    Assert.IsTrue(SevenZipLoadEngine(Dll), Tag + 'load');
+    try
+      Assert.IsTrue(SevenZipAddLocalPath(Arc, SrcDir, 'pack', True, Err), Tag + Err);
+      Assert.IsTrue(SevenZipExtractTree(Arc, 'pack', Dest, False, Err), Tag + Err);
+      Assert.IsTrue(TDirectory.Exists(TPath.Combine(Dest, 'empty')),
+        Tag + 'the empty folder is there');
+
+      // A file nobody else may open cannot be read.
+      if not PlatformPosixPaths then
+      begin
+        Before := TFile.GetSize(Arc);
+        Holder := TFileStream.Create(Busy, fmOpenReadWrite or fmShareExclusive);
+        try
+          Assert.IsFalse(SevenZipAddLocalPath(Arc, SrcDir, 'again', True, Err),
+            Tag + 'a file that cannot be read fails the pack');
+        finally
+          Holder.Free;
+        end;
+        Assert.AreEqual(Before, TFile.GetSize(Arc), Tag + 'the archive is as it was');
+      end;
     finally
       SevenZipUnloadEngine;
     end;

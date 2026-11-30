@@ -160,7 +160,8 @@ function SshKnownHostsStub: string;
 implementation
 
 uses
-  System.IOUtils, System.DateUtils, uNetClientHttp;
+  System.IOUtils, System.DateUtils, uNetClientHttp,
+  uSourceStream;
 
 const
   cListCacheMs = 2000;
@@ -645,7 +646,7 @@ begin
       Exit;
   end;
   try
-    Stream := TFileStream.Create(ALocal, fmOpenRead or fmShareDenyNone);
+    Stream := TSourceStream.Create(ALocal, fmOpenRead or fmShareDenyNone);
   except
     on E: Exception do
     begin

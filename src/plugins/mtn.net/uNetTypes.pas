@@ -97,6 +97,11 @@ type
     /// flight, and the size of the whole job (0 = report each file alone).</summary>
     Base: Int64;
     GrandTotal: Int64;
+    /// <summary>A download must keep every name as it is: set when the files go
+    /// on to another server.</summary>
+    ExactNames: Boolean;
+    /// <summary>A link to a folder a download left out.</summary>
+    SkippedLink: string;
     function IsCancelled: Boolean;
     procedure Report(ADone, ATotal: Int64; const AName: string);
   end;
@@ -144,7 +149,8 @@ function NetClassifyKeyFile(const APath: string): TNetKeyKind;
 implementation
 
 uses
-  System.NetEncoding;
+  System.NetEncoding,
+  uSourceStream;
 
 function TNetTarget.IsSessionList: Boolean;
 begin
@@ -525,7 +531,7 @@ begin
   if (APath = '') or not FileExists(APath) then
     Exit(nkMissing);
   try
-    Stream := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+    Stream := TSourceStream.Create(APath, fmOpenRead or fmShareDenyNone);
     try
       SetLength(Buf, 4096);
       N := Stream.Read(Buf[0], Length(Buf));

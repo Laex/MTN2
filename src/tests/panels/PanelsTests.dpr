@@ -38,6 +38,8 @@ uses
   TestDualPanelPanelDraw in 'TestDualPanelPanelDraw.pas',
   TestDualPanelStatus in 'TestDualPanelStatus.pas',
   TestDualPanelSync in 'TestDualPanelSync.pas',
+  TestSyncUnreadable in 'TestSyncUnreadable.pas',
+  TestSyncSkipped in 'TestSyncSkipped.pas',
   TestSyncIgnore in 'TestSyncIgnore.pas',
   TestDualPanelTabs in 'TestDualPanelTabs.pas',
   TestDualPanelTopMenu in 'TestDualPanelTopMenu.pas',

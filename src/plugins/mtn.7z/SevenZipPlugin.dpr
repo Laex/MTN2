@@ -12,7 +12,8 @@ uses
   uPlatformProcess, uPlatformInfo,
   uSevenZipVfs in 'uSevenZipVfs.pas',
   uUnpackEach in 'uUnpackEach.pas',
-  uVfsTypes in '..\..\Core\uVfsTypes.pas';
+  uVfsTypes in '..\..\Core\uVfsTypes.pas',
+  uSourceStream;
 
 var
   GVfsCallbacks: TVfsCallbacksCdecl;
@@ -199,6 +200,8 @@ begin
   begin
     if Pos('already exists', LowerCase(Err)) > 0 then
       Exit(Int64(verAlreadyExists));
+    if Err.StartsWith('Cannot read') then
+      Exit(Int64(verIOError));
     Exit(Int64(verNotSupported));
   end;
   Result := Int64(verOk);
@@ -659,13 +662,13 @@ begin
   try
     Dst := TFileStream.Create(AOut, fmCreate);
     try
-      Src := TFileStream.Create(ASfx, fmOpenRead or fmShareDenyWrite);
+      Src := TSourceStream.Create(ASfx, fmOpenRead or fmShareDenyWrite);
       try
         Dst.CopyFrom(Src, 0);
       finally
         Src.Free;
       end;
-      Src := TFileStream.Create(AArchive, fmOpenRead or fmShareDenyWrite);
+      Src := TSourceStream.Create(AArchive, fmOpenRead or fmShareDenyWrite);
       try
         Dst.CopyFrom(Src, 0);
       finally

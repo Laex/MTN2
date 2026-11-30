@@ -49,6 +49,13 @@ function EncodeTextBytes(const AText: string; AEncoding: TTextFileEncoding): TBy
 /// misdetects it as CP1251/CP866.</summary>
 procedure TrimUtf8SampleTail(var ABytes: TBytes);
 
+/// <summary>False when encoding AText would replace or drop characters.</summary>
+function TextFitsEncoding(const AText: string; AEncoding: TTextFileEncoding): Boolean;
+
+/// <summary>False when ABytes read as AEncoding and written back differ, apart
+/// from the byte order mark: saving the text would change bytes nobody edited.</summary>
+function BytesSurviveDecoding(const ABytes: TBytes; AEncoding: TTextFileEncoding): Boolean;
+
 implementation
 
 uses
@@ -944,6 +951,68 @@ begin
     if Length(Body) > 0 then
       Move(Body[0], Result[Length(Bom)], Length(Body));
   end;
+end;
+
+function HasLoneSurrogate(const AText: string): Boolean;
+var
+  I: Integer;
+begin
+  I := 1;
+  while I <= Length(AText) do
+  begin
+    case Ord(AText[I]) of
+      $D800..$DBFF:
+        if (I < Length(AText)) and (Ord(AText[I + 1]) >= $DC00) and
+          (Ord(AText[I + 1]) <= $DFFF) then
+          Inc(I)
+        else
+          Exit(True);
+      $DC00..$DFFF:
+        Exit(True);
+    end;
+    Inc(I);
+  end;
+  Result := False;
+end;
+
+function TextFitsEncoding(const AText: string; AEncoding: TTextFileEncoding): Boolean;
+begin
+  case AEncoding of
+    tfeUtf16LE, tfeUtf16BE:
+      Result := True;
+    tfeUtf8, tfeUtf8Bom:
+      Result := not HasLoneSurrogate(AText);
+  else
+    Result := DecodeTextWithEncoding(EncodeTextBytes(AText, AEncoding),
+      AEncoding) = AText;
+  end;
+end;
+
+function BomLength(const ABytes: TBytes): Integer;
+begin
+  if (Length(ABytes) >= 3) and (ABytes[0] = $EF) and (ABytes[1] = $BB) and
+    (ABytes[2] = $BF) then
+    Result := 3
+  else if (Length(ABytes) >= 2) and (((ABytes[0] = $FF) and (ABytes[1] = $FE)) or
+    ((ABytes[0] = $FE) and (ABytes[1] = $FF))) then
+    Result := 2
+  else
+    Result := 0;
+end;
+
+function BytesSurviveDecoding(const ABytes: TBytes; AEncoding: TTextFileEncoding): Boolean;
+var
+  Back: TBytes;
+  Skip, BackSkip, N: Integer;
+begin
+  if Length(ABytes) = 0 then
+    Exit(True);
+  Back := EncodeTextBytes(DecodeTextWithEncoding(ABytes, AEncoding), AEncoding);
+  Skip := BomLength(ABytes);
+  BackSkip := BomLength(Back);
+  N := Length(ABytes) - Skip;
+  Result := (Length(Back) - BackSkip = N) and
+    ((N = 0) or CompareMem(@ABytes[Skip], @Back[BackSkip], N));
 end;
 
 end.

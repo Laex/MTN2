@@ -48,6 +48,17 @@ const
   cConnectTimeoutMs = 120000;
 
 type
+  // A conflict the program has been asked about.
+  TQuestion = class
+  public
+    Event: TEvent;
+    Answered: Boolean;
+    Action: TVfsConflictAction;
+    NewPath: string;
+    constructor Create;
+    destructor Destroy; override;
+  end;
+
   THelperServer = class
   private
     FReqPipe, FRepPipe: THandle;
@@ -56,13 +67,18 @@ type
     FWriteLock: TCriticalSection;
     FTokens: TDictionary<Integer, IJobCancelToken>;
     FTokensLock: TCriticalSection;
+    FQuestions: TDictionary<Integer, TQuestion>; // guarded by FTokensLock
     FActive: Integer;
     FLastActivity: UInt64;
     FStop: Boolean;
     procedure Send(const AReply: TElevatedReply);
     procedure SendDone(AId: Integer; const AError: TVfsError);
     procedure Execute(const ARequest: TElevatedRequest);
-    function TakeToken(AId: Integer): IJobCancelToken;
+    function TakeToken(const ARequest: TElevatedRequest): IJobCancelToken;
+    function AskResolver(AId: Integer): TVfsConflictResolver;
+    function AskProgram(AId: Integer; const ASrc, ADst: string;
+      out ANewDst: string): TVfsConflictAction;
+    procedure TakeAnswer(const ARequest: TElevatedRequest);
     procedure DropToken(AId: Integer);
     procedure Finished(AId: Integer; const AError: TVfsError);
     procedure Touch;
@@ -91,6 +107,18 @@ function CancelSynchronousIo(AThread: THandle): BOOL; stdcall;
 var
   GConnected: Boolean = False;
 
+constructor TQuestion.Create;
+begin
+  inherited Create;
+  Event := TEvent.Create(nil, True, False, '');
+end;
+
+destructor TQuestion.Destroy;
+begin
+  Event.Free;
+  inherited;
+end;
+
 constructor THelperServer.Create(AReqPipe, ARepPipe: THandle; const ANonce: string);
 begin
   inherited Create;
@@ -101,11 +129,13 @@ begin
   FWriteLock := TCriticalSection.Create;
   FTokensLock := TCriticalSection.Create;
   FTokens := TDictionary<Integer, IJobCancelToken>.Create;
+  FQuestions := TDictionary<Integer, TQuestion>.Create;
   Touch;
 end;
 
 destructor THelperServer.Destroy;
 begin
+  FQuestions.Free;
   FTokens.Free;
   FTokensLock.Free;
   FWriteLock.Free;
@@ -139,15 +169,115 @@ begin
   R.Code := AError.Code;
   R.Msg := AError.Message;
   R.URI := AError.URI;
+  FTokensLock.Enter;
+  try
+    if FTokens.ContainsKey(AId) then
+      R.Skipped := JobSkippedCount(FTokens[AId]);
+  finally
+    FTokensLock.Leave;
+  end;
   Send(R);
 end;
 
-function THelperServer.TakeToken(AId: Integer): IJobCancelToken;
+function THelperServer.TakeToken(const ARequest: TElevatedRequest): IJobCancelToken;
+var
+  Token: TJobCancelToken;
 begin
-  Result := TJobCancelToken.Create;
+  Token := TJobCancelToken.Create;
+  Result := Token;
+  Token.VerifyCopy := ARequest.Verify;
+  if ARequest.Ask then
+    Token.ConflictResolver := AskResolver(ARequest.Id);
   FTokensLock.Enter;
   try
-    FTokens.AddOrSetValue(AId, Result);
+    FTokens.AddOrSetValue(ARequest.Id, Result);
+  finally
+    FTokensLock.Leave;
+  end;
+end;
+
+// A method of its own: the closure must not hold the token that holds it.
+function THelperServer.AskResolver(AId: Integer): TVfsConflictResolver;
+begin
+  Result :=
+    function(const ASrcPath, ADstPath: string;
+      out ANewDstPath: string): TVfsConflictAction
+    begin
+      Result := AskProgram(AId, ASrcPath, ADstPath, ANewDstPath);
+    end;
+end;
+
+// Runs on the copy worker and waits for the program's answer. A cancelled job
+// or a lost program ends the wait with vcaCancel.
+function THelperServer.AskProgram(AId: Integer; const ASrc, ADst: string;
+  out ANewDst: string): TVfsConflictAction;
+var
+  Question: TQuestion;
+  Token: IJobCancelToken;
+  R: TElevatedReply;
+begin
+  ANewDst := '';
+  Result := vcaCancel;
+  Question := TQuestion.Create;
+  try
+    FTokensLock.Enter;
+    try
+      FQuestions.AddOrSetValue(AId, Question);
+      if not FTokens.TryGetValue(AId, Token) then
+        Token := nil;
+    finally
+      FTokensLock.Leave;
+    end;
+    try
+      R := Default(TElevatedReply);
+      R.Id := AId;
+      R.Kind := erkConflict;
+      R.Src := ASrc;
+      R.Dst := ADst;
+      Send(R);
+      while (Question.Event.WaitFor(100) <> wrSignaled) and not FStop and
+        not JobCancelRequested(Token) do
+        Touch;
+    finally
+      FTokensLock.Enter;
+      try
+        FQuestions.Remove(AId);
+      finally
+        FTokensLock.Leave;
+      end;
+    end;
+    if Question.Answered then
+    begin
+      Result := Question.Action;
+      ANewDst := Question.NewPath;
+    end;
+  finally
+    Question.Free;
+  end;
+end;
+
+procedure THelperServer.TakeAnswer(const ARequest: TElevatedRequest);
+var
+  Question: TQuestion;
+begin
+  FTokensLock.Enter;
+  try
+    if not FQuestions.TryGetValue(ARequest.Id, Question) then
+      Exit;
+    if (ARequest.Action < Ord(Low(TVfsConflictAction))) or
+       (ARequest.Action > Ord(High(TVfsConflictAction))) then
+      Question.Action := vcaCancel
+    else
+      Question.Action := TVfsConflictAction(ARequest.Action);
+    Question.NewPath := '';
+    // A new name is written with the same rights: it passes the same check.
+    if Question.Action = vcaRename then
+      if IsElevatableUri(ARequest.ToURI) then
+        Question.NewPath := FileUriToPath(ARequest.ToURI)
+      else
+        Question.Action := vcaCancel;
+    Question.Answered := True;
+    Question.Event.SetEvent;
   finally
     FTokensLock.Leave;
   end;
@@ -165,8 +295,8 @@ end;
 
 procedure THelperServer.Finished(AId: Integer; const AError: TVfsError);
 begin
+  SendDone(AId, AError); // reads the skip count from the token
   DropToken(AId);
-  SendDone(AId, AError);
   TInterlocked.Decrement(FActive);
   Touch;
 end;
@@ -180,7 +310,7 @@ var
   Enc: TTextFileEncoding;
 begin
   Id := ARequest.Id;
-  Cancel := TakeToken(Id);
+  Cancel := TakeToken(ARequest);
   TInterlocked.Increment(FActive);
   OnProgress :=
     procedure(const ADone, ATotal: Int64; const ACurrentName: string;
@@ -278,6 +408,8 @@ begin
         end;
       eoHello:
         ;
+      eoAnswer:
+        TakeAnswer(Req);
     else
       if ValidateRequest(Req, Reason) then
         Execute(Req)

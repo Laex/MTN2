@@ -23,7 +23,12 @@ function ZipWriteAllowed(const ASegments: TArray<string>): Boolean;
 /// with '/'. False when the name is outside the prefix or the rest is empty.</summary>
 function ZipRestAfterPrefix(const ANormName, APrefWithSlash: string;
   out ARest: string): Boolean;
-function ZipNameEqualsOrUnder(const AName, APrefix: string): Boolean;
+function ZipNameEqualsOrUnder(const AName, APrefix: string;
+  ACaseSensitive: Boolean = False): Boolean;
+/// <summary>True when some name is APrefix, or lies under it, in the same case.
+/// A path of an archive then means those entries only; otherwise it matches
+/// regardless of case.</summary>
+function ZipPrefixIsExact(const ANames: TArray<string>; const APrefix: string): Boolean;
 
 implementation
 
@@ -178,13 +183,27 @@ begin
   Result := ARest <> '';
 end;
 
-function ZipNameEqualsOrUnder(const AName, APrefix: string): Boolean;
+function ZipNameEqualsOrUnder(const AName, APrefix: string;
+  ACaseSensitive: Boolean): Boolean;
 var
   N, P: string;
 begin
   N := NormZipName(AName);
   P := NormZipName(APrefix);
-  Result := (P <> '') and (SameText(N, P) or N.StartsWith(P + '/', True));
+  if ACaseSensitive then
+    Result := (P <> '') and ((N = P) or N.StartsWith(P + '/'))
+  else
+    Result := (P <> '') and (SameText(N, P) or N.StartsWith(P + '/', True));
+end;
+
+function ZipPrefixIsExact(const ANames: TArray<string>; const APrefix: string): Boolean;
+var
+  Name: string;
+begin
+  for Name in ANames do
+    if ZipNameEqualsOrUnder(Name, APrefix, True) then
+      Exit(True);
+  Result := False;
 end;
 
 initialization

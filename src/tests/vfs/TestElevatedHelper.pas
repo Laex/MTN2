@@ -17,6 +17,7 @@ type
   TTestElevatedHelper = class
   public
     [Test] procedure TestFileOperations;
+    [Test] procedure ExistingFilesAreAskedAboutAndSkipsAreCounted;
     [Test] procedure TestWriteText;
     [Test] procedure TestErrorComesBack;
     [Test] procedure TestForeignUriRefused;
@@ -174,6 +175,56 @@ begin
     WaitOutcome(Out_);
     Assert.IsTrue(Out_.Ok, 'delete: ' + Out_.Error.Message);
     Assert.IsFalse(TDirectory.Exists(SubDir));
+  finally
+    Vfs.Shutdown;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestElevatedHelper.ExistingFilesAreAskedAboutAndSkipsAreCounted;
+var
+  Vfs: TElevatedFileVfs;
+  Dir, Src, Dst: string;
+  Token: TJobCancelToken;
+  Cancel: IJobCancelToken;
+  Asked: Integer;
+  Out_: TOutcome;
+begin
+  Dir := TempDir('ask');
+  Src := TPath.Combine(Dir, 'src');
+  Dst := TPath.Combine(Dir, 'dst');
+  TDirectory.CreateDirectory(Src);
+  TDirectory.CreateDirectory(Dst);
+  TFile.WriteAllText(TPath.Combine(Src, 'a.txt'), 'new a');
+  TFile.WriteAllText(TPath.Combine(Src, 'b.txt'), 'new b');
+  TFile.WriteAllText(TPath.Combine(Dst, 'a.txt'), 'old a');
+  TFile.WriteAllText(TPath.Combine(Dst, 'b.txt'), 'old b');
+  Asked := 0;
+  Token := TJobCancelToken.Create;
+  Cancel := Token;
+  Token.VerifyCopy := True;
+  Token.ConflictResolver :=
+    function(const ASrcPath, ADstPath: string;
+      out ANewDstPath: string): TVfsConflictAction
+    begin
+      ANewDstPath := '';
+      TInterlocked.Increment(Asked);
+      if SameText(ExtractFileName(ADstPath), 'a.txt') then
+        Result := vcaOverwrite
+      else
+        Result := vcaSkip;
+    end;
+  Vfs := NewVfs;
+  try
+    Out_ := Default(TOutcome);
+    Vfs.CopyAsync(PathToFileUri(Src), PathToFileUri(Dst), Cancel, nil,
+      OnDone(@Out_), False, False);
+    WaitOutcome(Out_);
+    Assert.IsTrue(Out_.Ok, 'copy: ' + Out_.Error.Message);
+    Assert.AreEqual(2, Asked, 'each existing file is asked about');
+    Assert.AreEqual('new a', TFile.ReadAllText(TPath.Combine(Dst, 'a.txt')));
+    Assert.AreEqual('old b', TFile.ReadAllText(TPath.Combine(Dst, 'b.txt')));
+    Assert.AreEqual(1, JobSkippedCount(Cancel), 'the file left out is counted');
   finally
     Vfs.Shutdown;
     TDirectory.Delete(Dir, True);

@@ -35,6 +35,8 @@ var
   GFinished: Boolean;
   GLines: TArray<string>;
   GSaveName: string;
+  // The existing file a second Save replaces.
+  GReplaceAsked: string;
 
 function AlgoFromName(const AName: string; out AAlgo: TChecksumAlgo): Boolean;
 var
@@ -70,11 +72,22 @@ begin
     else if SameText(Id, 'save') then
     begin
       try
-        TFile.WriteAllText(GSaveName, string.Join(sLineBreak, GLines) + sLineBreak,
-          TEncoding.UTF8);
-        Text := Tr('msg.saved', 'Saved: ') + ExtractFileName(GSaveName);
-        if Assigned(GHostApi.PanelRefresh) then
-          GHostApi.PanelRefresh;
+        // A checksum file already there may be the reference to verify by.
+        if TFile.Exists(WinApiPath(GSaveName)) and (GReplaceAsked <> GSaveName) then
+        begin
+          GReplaceAsked := GSaveName;
+          Text := Format(Tr('msg.exists', '%s exists. Save again to replace it'),
+            [ExtractFileName(GSaveName)]);
+        end
+        else
+        begin
+          GReplaceAsked := '';
+          TFile.WriteAllText(WinApiPath(GSaveName),
+            string.Join(sLineBreak, GLines) + sLineBreak, TEncoding.UTF8);
+          Text := Tr('msg.saved', 'Saved: ') + ExtractFileName(GSaveName);
+          if Assigned(GHostApi.PanelRefresh) then
+            GHostApi.PanelRefresh;
+        end;
       except
         on E: Exception do
           Text := E.Message;
@@ -136,6 +149,7 @@ begin
   try
     JobEndNow(cJobKey);
     GBusy := False;
+    GReplaceAsked := '';
     if GShutdown or GCancel or not GFinished then
       Exit;
     if GError <> '' then

@@ -28,7 +28,7 @@ type
     procedure Submit(const AArgs: TArray<string>; const AURI: string;
       const AExistsCheck: string; ACancel: IJobCancelToken;
       AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
-      const AStageFile: string = '');
+      const AStageFile: string = ''; const ACheck: TArray<string> = nil);
   public
     constructor Create(const AInner: IVirtualFileSystem);
     /// <summary>True after a command ran with the rights and until sudo
@@ -162,7 +162,7 @@ end;
 procedure TElevatedFileVfs.Submit(const AArgs: TArray<string>; const AURI: string;
   const AExistsCheck: string; ACancel: IJobCancelToken;
   AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
-  const AStageFile: string);
+  const AStageFile: string; const ACheck: TArray<string>);
 var
   Self_: TElevatedFileVfs;
   Run: TProc;
@@ -192,6 +192,10 @@ begin
             Err := TVfsError.Make(vecNotSupported, 'sudo is not available', AURI)
           else if Code <> 0 then
             Err := SudoErrorOf(Output, AURI, Code)
+          else if (Length(ACheck) > 0) and
+            (not ElevatedRun(ACheck, ACancel, Output, Code) or (Code <> 0)) then
+            Err := TVfsError.Make(vecIOError,
+              'The copy differs from the source or could not be compared', AURI)
           else
             Ok := True;
           if AStageFile <> '' then
@@ -277,9 +281,18 @@ procedure TElevatedFileVfs.CopyAsync(const AFromURI, AToURI: string;
   ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback;
   AOnDone: TVfsBoolCallback; AOverwrite, APreserveTimestamps: Boolean);
 var
-  Args: TArray<string>;
+  Args, Compare: TArray<string>;
   Check: string;
 begin
+  Compare := nil;
+  // Every file of the source is compared with its copy; the destination may
+  // hold more, as after a merge.
+  if JobVerifyCopy(ACancel) then
+    Compare := ['sh', '-c',
+      'if [ -d "$1" ]; then cd "$1" && find . -type f -exec sh -c ' +
+      '''d="$1"; shift; for f; do cmp -s -- "$f" "$d/$f" || exit 1; done'' ' +
+      'sh "$2" {} +; else cmp -s -- "$1" "$2"; fi', 'sh',
+      FileUriToPath(AFromURI), FileUriToPath(AToURI)];
   Args := ['cp', '-r', '-T'];
   if APreserveTimestamps then
     Args := Args + ['-p'];
@@ -288,7 +301,7 @@ begin
   else
     Check := FileUriToPath(AToURI);
   Args := Args + ['--', FileUriToPath(AFromURI), FileUriToPath(AToURI)];
-  Submit(Args, AFromURI, Check, ACancel, AOnProgress, AOnDone);
+  Submit(Args, AFromURI, Check, ACancel, AOnProgress, AOnDone, '', Compare);
 end;
 
 procedure TElevatedFileVfs.MoveAsync(const AFromURI, AToURI: string;

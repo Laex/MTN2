@@ -214,7 +214,8 @@ implementation
 
 uses
   System.IOUtils, System.Math, System.Generics.Collections,
-  System.RegularExpressions, uPlatformFileOps, uFindArchive, uMaskGroups;
+  System.RegularExpressions, uPlatformFileOps, uFindArchive, uMaskGroups,
+  uSourceStream;
 
 function DefaultFindOptions(const ARootPath, AMask: string;
   ASubdirs: Boolean): TFindOptions;
@@ -881,7 +882,7 @@ begin
   if M = 0 then
     Exit(False);
   try
-    FS := TFileStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
+    FS := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
     try
       SetLength(Buf, cChunk + M);
       Have := 0;
@@ -1020,7 +1021,7 @@ var
 begin
   SetLength(ABytes, 0);
   try
-    FS := TFileStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
+    FS := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
     try
       if (FS.Size <= 0) or (FS.Size > cFindMaxContentBytes) then
         Exit(False);

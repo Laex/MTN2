@@ -51,7 +51,7 @@ function ZipFindEncryptedEntry(const AZipPath, AInnerPath: string;
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.IOUtils, System.Zip, System.DateUtils,
+  System.SysUtils, System.Classes, System.IOUtils, System.Zip, System.ZLib, System.DateUtils,
   System.Generics.Collections, System.Generics.Defaults, uPlatformInfo,
   uZipArchiveCache, uZipNames, uVfsUtils, uPlatformFileOps;
 
@@ -1429,13 +1429,25 @@ end;
 procedure ExtractEntryToFile(AZip: TZipFile; AIndex: Integer; const ADestPath: string;
   ACancel: IJobCancelToken; var AError: TVfsError); forward;
 
+// Tells the archive apart from the one an update started from; '' when absent.
+function ArchiveStamp(const APath: string): string;
+var
+  Size, Time: Int64;
+begin
+  if TFile.Exists(APath) and PlatformFileStamp(APath, Size, Time) then
+    Result := Format('%d:%d', [Size, Time])
+  else
+    Result := '';
+end;
+
 function OpenZipForWrite(const AZipPath: string; out AZip: TZipFile;
-  out AWorkPath: string; out AError: TVfsError): Boolean;
+  out AWorkPath, AStamp: string; out AError: TVfsError): Boolean;
 begin
   Result := False;
   AZip := nil;
   AWorkPath := '';
   AError := TVfsError.Ok;
+  AStamp := ArchiveStamp(AZipPath);
   try
     // Edit a copy. Closing the real archive after a failed delete would
     // persist the removal of entries the new data never replaced.
@@ -1469,14 +1481,51 @@ begin
   end;
 end;
 
-procedure FinishZipWrite(const AZipPath, AWorkPath: string; AZip: TZipFile;
+procedure FlushArchive(const APath: string);
+var
+  Stream: TFileStream;
+begin
+  Stream := TFileStream.Create(WinApiPath(APath), fmOpenReadWrite or fmShareDenyNone);
+  try
+    if not PlatformFlushFile(Stream.Handle) then
+      RaiseLastOSError;
+  finally
+    Stream.Free;
+  end;
+end;
+
+procedure FinishZipWrite(const AZipPath, AWorkPath, AStamp: string; AZip: TZipFile;
   AKeep: Boolean; var AError: TVfsError);
 var
   MoveMsg: string;
 begin
-  FreeAndNil(AZip);
+  try
+    try
+      // Closing writes the directory: it has to succeed before the copy may
+      // take the place of the archive.
+      if AKeep and (AZip <> nil) then
+        AZip.Close;
+    finally
+      AZip.Free;
+    end;
+    if AKeep and (AWorkPath <> '') then
+      FlushArchive(AWorkPath);
+  except
+    on E: Exception do
+    begin
+      AKeep := False;
+      AError := TVfsError.Make(vecIOError, E.Message, PathToFileUri(AZipPath));
+    end;
+  end;
   if AWorkPath = '' then
     Exit;
+  if AKeep and (ArchiveStamp(AZipPath) <> AStamp) then
+  begin
+    AKeep := False;
+    AError := TVfsError.Make(vecIOError,
+      'The archive changed during the update and is left as it is',
+      PathToFileUri(AZipPath));
+  end;
   if AKeep then
   begin
     if not ReplacePathWith(AWorkPath, AZipPath, MoveMsg) then
@@ -1523,6 +1572,7 @@ var
   Pref: string;
   I: Integer;
   ToDelete: TList<Integer>;
+  Exact: Boolean;
 begin
   Names := AZip.FileNames;
   Pref := NormZipName(APrefix);
@@ -1531,6 +1581,7 @@ begin
     AError := TVfsError.Make(vecInvalidURI, 'Cannot delete archive root', '');
     Exit;
   end;
+  Exact := ZipPrefixIsExact(Names, Pref);
   ToDelete := TList<Integer>.Create;
   try
     for I := 0 to AZip.FileCount - 1 do
@@ -1540,7 +1591,7 @@ begin
         AError := TVfsError.Make(vecCancelled, 'Cancelled', '');
         Exit;
       end;
-      if ZipNameEqualsOrUnder(Names[I], Pref) then
+      if ZipNameEqualsOrUnder(Names[I], Pref, Exact) then
         ToDelete.Add(I);
     end;
     if ToDelete.Count = 0 then
@@ -1587,6 +1638,7 @@ procedure AddLocalTreeToZip(AZip: TZipFile; const ALocalPath, AEntryPrefix: stri
   AOnProgress: TVfsProgressCallback; var AError: TVfsError);
 var
   SR: TSearchRec;
+  Items: TArray<TSearchRec>;
   ChildLocal, ChildEntry, Pref: string;
 begin
   Pref := NormZipName(AEntryPrefix);
@@ -1617,39 +1669,37 @@ begin
   except
     // Directory marker may already exist.
   end;
-  if System.SysUtils.FindFirst(TPath.Combine(ALocalPath, '*'), faAnyFile, SR) = 0 then
-  try
-    repeat
-      if JobCancelRequested(ACancel) then
-      begin
-        AError := TVfsError.Make(vecCancelled, 'Cancelled', ALocalPath);
-        Exit;
-      end;
-      if (SR.Name = '.') or (SR.Name = '..') then
-        Continue;
-      ChildLocal := TPath.Combine(ALocalPath, SR.Name);
-      if Pref = '' then
-        ChildEntry := SR.Name
-      else
-        ChildEntry := Pref + '/' + SR.Name;
-      if (SR.Attr and faDirectory) <> 0 then
-        AddLocalTreeToZip(AZip, ChildLocal, ChildEntry, AOverwrite, ACancel,
-          ADone, ATotal, AOnProgress, AError)
-      else
-      begin
-        if ATotal <= 0 then
-          ATotal := 1;
-        QueueProgress(AOnProgress, ADone, ATotal, SR.Name);
-        AddLocalFileToZip(AZip, ChildLocal, ChildEntry, AOverwrite, AError);
-        if AError.Code = vecOk then
-          Inc(ADone);
-        QueueProgress(AOnProgress, ADone, ATotal, SR.Name);
-      end;
-      if AError.Code <> vecOk then
-        Exit;
-    until System.SysUtils.FindNext(SR) <> 0;
-  finally
-    System.SysUtils.FindClose(SR);
+  // A folder that cannot be read fails the pack: a move would delete a source
+  // whose files never reached the archive.
+  if not TryListFolder(ALocalPath, Items, AError) then
+    Exit;
+  for SR in Items do
+  begin
+    if JobCancelRequested(ACancel) then
+    begin
+      AError := TVfsError.Make(vecCancelled, 'Cancelled', ALocalPath);
+      Exit;
+    end;
+    ChildLocal := TPath.Combine(ALocalPath, SR.Name);
+    if Pref = '' then
+      ChildEntry := SR.Name
+    else
+      ChildEntry := Pref + '/' + SR.Name;
+    if (SR.Attr and faDirectory) <> 0 then
+      AddLocalTreeToZip(AZip, ChildLocal, ChildEntry, AOverwrite, ACancel,
+        ADone, ATotal, AOnProgress, AError)
+    else
+    begin
+      if ATotal <= 0 then
+        ATotal := 1;
+      QueueProgress(AOnProgress, ADone, ATotal, SR.Name);
+      AddLocalFileToZip(AZip, ChildLocal, ChildEntry, AOverwrite, AError);
+      if AError.Code = vecOk then
+        Inc(ADone);
+      QueueProgress(AOnProgress, ADone, ATotal, SR.Name);
+    end;
+    if AError.Code <> vecOk then
+      Exit;
   end;
 end;
 
@@ -1669,7 +1719,7 @@ begin
     var
       Base: string;
       Segs: TArray<string>;
-      Pref, Path, Work: string;
+      Pref, Path, Work, Stamp: string;
       Err: TVfsError;
       Zip: TZipFile;
       Keep: Boolean;
@@ -1691,7 +1741,7 @@ begin
           Pref := NormZipName(Pref);
           if Pref = '' then
             Err := TVfsError.Make(vecInvalidURI, 'Cannot delete archive root', URI)
-          else if OpenZipForWrite(Path, Zip, Work, Err) then
+          else if OpenZipForWrite(Path, Zip, Work, Stamp, Err) then
           try
             try
               DeleteZipPrefix(Zip, Pref, Cancel, Err);
@@ -1704,7 +1754,7 @@ begin
             end;
           finally
             Keep := Err.Code = vecOk;
-            FinishZipWrite(Path, Work, Zip, Keep, Err);
+            FinishZipWrite(Path, Work, Stamp, Zip, Keep, Err);
             TZipCdCacheHub.Invalidate(Path);
           end;
         end;
@@ -1731,7 +1781,7 @@ begin
     var
       Base: string;
       Segs: TArray<string>;
-      Pref, Path, Entry, Work: string;
+      Pref, Path, Entry, Work, Stamp: string;
       Err: TVfsError;
       Zip: TZipFile;
       Exists, Keep: Boolean;
@@ -1755,7 +1805,7 @@ begin
           Entry := NormZipName(Pref);
           if Entry = '' then
             Err := TVfsError.Make(vecInvalidURI, 'Invalid folder name', URI)
-          else if OpenZipForWrite(Path, Zip, Work, Err) then
+          else if OpenZipForWrite(Path, Zip, Work, Stamp, Err) then
           try
             try
             Exists := False;
@@ -1780,7 +1830,7 @@ begin
             end;
           finally
             Keep := Err.Code = vecOk;
-            FinishZipWrite(Path, Work, Zip, Keep, Err);
+            FinishZipWrite(Path, Work, Stamp, Zip, Keep, Err);
             TZipCdCacheHub.Invalidate(Path);
           end;
         end;
@@ -1810,11 +1860,15 @@ end;
 procedure ExtractEntryToFile(AZip: TZipFile; AIndex: Integer; const ADestPath: string;
   ACancel: IJobCancelToken; var AError: TVfsError);
 var
-  Local, OutFS: TStream;
+  Local: TStream;
+  OutFS: TFileStream;
   Buf: TBytes;
   Got: Integer;
   LH: TZipHeader;
   Code: Integer;
+  Part, MoveMsg: string;
+  Crc: Cardinal;
+  Complete: Boolean;
 begin
   if not ForceDirectories(SafeDirectoryName(ADestPath)) then
   begin
@@ -1825,51 +1879,86 @@ begin
       AError := TVfsError.Make(vecIOError, SysErrorMessage(Code), ADestPath);
     Exit;
   end;
-  AZip.Read(AIndex, Local, LH);
+  if TDirectory.Exists(WinApiPath(ADestPath)) then
+  begin
+    AError := TVfsError.Make(vecAlreadyExists, 'A folder has that name', ADestPath);
+    Exit;
+  end;
+  Part := UnusedSiblingPath(ADestPath, '.mtnpart');
+  if Part = '' then
+  begin
+    AError := TVfsError.Make(vecIOError, 'Cannot make room to extract', ADestPath);
+    Exit;
+  end;
+  Complete := False;
+  Crc := crc32(0, nil, 0);
   try
+    AZip.Read(AIndex, Local, LH);
     try
-      OutFS := TFileStream.Create(WinApiPath(ADestPath), fmCreate);
-    except
-      on E: Exception do
-      begin
-        if PlatformIsAccessDenied(E) then
-          AError := TVfsError.Make(vecAccessDenied, E.Message, ADestPath)
-        else
-          AError := TVfsError.Make(vecIOError, E.Message, ADestPath);
-        Exit;
-      end;
-    end;
-    try
-      SetLength(Buf, 256 * 1024);
-      while True do
-      begin
-        if JobCancelRequested(ACancel) then
+      try
+        OutFS := TFileStream.Create(WinApiPath(Part), fmCreate);
+      except
+        on E: Exception do
         begin
-          AError := TVfsError.Make(vecCancelled, 'Cancelled', ADestPath);
+          if PlatformIsAccessDenied(E) then
+            AError := TVfsError.Make(vecAccessDenied, E.Message, ADestPath)
+          else
+            AError := TVfsError.Make(vecIOError, E.Message, ADestPath);
           Exit;
         end;
-        Got := Local.Read(Buf[0], Length(Buf));
-        if Got <= 0 then
-          Break;
-        OutFS.WriteBuffer(Buf[0], Got);
+      end;
+      try
+        SetLength(Buf, 256 * 1024);
+        while True do
+        begin
+          if JobCancelRequested(ACancel) then
+          begin
+            AError := TVfsError.Make(vecCancelled, 'Cancelled', ADestPath);
+            Exit;
+          end;
+          Got := Local.Read(Buf[0], Length(Buf));
+          if Got <= 0 then
+            Break;
+          Crc := crc32(Crc, @Buf[0], Got);
+          OutFS.WriteBuffer(Buf[0], Got);
+        end;
+        if JobDurableCopy(ACancel) and not PlatformFlushFile(OutFS.Handle) then
+          RaiseLastOSError;
+      finally
+        OutFS.Free;
       end;
     finally
-      OutFS.Free;
+      Local.Free;
     end;
+    // A damaged archive otherwise yields a file that looks extracted.
+    if Crc <> AZip.FileInfo[AIndex].CRC32 then
+    begin
+      AError := TVfsError.Make(vecIOError,
+        'The entry is damaged in the archive (checksum mismatch)', ADestPath);
+      Exit;
+    end;
+    if not ReplacePathWith(Part, ADestPath, MoveMsg) then
+    begin
+      AError := TVfsError.Make(vecIOError, MoveMsg, ADestPath);
+      Exit;
+    end;
+    Complete := True;
   finally
-    Local.Free;
+    if not Complete and TFile.Exists(WinApiPath(Part)) then
+      System.SysUtils.DeleteFile(WinApiPath(Part));
   end;
 end;
 
 procedure CollectExtractJobs(AZip: TZipFile; const APrefix: string;
   const ADestRoot: string; ACancel: IJobCancelToken;
   AJobs: TList<TPair<Integer, string>>; ADirs: TList<string>; var ATotal: Int64;
-  var AError: TVfsError);
+  var AUnsafe: Integer; var AError: TVfsError);
 var
   Names: TArray<string>;
   Pref, Name, Rest, Dest: string;
   I: Integer;
   H: TZipHeader;
+  Exact: Boolean;
 begin
   Names := AZip.FileNames;
   Pref := NormZipName(APrefix);
@@ -1884,8 +1973,13 @@ begin
         Exit;
       end;
       Name := NormZipName(Names[I]);
-      if IsUnsafeZipName(Names[I]) or (Name = '') then
+      if Name = '' then
         Continue;
+      if IsUnsafeZipName(Names[I]) then
+      begin
+        Inc(AUnsafe);
+        Continue;
+      end;
       Dest := TPath.Combine(ADestRoot, StringReplace(Name, '/', PathDelim, [rfReplaceAll]));
       if EntryIsDirectory(AZip, I, Names[I]) then
       begin
@@ -1899,16 +1993,22 @@ begin
     Exit;
   end;
 
-  // Single file?
-  I := FindZipEntryIndex(AZip, Pref);
-  if (I >= 0) and not EntryIsDirectory(AZip, I, Names[I]) then
+  Exact := ZipPrefixIsExact(Names, Pref);
+
+  // Single file? Every entry of that name is taken, since a delete removes all.
+  for I := 0 to AZip.FileCount - 1 do
   begin
-    Dest := ADestRoot;
-    AJobs.Add(TPair<Integer, string>.Create(I, Dest));
-    H := AZip.FileInfo[I];
-    Inc(ATotal, Int64(H.UncompressedSize));
-    Exit;
+    Name := NormZipName(Names[I]);
+    if ((Name = Pref) or (not Exact and SameText(Name, Pref))) and
+      not EntryIsDirectory(AZip, I, Names[I]) then
+    begin
+      AJobs.Add(TPair<Integer, string>.Create(I, ADestRoot));
+      H := AZip.FileInfo[I];
+      Inc(ATotal, Int64(H.UncompressedSize));
+    end;
   end;
+  if AJobs.Count > 0 then
+    Exit;
 
   // Directory prefix
   Pref := Pref + '/';
@@ -1919,9 +2019,15 @@ begin
       AError := TVfsError.Make(vecCancelled, 'Cancelled', '');
       Exit;
     end;
+    if Exact and not ZipNameEqualsOrUnder(Names[I], Copy(Pref, 1, Length(Pref) - 1), True) then
+      Continue;
     // An entry such as "dir/../../x" would otherwise leave the destination.
     if IsUnsafeZipName(Names[I]) then
+    begin
+      if ZipNameEqualsOrUnder(Names[I], Pref) then
+        Inc(AUnsafe);
       Continue;
+    end;
     Name := NormZipName(Names[I]);
     // The folder's own entry: an empty folder still has to be created.
     if SameText(Name + '/', Pref) and EntryIsDirectory(AZip, I, Names[I]) then
@@ -1947,7 +2053,7 @@ end;
 procedure PackLocalIntoZip(const AFromURI, AToURI: string; AOverwrite: Boolean;
   ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback; var AErr: TVfsError);
 var
-  Base, Path, LocalSrc, EntryName, Work: string;
+  Base, Path, LocalSrc, EntryName, Work, Stamp: string;
   Segs: TArray<string>;
   Zip: TZipFile;
   Total, Done: Int64;
@@ -1973,7 +2079,7 @@ begin
     EntryName := SafeFileName(ExcludeTrailingPathDelimiter(LocalSrc))
   else
     EntryName := Segs[0];
-  if not OpenZipForWrite(Path, Zip, Work, AErr) then
+  if not OpenZipForWrite(Path, Zip, Work, Stamp, AErr) then
     Exit;
   try
     try
@@ -1989,43 +2095,92 @@ begin
           AErr := TVfsError.Make(vecIOError, E.Message, AToURI);
     end;
   finally
-    FinishZipWrite(Path, Work, Zip, AErr.Code = vecOk, AErr);
+    FinishZipWrite(Path, Work, Stamp, Zip, AErr.Code = vecOk, AErr);
     TZipCdCacheHub.Invalidate(Path);
   end;
 end;
 
 // Extracts the collected entries one by one, reporting progress per entry.
+// A file already there follows the job's choice, as in a copy between folders.
 procedure RunExtractJobs(AZip: TZipFile; AJobs: TList<TPair<Integer, string>>;
-  ATotal: Int64; const AFromURI: string; ACancel: IJobCancelToken;
-  AOnProgress: TVfsProgressCallback; var AErr: TVfsError);
+  ATotal: Int64; const AFromURI, ADestRoot: string; AOverwrite: Boolean;
+  ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback; var AErr: TVfsError);
 var
   Done: Int64;
   I: Integer;
   Pair: TPair<Integer, string>;
+  Dest: string;
+  Overwrite, Append, Single: Boolean;
+  Conflict: TVfsError;
+  Written: TDictionary<string, Boolean>;
+  Key: string;
 begin
   if ATotal <= 0 then
     ATotal := 1;
   Done := 0;
-  for I := 0 to AJobs.Count - 1 do
-  begin
-    if JobCancelRequested(ACancel) then
+  // Names an archive keeps apart can be one file on disk.
+  Written := TDictionary<string, Boolean>.Create;
+  try
+    Single := (AJobs.Count = 1) and (AJobs[0].Value = ADestRoot);
+    for I := 0 to AJobs.Count - 1 do
     begin
-      AErr := TVfsError.Make(vecCancelled, 'Cancelled', AFromURI);
-      Break;
+      if JobCancelRequested(ACancel) then
+      begin
+        AErr := TVfsError.Make(vecCancelled, 'Cancelled', AFromURI);
+        Break;
+      end;
+      Pair := AJobs[I];
+      Dest := Pair.Value;
+      Overwrite := AOverwrite;
+      Append := False;
+      Conflict := TVfsError.Ok;
+      QueueProgress(AOnProgress, Done, ATotal, SafeFileName(Dest));
+      Key := {$IFDEF MSWINDOWS}AnsiLowerCase(Dest){$ELSE}Dest{$ENDIF};
+      // The entry written first stays; the other one counts as left out.
+      if Written.ContainsKey(Key) then
+      begin
+        JobNoteSkipped(ACancel);
+        Inc(Done, AZip.FileInfo[Pair.Key].UncompressedSize);
+        Continue;
+      end;
+      if not Overwrite then
+        AskFileConflict(AFromURI + '/' + AZip.FileNames[Pair.Key], Dest, ACancel,
+          Overwrite, Append, Conflict);
+      if Conflict.Code = vecCancelled then
+      begin
+        AErr := Conflict;
+        Break;
+      end;
+      // Appending to a file is not offered by an extraction, so it counts as kept.
+      if (Conflict.Code = vecAlreadyExists) or ((not Overwrite) and
+        (TFile.Exists(WinApiPath(Dest)) or TDirectory.Exists(WinApiPath(Dest)))) then
+      begin
+        if Single then
+        begin
+          AErr := TVfsError.Make(vecAlreadyExists, 'Destination already exists',
+            PathToFileUri(Dest));
+          Break;
+        end;
+        JobNoteSkipped(ACancel);
+      end
+      else
+      begin
+        ExtractEntryToFile(AZip, Pair.Key, Dest, ACancel, AErr);
+        if AErr.Code <> vecOk then
+          Break;
+        Written.AddOrSetValue(Key, True);
+      end;
+      Inc(Done, AZip.FileInfo[Pair.Key].UncompressedSize);
+      QueueProgress(AOnProgress, Done, ATotal, SafeFileName(Dest));
     end;
-    Pair := AJobs[I];
-    QueueProgress(AOnProgress, Done, ATotal, SafeFileName(Pair.Value));
-    ExtractEntryToFile(AZip, Pair.Key, Pair.Value, ACancel, AErr);
-    if AErr.Code <> vecOk then
-      Break;
-    Inc(Done, AZip.FileInfo[Pair.Key].UncompressedSize);
-    QueueProgress(AOnProgress, Done, ATotal, SafeFileName(Pair.Value));
+  finally
+    Written.Free;
   end;
 end;
 
 // Archive -> disk: extracts the entry or folder AFromURI names into AToURI.
-procedure ExtractZipToDisk(const AFromURI, AToURI: string; ACancel: IJobCancelToken;
-  AOnProgress: TVfsProgressCallback; var AErr: TVfsError);
+procedure ExtractZipToDisk(const AFromURI, AToURI: string; AOverwrite: Boolean;
+  ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback; var AErr: TVfsError);
 var
   Base, Path, Dest, Pref: string;
   Segs: TArray<string>;
@@ -2034,6 +2189,7 @@ var
   Dirs: TList<string>;
   Total: Int64;
   Dir: string;
+  Unsafe: Integer;
 begin
   if not SplitArchiveUri(AFromURI, Base, Segs) then
   begin
@@ -2054,18 +2210,20 @@ begin
     Dirs := TList<string>.Create;
     try
       Total := 0;
+      Unsafe := 0;
       CollectExtractJobs(Stack[High(Stack)].Zip, Pref, Dest, ACancel, Jobs, Dirs,
-        Total, AErr);
+        Total, Unsafe, AErr);
       if AErr.Code <> vecOk then
         Exit;
-      if (Jobs.Count = 0) and (Dirs.Count = 0) then
+      if (Jobs.Count = 0) and (Dirs.Count = 0) and (Unsafe = 0) then
       begin
         AErr := TVfsError.Make(vecNotFound, 'Nothing to extract', AFromURI);
         Exit;
       end;
       try
         for Dir in Dirs do
-          ForceDirectories(Dir);
+          if not ForceDirectories(Dir) then
+            raise EInOutError.CreateFmt('Cannot create the folder %s', [Dir]);
       except
         on E: Exception do
         begin
@@ -2073,8 +2231,12 @@ begin
           Exit;
         end;
       end;
-      RunExtractJobs(Stack[High(Stack)].Zip, Jobs, Total, AFromURI, ACancel,
-        AOnProgress, AErr);
+      RunExtractJobs(Stack[High(Stack)].Zip, Jobs, Total, AFromURI, Dest,
+        AOverwrite, ACancel, AOnProgress, AErr);
+      // The rest is extracted; the error keeps a move from deleting these.
+      if (AErr.Code = vecOk) and (Unsafe > 0) then
+        AErr := TVfsError.Make(vecIOError, Format(
+          '%d entries with unsafe names were not extracted', [Unsafe]), AFromURI);
     finally
       Dirs.Free;
       Jobs.Free;
@@ -2111,7 +2273,7 @@ begin
         if HasArchiveChain(ToURI) and not HasArchiveChain(FromURI) then
           PackLocalIntoZip(FromURI, ToURI, DoOverwrite, Cancel, OnProgress, Err)
         else if HasArchiveChain(FromURI) and not HasArchiveChain(ToURI) then
-          ExtractZipToDisk(FromURI, ToURI, Cancel, OnProgress, Err)
+          ExtractZipToDisk(FromURI, ToURI, DoOverwrite, Cancel, OnProgress, Err)
         else if HasArchiveChain(FromURI) and HasArchiveChain(ToURI) then
           Err := TVfsError.Make(vecNotSupported, 'Cannot copy between archives', FromURI)
         else

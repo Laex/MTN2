@@ -25,6 +25,11 @@ type
     [Test] procedure TestMoveBetweenTwoPluginsDeletesTheSource;
     [Test] procedure TestFailedFirstHopLeavesSourceAndReportsTheError;
     [Test] procedure TestFailedCopyDoesNotDeleteTheMovedSource;
+    [Test] procedure MoveToPluginKeepsFileChangedDuringTheCopy;
+    [Test] procedure MoveKeepsSourceWhenThePluginSkippedAFile;
+    [Test] procedure NamesThatAreOneFileFailTheExtraction;
+    [Test] procedure MoveBetweenTwoAddressesOfOnePlaceKeepsTheItem;
+    [Test] procedure MoveOfAFolderIntoItsOtherAddressKeepsIt;
   end;
 
 implementation
@@ -39,6 +44,14 @@ type
   public
     Items: TDictionary<string, TBytes>;
     FailCopy: Boolean;
+    SkipCopy: Boolean;       // reports success after leaving the item out
+    AfterRead: TProc;        // runs once the local source has been read
+    Folder: string;          // the URI of a folder that lists Listing
+    Listing: TArray<TVfsEntry>;
+    Mirror: TMemVfs;         // serves the items of that plugin under this scheme
+    Writable: Boolean;
+    function Key(const AURI: string): string;
+    function Store: TDictionary<string, TBytes>;
     constructor Create;
     destructor Destroy; override;
     procedure ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
@@ -72,6 +85,21 @@ begin
   Items := TDictionary<string, TBytes>.Create;
 end;
 
+function TMemVfs.Key(const AURI: string): string;
+begin
+  Result := AURI;
+  if Mirror <> nil then
+    Result := Result.Replace('xmemb://', 'xmema://');
+end;
+
+function TMemVfs.Store: TDictionary<string, TBytes>;
+begin
+  if Mirror <> nil then
+    Result := Mirror.Items
+  else
+    Result := Items;
+end;
+
 destructor TMemVfs.Destroy;
 begin
   Items.Free;
@@ -80,11 +108,16 @@ end;
 
 procedure TMemVfs.ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
   AOnDone: TVfsListCallback);
+var
+  Entries: TArray<TVfsEntry>;
 begin
+  Entries := nil;
+  if AURI = Folder then
+    Entries := Listing;
   TThread.Queue(nil,
     procedure
     begin
-      AOnDone(nil, TVfsError.Ok);
+      AOnDone(Entries, TVfsError.Ok);
     end);
 end;
 
@@ -95,8 +128,8 @@ var
 begin
   TMonitor.Enter(Items);
   try
-    Ok := Items.ContainsKey(AURI);
-    Items.Remove(AURI);
+    Ok := Store.ContainsKey(Key(AURI));
+    Store.Remove(Key(AURI));
   finally
     TMonitor.Exit(Items);
   end;
@@ -158,6 +191,10 @@ begin
     else
     begin
       Data := TFile.ReadAllBytes(FromPath);
+      if Assigned(AfterRead) then
+        AfterRead();
+      if SkipCopy then
+        JobNoteSkipped(ACancel);
       TMonitor.Enter(Items);
       try
         Items.AddOrSetValue(AToURI, Data);
@@ -208,29 +245,45 @@ end;
 
 procedure TMemVfs.WriteTextAsync(const AURI, AText: string; AEncoding: TTextFileEncoding;
   ACancel: IJobCancelToken; AOnDone: TVfsBoolCallback);
+var
+  Ok: Boolean;
 begin
+  Ok := Writable;
+  if Ok then
+  begin
+    TMonitor.Enter(Items);
+    try
+      Store.AddOrSetValue(Key(AURI), TEncoding.UTF8.GetBytes(AText));
+    finally
+      TMonitor.Exit(Items);
+    end;
+  end;
   TThread.Queue(nil,
     procedure
     begin
-      AOnDone(False, TVfsError.Make(vecNotSupported, 'stub', AURI));
+      if Ok then
+        AOnDone(True, TVfsError.Ok)
+      else
+        AOnDone(False, TVfsError.Make(vecNotSupported, 'stub', AURI));
     end);
 end;
 
 procedure TMemVfs.ExistsAsync(const AURI: string; ACancel: IJobCancelToken;
   AOnDone: TVfsExistsCallback);
 var
-  Found: Boolean;
+  Found, IsFolder: Boolean;
 begin
+  IsFolder := (Folder <> '') and (AURI = Folder);
   TMonitor.Enter(Items);
   try
-    Found := Items.ContainsKey(AURI);
+    Found := Store.ContainsKey(Key(AURI));
   finally
     TMonitor.Exit(Items);
   end;
   TThread.Queue(nil,
     procedure
     begin
-      AOnDone(Found, False, TVfsError.Ok);
+      AOnDone(Found or IsFolder, IsFolder, TVfsError.Ok);
     end);
 end;
 
@@ -433,6 +486,132 @@ begin
   Pump(@Done);
   Assert.IsTrue(Done and (not Ok), 'the move failed');
   Assert.IsTrue(TFile.Exists(Src), 'the local source is untouched');
+end;
+
+procedure TTestPluginTransfers.MoveToPluginKeepsFileChangedDuringTheCopy;
+var
+  Done, Ok: Boolean;
+  Src: string;
+begin
+  Src := TPath.Combine(FRoot, 'g.txt');
+  TFile.WriteAllText(Src, 'first');
+  GPlugA.AfterRead :=
+    procedure
+    begin
+      TFile.AppendAllText(Src, ' and more');
+    end;
+  Done := False;
+  Ok := True;
+  GVfs.MoveAsync(PathToFileUri(Src), 'xmema://h/g.txt', nil, nil,
+    procedure(const ASuccess: Boolean; const AError: TVfsError)
+    begin
+      Ok := ASuccess;
+      Done := True;
+    end);
+  Pump(@Done);
+  Assert.IsTrue(Done and (not Ok), 'the move is not reported as complete');
+  Assert.AreEqual('first and more', TFile.ReadAllText(Src));
+end;
+
+procedure TTestPluginTransfers.MoveKeepsSourceWhenThePluginSkippedAFile;
+var
+  Done: Boolean;
+  Src: string;
+begin
+  Src := TPath.Combine(FRoot, 'h.txt');
+  TFile.WriteAllText(Src, 'keep');
+  GPlugA.SkipCopy := True;
+  Done := False;
+  GVfs.MoveAsync(PathToFileUri(Src), 'xmema://h/h.txt', nil, nil,
+    procedure(const ASuccess: Boolean; const AError: TVfsError)
+    begin
+      Done := True;
+    end);
+  Pump(@Done);
+  Assert.IsTrue(Done);
+  Assert.IsTrue(TFile.Exists(Src), 'the source is kept');
+end;
+
+procedure TTestPluginTransfers.NamesThatAreOneFileFailTheExtraction;
+var
+  Done, Ok: Boolean;
+  Dest: string;
+  First, Second: TVfsEntry;
+begin
+{$IFDEF POSIX}
+  Assert.Pass('Names differ by letter case here');
+{$ENDIF}
+  First := Default(TVfsEntry);
+  First.Name := 'a.txt';
+  Second := Default(TVfsEntry);
+  Second.Name := 'A.TXT';
+  GPlugA.Folder := 'xmema://h/d';
+  GPlugA.Listing := [First, Second];
+  GPlugA.Items.Add('xmema://h/d/a.txt', Bytes('one'));
+  GPlugA.Items.Add('xmema://h/d/A.TXT', Bytes('two'));
+  Dest := TPath.Combine(FRoot, 'd');
+  Done := False;
+  Ok := True;
+  GVfs.CopyAsync('xmema://h/d', PathToFileUri(Dest), nil, nil,
+    procedure(const ASuccess: Boolean; const AError: TVfsError)
+    begin
+      Ok := ASuccess;
+      Done := True;
+    end, True);
+  Pump(@Done);
+
+  Assert.IsTrue(Done);
+  Assert.IsFalse(Ok);
+  Assert.IsFalse(TFile.Exists(TPath.Combine(Dest, 'a.txt')));
+end;
+
+// Moves between two plugins that serve one set of items.
+function MoveBetweenMirrors(const AFrom, ATo: string; out AError: string): Boolean;
+var
+  Done, Ok: Boolean;
+  Msg: string;
+begin
+  GPlugB.Mirror := GPlugA;
+  GPlugA.Writable := True;
+  GPlugB.Writable := True;
+  Done := False;
+  Ok := False;
+  GVfs.MoveAsync(AFrom, ATo, nil, nil,
+    procedure(const ASuccess: Boolean; const AError: TVfsError)
+    begin
+      Ok := ASuccess;
+      Msg := AError.Message;
+      Done := True;
+    end, True);
+  Pump(@Done);
+  Assert.IsTrue(Done, 'the move ends');
+  AError := Msg;
+  Result := Ok;
+end;
+
+procedure TTestPluginTransfers.MoveBetweenTwoAddressesOfOnePlaceKeepsTheItem;
+var
+  Error: string;
+begin
+  GPlugA.Items.Add('xmema://h/d/a.txt', Bytes('only'));
+
+  Assert.IsFalse(MoveBetweenMirrors('xmema://h/d/a.txt', 'xmemb://h/d/a.txt', Error));
+
+  Assert.Contains(Error, 'same place');
+  Assert.AreEqual(1, Integer(GPlugA.Items.Count), 'the item stays and the probe is gone');
+  Assert.IsTrue(GPlugA.Items.ContainsKey('xmema://h/d/a.txt'));
+end;
+
+procedure TTestPluginTransfers.MoveOfAFolderIntoItsOtherAddressKeepsIt;
+var
+  Error: string;
+begin
+  GPlugA.Items.Add('xmema://h/d/a.txt', Bytes('only'));
+
+  Assert.IsFalse(MoveBetweenMirrors('xmema://h/d', 'xmemb://h/d/sub/d', Error));
+
+  Assert.Contains(Error, 'same place');
+  Assert.AreEqual(1, Integer(GPlugA.Items.Count));
 end;
 
 initialization

@@ -73,7 +73,8 @@ implementation
 
 uses
   System.Classes, System.IOUtils, System.Hash, System.StrUtils,
-  System.Generics.Collections, System.Generics.Defaults;
+  System.Generics.Collections, System.Generics.Defaults,
+  uSourceStream, uVfsTypes;
 
 const
   cBlockSize = 1024 * 1024;
@@ -155,14 +156,14 @@ begin
   Result := '';
   H.Init(AAlgo);
   SetLength(Buffer, cBlockSize);
-  Stream := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+  Stream := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
   try
     repeat
       if Assigned(ACancelled) and ACancelled() then
         Exit('');
       N := Stream.Read(Buffer, 0, cBlockSize);
       H.Update(Buffer, N);
-    until N < cBlockSize;
+    until N <= 0;
   finally
     Stream.Free;
   end;
@@ -250,8 +251,51 @@ var
     List.Add(F);
   end;
 
+  // Raises on a folder that cannot be read: its files would be missing from
+  // the list with nothing to show for it. A protected system folder that
+  // refuses is left out.
+  procedure AddFolder(const ADir: string; AProtected: Boolean);
+  var
+    SR: TSearchRec;
+    Code: Integer;
+    Full: string;
+  begin
+    Full := IncludeTrailingPathDelimiter(ADir);
+    Code := FindFirst(WinApiPath(Full + '*'), faAnyFile, SR);
+    if Code <> 0 then
+    begin
+{$IFDEF MSWINDOWS}
+      // The root of an empty volume has no '.' entry to find.
+      if (Code = 2) or (Code = 18) or (AProtected and (Code = 5)) then
+        Exit;
+{$ENDIF}
+      raise EInOutError.Create('Cannot read the folder ' + ADir + ': ' +
+        SysErrorMessage(Code));
+    end;
+    try
+      repeat
+        if (SR.Name = '.') or (SR.Name = '..') then
+        else if SR.Attr and faDirectory <> 0 then
+{$WARN SYMBOL_PLATFORM OFF}
+          AddFolder(Full + SR.Name,
+            SR.Attr and (faHidden or faSysFile) = (faHidden or faSysFile))
+{$WARN SYMBOL_PLATFORM ON}
+        else
+          AddFile(Full + SR.Name);
+        Code := FindNext(SR);
+      until Code <> 0;
+{$IFDEF MSWINDOWS}
+      if Code <> 18 then
+        raise EInOutError.Create('Cannot read the folder ' + ADir + ': ' +
+          SysErrorMessage(Code));
+{$ENDIF}
+    finally
+      FindClose(SR);
+    end;
+  end;
+
 var
-  P, F: string;
+  P: string;
 begin
   Base := ABaseDir;
   if Base <> '' then
@@ -259,12 +303,9 @@ begin
   List := TList<TChecksumFile>.Create;
   try
     for P in APaths do
-      if TDirectory.Exists(P) then
-      begin
-        for F in TDirectory.GetFiles(P, '*', TSearchOption.soAllDirectories) do
-          AddFile(F);
-      end
-      else if TFile.Exists(P) then
+      if TDirectory.Exists(WinApiPath(P)) then
+        AddFolder(P, False)
+      else if TFile.Exists(WinApiPath(P)) then
         AddFile(P);
     List.Sort(TComparer<TChecksumFile>.Construct(
       function(const A, B: TChecksumFile): Integer
@@ -296,18 +337,28 @@ var
 begin
   Result := True;
   Dir := ExtractFilePath(AChecksumFile);
-  Lines := TFile.ReadAllLines(AChecksumFile);
+  Lines := TFile.ReadAllLines(WinApiPath(AChecksumFile));
   List := TList<TChecksumVerifyItem>.Create;
   try
     for Line in Lines do
     begin
       if not ParseChecksumLine(Line, Hash, Name) then
+      begin
+        // A damaged line is a file that goes unchecked, so it is listed.
+        Name := Trim(Line);
+        if (Name <> '') and (Name[1] <> ';') and (Name[1] <> '#') then
+        begin
+          Item.RelName := Name;
+          Item.Status := cvsError;
+          List.Add(Item);
+        end;
         Continue;
+      end;
       if Assigned(ACancelled) and ACancelled() then
         Exit(False);
       Item.RelName := Name;
       Path := TPath.Combine(Dir, StringReplace(Name, '/', PathDelim, [rfReplaceAll]));
-      if not TFile.Exists(Path) then
+      if not TFile.Exists(WinApiPath(Path)) then
         Item.Status := cvsMissing
       else
         try

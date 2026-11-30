@@ -101,7 +101,8 @@ const
 implementation
 
 uses
-  System.IOUtils, System.StrUtils;
+  System.IOUtils, System.StrUtils,
+  uSourceStream;
 
 { TFileRangeStream }
 
@@ -661,7 +662,7 @@ begin
       Exit;
   end;
   try
-    Stream := TFileStream.Create(ALocal, fmOpenRead or fmShareDenyNone);
+    Stream := TSourceStream.Create(ALocal, fmOpenRead or fmShareDenyNone);
   except
     on E: Exception do
     begin
@@ -742,7 +743,7 @@ begin
   end;
   Etags := TStringList.Create;
   try
-    File_ := TFileStream.Create(ALocal, fmOpenRead or fmShareDenyNone);
+    File_ := TSourceStream.Create(ALocal, fmOpenRead or fmShareDenyNone);
     try
       Offset := 0;
       N := 0;

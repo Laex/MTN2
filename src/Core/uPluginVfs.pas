@@ -82,7 +82,8 @@ implementation
 uses
   System.Classes, System.JSON, System.DateUtils, System.SyncObjs, System.IOUtils,
   System.Diagnostics, System.Math, System.Generics.Collections,
-  uVfsTypes, uVfsRegistry, uPluginPermissions, uPluginServices, uStrings;
+  uVfsTypes, uVfsRegistry, uPluginPermissions, uPluginServices, uStrings,
+  uSourceStream;
 
 var
   GVfs: IVirtualFileSystem;
@@ -489,7 +490,7 @@ begin
       E := nil;
       Status := cPluginVfsOk;
       try
-        S := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+        S := TSourceStream.Create(APath, fmOpenRead or fmShareDenyNone);
         E := TStreamEntry.Create(AOwnerKey, S, '');
       except
         if TFile.Exists(APath) then
@@ -572,7 +573,7 @@ begin
           if ASuccess then
           begin
             try
-              S := TFileStream.Create(Temp, fmOpenRead or fmShareDenyNone);
+              S := TSourceStream.Create(Temp, fmOpenRead or fmShareDenyNone);
               E := TStreamEntry.Create(AOwnerKey, S, Temp);
               Status := cPluginVfsOk;
             except

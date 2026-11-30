@@ -15,7 +15,8 @@ uses
   uVfsTypes in '..\..\Core\uVfsTypes.pas',
   uTmpPanelStore in 'uTmpPanelStore.pas',
   uTmpPanelCollect in 'uTmpPanelCollect.pas',
-  uTmpPanelRun in 'uTmpPanelRun.pas';
+  uTmpPanelRun in 'uTmpPanelRun.pas',
+  uSourceStream;
 
 const
   cPluginId = 'mtn.tmp';
@@ -352,7 +353,7 @@ begin
         begin
           Size := 0;
           try
-            Stream := TFileStream.Create(G[0], fmOpenRead or fmShareDenyNone);
+            Stream := TSourceStream.Create(G[0], fmOpenRead or fmShareDenyNone);
             try
               Size := Stream.Size;
             finally

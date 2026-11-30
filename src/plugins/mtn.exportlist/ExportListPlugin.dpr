@@ -23,6 +23,8 @@ var
   GItems: TArray<TListExportItem>;
   GDirUri: string;
   GConfig: TListExportConfig;
+  // The existing file that saving once more under its name replaces.
+  GReplaceAsked: string;
 
 function LoadConfig: TListExportConfig;
 var
@@ -182,6 +184,15 @@ begin
       Bytes := TEncoding.UTF8.GetBytes(FormatItemList(GItems, Cfg, Path, Titles));
       if ListExportNeedsBom(Cfg.Format, Path) then
         Bytes := TEncoding.UTF8.GetPreamble + Bytes;
+      // The name typed may belong to a file that has nothing to do with lists.
+      if TFile.Exists(Path) and (GReplaceAsked <> Path) then
+      begin
+        GReplaceAsked := Path;
+        Notice(Format(Tr('msg.exists',
+          '%s exists. Save under this name again to replace it'), [Path]), 1);
+        Exit;
+      end;
+      GReplaceAsked := '';
       TFile.WriteAllBytes(Path, Bytes);
       Notice(Format(Tr('msg.saved', 'Saved %d items to %s'), [Length(GItems), Path]), 0);
     except

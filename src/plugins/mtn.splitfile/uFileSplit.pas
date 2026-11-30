@@ -57,7 +57,8 @@ function CombineParts(const AParts: TArray<string>; const ADest: string;
 implementation
 
 uses
-  System.Classes, System.IOUtils, System.Math;
+  System.Classes, System.IOUtils, System.Math,
+  uSourceStream, uVfsTypes;
 
 const
   cBlockSize = 1024 * 1024;
@@ -124,14 +125,51 @@ begin
   Result := Integer((ASize + APartSize - 1) div APartSize);
 end;
 
+// The highest part number on disk for ABase, 0 when there is none.
+function LastPartOnDisk(const ABase: string): Integer;
+var
+  SR: TSearchRec;
+  Name, Base: string;
+  Idx: Integer;
+begin
+  Result := 0;
+  Name := ExtractFileName(ABase);
+  if FindFirst(WinApiPath(ABase + '.*'), faAnyFile, SR) <> 0 then
+    Exit;
+  try
+    repeat
+      if SplitPartInfo(SR.Name, Base, Idx) and SameFileName(Base, Name) and
+         (Idx > Result) then
+        Result := Idx;
+    until FindNext(SR) <> 0;
+  finally
+    FindClose(SR);
+  end;
+end;
+
+// A name next to ADest that nothing holds.
+function FreeTempName(const ADest: string): string;
+var
+  N: Integer;
+begin
+  Result := ADest + '.tmp';
+  N := 1;
+  while TFile.Exists(WinApiPath(Result)) or
+        TDirectory.Exists(WinApiPath(Result)) do
+  begin
+    Inc(N);
+    Result := ADest + '.' + IntToStr(N) + '.tmp';
+  end;
+end;
+
 procedure DeleteQuietly(const APaths: TArray<string>);
 var
   P: string;
 begin
   for P in APaths do
     try
-      if TFile.Exists(P) then
-        TFile.Delete(P);
+      if TFile.Exists(WinApiPath(P)) then
+        TFile.Delete(WinApiPath(P));
     except
     end;
 end;
@@ -144,7 +182,7 @@ var
   Buf: TBytes;
   Base, PartPath: string;
   Written: TArray<string>;
-  Remaining, InPart: Int64;
+  Remaining, InPart, SourceSize: Int64;
   N, Idx: Integer;
   Ok: Boolean;
 begin
@@ -152,21 +190,24 @@ begin
   if APartSize < 1 then
     raise EArgumentException.Create('Part size must be positive');
   Base := TPath.Combine(ADestDir, TPath.GetFileName(ASrc));
-  if TFile.Exists(SplitPartName(Base, 1)) then
-    raise EInOutError.Create('Already exists: ' + SplitPartName(Base, 1));
+  // Parts left by another set would be written over, or joined with these.
+  Idx := LastPartOnDisk(Base);
+  if Idx > 0 then
+    raise EInOutError.Create('Already exists: ' + SplitPartName(Base, Idx));
   SetLength(Buf, cBlockSize);
   SetLength(Written, 0);
   Ok := False;
-  Src := TFileStream.Create(ASrc, fmOpenRead or fmShareDenyNone);
+  Src := TSourceStream.Create(WinApiPath(ASrc), fmOpenRead or fmShareDenyNone);
   try
     try
       Idx := 0;
-      Remaining := Src.Size;
+      SourceSize := Src.Size;
+      Remaining := SourceSize;
       repeat
         Inc(Idx);
         PartPath := SplitPartName(Base, Idx);
         Written := Written + [PartPath];
-        Dst := TFileStream.Create(PartPath, fmCreate);
+        Dst := TFileStream.Create(WinApiPath(PartPath), fmCreate);
         try
           InPart := Min(APartSize, Remaining);
           Remaining := Remaining - InPart;
@@ -184,6 +225,8 @@ begin
           Dst.Free;
         end;
       until Remaining <= 0;
+      if Src.Size <> SourceSize then
+        raise EReadError.Create('The file changed while it was split: ' + ASrc);
       APartCount := Idx;
       Ok := True;
       Result := True;
@@ -213,7 +256,7 @@ begin
   while True do
   begin
     Path := SplitPartName(Base, I);
-    if not TFile.Exists(Path) then
+    if not TFile.Exists(WinApiPath(Path)) then
       Break;
     Result := Result + [Path];
     Inc(I);
@@ -231,7 +274,7 @@ end;
 function CombineParts(const AParts: TArray<string>; const ADest: string;
   const ACancelled: TSplitCancelled): Boolean;
 var
-  Tmp, P: string;
+  Tmp, P, Base: string;
   Src, Dst: TFileStream;
   Buf: TBytes;
   N: Integer;
@@ -239,20 +282,25 @@ var
 begin
   if Length(AParts) = 0 then
     raise EArgumentException.Create('No parts');
-  if TFile.Exists(ADest) then
+  if TFile.Exists(WinApiPath(ADest)) then
     raise EInOutError.Create('Already exists: ' + ADest);
+  // A result without the parts after a gap would look complete.
+  if SplitPartInfo(AParts[0], Base, N) and
+     (LastPartOnDisk(Base) > Length(AParts)) then
+    raise EInOutError.Create('Missing part: ' +
+      SplitPartName(Base, Length(AParts) + 1));
   for P in AParts do
     if SameText(TPath.GetFullPath(P), TPath.GetFullPath(ADest)) then
       raise EInOutError.Create('The result would overwrite a part');
-  Tmp := ADest + '.tmp';
+  Tmp := FreeTempName(ADest);
   SetLength(Buf, cBlockSize);
   Ok := False;
-  Dst := TFileStream.Create(Tmp, fmCreate);
+  Dst := TFileStream.Create(WinApiPath(Tmp), fmCreate);
   try
     try
       for P in AParts do
       begin
-        Src := TFileStream.Create(P, fmOpenRead or fmShareDenyNone);
+        Src := TSourceStream.Create(WinApiPath(P), fmOpenRead or fmShareDenyNone);
         try
           repeat
             if Assigned(ACancelled) and ACancelled() then
@@ -276,7 +324,7 @@ begin
     DeleteQuietly([Tmp]);
     raise;
   end;
-  TFile.Move(Tmp, ADest);
+  TFile.Move(WinApiPath(Tmp), WinApiPath(ADest));
   Result := True;
 end;
 

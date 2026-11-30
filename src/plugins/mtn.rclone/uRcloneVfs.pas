@@ -32,7 +32,8 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.StrUtils, System.JSON, System.DateUtils, System.TimeSpan,
-  System.IOUtils, System.SyncObjs, uPlatformProcess, uRcloneFormat;
+  System.IOUtils, System.SyncObjs, uPlatformProcess, uRcloneFormat,
+  uSourceStream;
 
 const
   cListTimeoutMs = 120000;
@@ -293,7 +294,7 @@ var
 begin
   Result := '';
   try
-    FS := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+    FS := TSourceStream.Create(APath, fmOpenRead or fmShareDenyNone);
     try
       if FS.Size > AMaxBytes then
         FS.Position := FS.Size - AMaxBytes;
@@ -372,16 +373,32 @@ begin
   Result := Fail(ACtx, verNotSupported, Format('File too large (max %d KB).', [AMaxBytes div 1024]));
 end;
 
-// A stopped transfer leaves what it had received next to the target, under
-// the target's name with a ".partial" ending.
-procedure DeletePartials(const ALocalPath: string);
+// The files next to ALocalPath named as a transfer names what it has received
+// so far: the target's name, eight characters and ".partial".
+function PartialsOf(const ALocalPath: string): TArray<string>;
+var
+  Name: string;
+begin
+  Result := nil;
+  try
+    for Name in TDirectory.GetFiles(ExtractFileDir(ALocalPath),
+      ExtractFileName(ALocalPath) + '.????????.partial') do
+      Result := Result + [Name];
+  except
+    // A folder that cannot be read has none to offer.
+  end;
+end;
+
+// A stopped transfer leaves its partial files; those in AKeep were there before
+// it started.
+procedure DeletePartials(const ALocalPath: string; const AKeep: TArray<string> = nil);
 var
   Name: string;
 begin
   try
-    for Name in TDirectory.GetFiles(ExtractFileDir(ALocalPath),
-      ExtractFileName(ALocalPath) + '.*.partial') do
-      TFile.Delete(Name);
+    for Name in PartialsOf(ALocalPath) do
+      if IndexStr(Name, AKeep) < 0 then
+        TFile.Delete(Name);
   except
     // Leftovers in a folder that cannot be read or cleaned stay where they are.
   end;
@@ -577,10 +594,55 @@ begin
   Result := FileUriToPath(AUri);
 end;
 
-function TransferItem(AFromURI, AToURI: PAnsiChar; ACtx: PVfsOpContext; AMove: Boolean): Int64;
+// verOk when the transfer may write to ATarget without replacing anything. The
+// program overwrites on its own, so the question is asked here.
+function CheckTargetFree(ACtx: PVfsOpContext; const AFrom, ATarget: string;
+  AMove: Boolean): Int64;
+var
+  Addr, Source, Parent: TRcAddr;
+  Entry: TRcEntry;
+  Output, Name: string;
+  Slash: Integer;
+begin
+  if not ParseRcloneUri(ATarget, Addr) then
+  begin
+    Name := WinApiPath(FileUriToPath(ATarget));
+    if TFile.Exists(Name) or TDirectory.Exists(Name) then
+      Exit(Fail(ACtx, verAlreadyExists, 'Already exists'));
+    Exit(Ord(verOk));
+  end;
+  Result := Stat(ACtx, Addr, Entry);
+  if Result = Ord(verNotFound) then
+    Exit(Ord(verOk));
+  if Result <> Ord(verOk) then
+    Exit;
+  // A move that only changes the letter case finds itself on a remote that
+  // ignores case, so the parent listing tells whether the new name is taken.
+  if AMove and ParseRcloneUri(AFrom, Source) and (Source.Remote = Addr.Remote) and
+     (Source.Path <> Addr.Path) and SameText(Source.Path, Addr.Path) then
+  begin
+    Slash := Addr.Path.LastIndexOf('/');
+    Parent := Addr;
+    Parent.Path := Copy(Addr.Path, 1, Slash);
+    Name := Copy(Addr.Path, Slash + 2, MaxInt);
+    Result := Run(ACtx, ListArgs(Parent), '', cListTimeoutMs, Output);
+    if Result <> Ord(verOk) then
+      Exit;
+    for Entry in ParseLsJson(Output) do
+      if Entry.Name = Name then
+        Exit(Fail(ACtx, verAlreadyExists, 'Already exists'));
+    Exit(Ord(verOk));
+  end;
+  Result := Fail(ACtx, verAlreadyExists, 'Already exists');
+end;
+
+function TransferItem(AFromURI, AToURI: PAnsiChar; AFlags: Int64; ACtx: PVfsOpContext;
+  AMove: Boolean): Int64;
 var
   From, To_, FromSpec, ToSpec: string;
   Addr: TRcAddr;
+  Earlier: TArray<string>;
+  ToLocal: Boolean;
 begin
   try
     From := UriOf(AFromURI);
@@ -592,9 +654,20 @@ begin
     ToSpec := SpecOf(To_);
     if (FromSpec = '') or (ToSpec = '') then
       Exit(Fail(ACtx, verNotSupported, 'Only files of a remote and local files can be transferred'));
+    // Bit 0 of the flags allows replacing what is there.
+    if AFlags and 1 = 0 then
+    begin
+      Result := CheckTargetFree(ACtx, From, To_, AMove);
+      if Result <> Ord(verOk) then
+        Exit;
+    end;
+    ToLocal := not ParseRcloneUri(To_, Addr);
+    Earlier := nil;
+    if ToLocal then
+      Earlier := PartialsOf(ToSpec);
     Result := RunTransfer(ACtx, CopyToArgs(FromSpec, ToSpec, AMove), 0);
-    if (Result <> Ord(verOk)) and not ParseRcloneUri(To_, Addr) then
-      DeletePartials(ToSpec);
+    if (Result <> Ord(verOk)) and ToLocal then
+      DeletePartials(ToSpec, Earlier);
   except
     on E: Exception do
       Result := Fail(ACtx, verIOError, E.Message);
@@ -604,13 +677,13 @@ end;
 function VfsCopyItem(AFromURI, AToURI: PAnsiChar; AFlags: Int64; AUserData: Pointer;
   ACtx: PVfsOpContext): Int64; cdecl;
 begin
-  Result := TransferItem(AFromURI, AToURI, ACtx, False);
+  Result := TransferItem(AFromURI, AToURI, AFlags, ACtx, False);
 end;
 
 function VfsMoveItem(AFromURI, AToURI: PAnsiChar; AFlags: Int64; AUserData: Pointer;
   ACtx: PVfsOpContext): Int64; cdecl;
 begin
-  Result := TransferItem(AFromURI, AToURI, ACtx, True);
+  Result := TransferItem(AFromURI, AToURI, AFlags, ACtx, True);
 end;
 
 function VfsGetFreeSpace(ARootURI: PAnsiChar; AUserData: Pointer; ACtx: PVfsOpContext;

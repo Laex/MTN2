@@ -3084,6 +3084,8 @@ begin
 end;
 
 procedure TEditorWindow.ToggleHexMode;
+var
+  Err: string;
 begin
   AbortScan;
   if not FDoc.Ready then
@@ -3101,12 +3103,25 @@ begin
       NotifyHost;
       Exit;
     end;
+    // Byte snapshots do not apply to the lines decoded from the bytes.
+    if FDoc.BytesAhead then
+      ClearHistory;
+    if not FDoc.SwitchRepresentation(False, Err) then
+    begin
+      Notice(Err);
+      Exit;
+    end;
     FHexMode := False;
   end
   else
   begin
     if FDoc.ByteCount = 0 then
       Exit;
+    if not FDoc.SwitchRepresentation(True, Err) then
+    begin
+      Notice(Err);
+      Exit;
+    end;
     FHexMode := True;
     FMarkdownMode := False;
     LeaveMarkdownOverlay;

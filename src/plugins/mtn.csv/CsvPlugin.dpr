@@ -12,7 +12,8 @@ uses
   uPluginHostAbi in '..\..\Core\uPluginHostAbi.pas',
   uPluginSdk in '..\..\Core\uPluginSdk.pas',
   uVfsTypes in '..\..\Core\uVfsTypes.pas',
-  uCsvTable in 'uCsvTable.pas';
+  uCsvTable in 'uCsvTable.pas',
+  uSourceStream;
 
 const
   cPluginId = 'mtn.csv';
@@ -59,7 +60,7 @@ var
   Stream: TFileStream;
   Want, I: Integer;
 begin
-  Stream := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+  Stream := TSourceStream.Create(APath, fmOpenRead or fmShareDenyNone);
   try
     ACut := Stream.Size > cMaxBytes;
     Want := Integer(Min(Stream.Size, Int64(cMaxBytes)));

@@ -42,6 +42,7 @@ uses
   TestTmpPanelPlugin in 'TestTmpPanelPlugin.pas',
   TestTmpPanelCollect in 'TestTmpPanelCollect.pas',
   TestChecksums in 'TestChecksums.pas',
+  uTestFolderLock in '..\common\uTestFolderLock.pas',
   TestPluginSdk in 'TestPluginSdk.pas',
   TestMovedPlugins in 'TestMovedPlugins.pas',
   TestFileSplit in 'TestFileSplit.pas',

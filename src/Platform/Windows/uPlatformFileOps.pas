@@ -17,6 +17,14 @@ procedure PlatformFillEntry(const SR: TSearchRec; var AEntry: TVfsEntry);
 /// <summary>True when a FindFirst result code means "access denied".</summary>
 function PlatformSearchDenied(ACode: Integer): Boolean;
 
+/// <summary>The system error behind the code that ended a FindFirst/FindNext
+/// loop, or 0 when the listing was read to its end.</summary>
+function PlatformScanFailure(ACode: Integer): Integer;
+
+/// <summary>True when the scan record is a hidden system folder, which the
+/// system may keep closed to everyone ("System Volume Information").</summary>
+function PlatformIsProtectedSystemDir(const SR: TSearchRec): Boolean;
+
 /// <summary>True when the scan record is a directory symbolic link or junction,
 /// which a recursive walk must not enter (it can point back at an ancestor).
 /// Other reparse points (cloud placeholders) are ordinary folders.</summary>
@@ -64,10 +72,105 @@ function PlatformIsLinkNode(const APath: string): Boolean;
 function PlatformDeleteNode(const APath: string; AIsDir: Boolean;
   out AError: TVfsError): Boolean;
 
+/// <summary>True when both paths reach one file or folder on disk, whatever
+/// names lead there (junction, symbolic link, substituted drive, share).
+/// False when either is missing or the file system gives no identity.</summary>
+function PlatformIsSameFileObject(const AFirst, ASecond: string): Boolean;
+
+/// <summary>True when ADst is ASrc spelled in another letter case, which the
+/// file system treats as the same name.</summary>
+function PlatformIsCaseOnlyRename(const ASrc, ADst: string): Boolean;
+
+/// <summary>Size and last write time of the file at APath, following links.
+/// The time is in system units, only to be compared with an earlier one.
+/// False when they cannot be read.</summary>
+function PlatformFileStamp(const APath: string; out ASize, ATime: Int64): Boolean;
+
+/// <summary>Writes what the system still caches of the open file to the disk.
+/// True also where the file system has no such request.</summary>
+function PlatformFlushFile(AHandle: THandle): Boolean;
+
+/// <summary>Names of the data streams a file holds besides its content, each
+/// usable as APath + ':' + name; none where there are no such streams. False
+/// when they could not be listed.</summary>
+function PlatformFileStreams(const APath: string; out ANames: TArray<string>): Boolean;
+
+/// <summary>True when the volume of the open file keeps extra data streams.</summary>
+function PlatformKeepsStreams(AHandle: THandle): Boolean;
+
 implementation
 
 uses
   Winapi.Windows;
+
+type
+  TStreamRecord = record
+    Size: Int64;
+    Name: array[0..MAX_PATH + 35] of WideChar;
+  end;
+
+function FindFirstStreamW(AFileName: PWideChar; AInfoLevel: Integer;
+  var AData: TStreamRecord; AFlags: DWORD): THandle; stdcall;
+  external kernel32 name 'FindFirstStreamW';
+function FindNextStreamW(AHandle: THandle; var AData: TStreamRecord): BOOL; stdcall;
+  external kernel32 name 'FindNextStreamW';
+function GetVolumeInformationByHandleW(AFile: THandle; AVolumeName: PWideChar;
+  AVolumeNameSize: DWORD; ASerial: PDWORD; var AMaxComponent, AFlags: DWORD;
+  AFileSystemName: PWideChar; AFileSystemNameSize: DWORD): BOOL; stdcall;
+  external kernel32 name 'GetVolumeInformationByHandleW';
+
+function PlatformFlushFile(AHandle: THandle): Boolean;
+var
+  Code: DWORD;
+begin
+  Result := FlushFileBuffers(AHandle);
+  if not Result then
+  begin
+    Code := GetLastError;
+    Result := (Code = ERROR_INVALID_FUNCTION) or (Code = ERROR_NOT_SUPPORTED);
+  end;
+end;
+
+function PlatformFileStreams(const APath: string; out ANames: TArray<string>): Boolean;
+const
+  cContentStream = '::$DATA';
+  cDataSuffix = ':$DATA';
+var
+  Handle: THandle;
+  Data: TStreamRecord;
+  Name: string;
+  Code: DWORD;
+begin
+  ANames := nil;
+  Handle := FindFirstStreamW(PChar(WinApiPath(APath)), 0, Data, 0);
+  if Handle = INVALID_HANDLE_VALUE then
+  begin
+    // No streams at all, or a file system that has none.
+    Code := GetLastError;
+    Exit((Code = ERROR_HANDLE_EOF) or (Code = ERROR_INVALID_PARAMETER) or
+      (Code = ERROR_INVALID_FUNCTION) or (Code = ERROR_NOT_SUPPORTED));
+  end;
+  try
+    repeat
+      Name := Data.Name;
+      if (Name <> cContentStream) and Name.EndsWith(cDataSuffix) then
+        ANames := ANames + [Copy(Name, 2, Length(Name) - 1 - Length(cDataSuffix))];
+    until not FindNextStreamW(Handle, Data);
+    Result := GetLastError = ERROR_HANDLE_EOF;
+  finally
+    Winapi.Windows.FindClose(Handle);
+  end;
+end;
+
+function PlatformKeepsStreams(AHandle: THandle): Boolean;
+const
+  cNamedStreams = $00040000;
+var
+  Flags, MaxName: DWORD;
+begin
+  Result := GetVolumeInformationByHandleW(AHandle, nil, 0, nil, MaxName, Flags,
+    nil, 0) and ((Flags and cNamedStreams) <> 0);
+end;
 
 function FileTimeToLocalDateTime(const AFT: TFileTime): TDateTime;
 var
@@ -79,6 +182,72 @@ begin
     Exit;
   if FileTimeToLocalFileTime(AFT, LFT) and FileTimeToSystemTime(LFT, ST) then
     Result := SystemTimeToDateTime(ST);
+end;
+
+// Reads the identity of a file or folder, following links.
+function ReadFileIdentity(const APath: string;
+  out AInfo: TByHandleFileInformation): Boolean;
+var
+  Handle: THandle;
+begin
+  Handle := CreateFile(PChar(WinApiPath(APath)), 0,
+    FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE, nil, OPEN_EXISTING,
+    FILE_FLAG_BACKUP_SEMANTICS, 0);
+  if Handle = INVALID_HANDLE_VALUE then
+    Exit(False);
+  try
+    // A zero index is what a file system without file identifiers reports.
+    Result := GetFileInformationByHandle(Handle, AInfo) and
+      ((AInfo.nFileIndexLow <> 0) or (AInfo.nFileIndexHigh <> 0));
+  finally
+    CloseHandle(Handle);
+  end;
+end;
+
+function PlatformIsSameFileObject(const AFirst, ASecond: string): Boolean;
+var
+  A, B: TByHandleFileInformation;
+begin
+  // Size and times are compared too: the index alone is not unique on every
+  // file system, and cloned volumes share their serial number.
+  Result := ReadFileIdentity(AFirst, A) and ReadFileIdentity(ASecond, B) and
+    (A.dwVolumeSerialNumber = B.dwVolumeSerialNumber) and
+    (A.nFileIndexHigh = B.nFileIndexHigh) and (A.nFileIndexLow = B.nFileIndexLow) and
+    (A.nFileSizeHigh = B.nFileSizeHigh) and (A.nFileSizeLow = B.nFileSizeLow) and
+    (CompareFileTime(A.ftCreationTime, B.ftCreationTime) = 0) and
+    (CompareFileTime(A.ftLastWriteTime, B.ftLastWriteTime) = 0);
+end;
+
+function PlatformFileStamp(const APath: string; out ASize, ATime: Int64): Boolean;
+var
+  Handle: THandle;
+  Info: TByHandleFileInformation;
+begin
+  // Asked of the file itself: a directory entry can lag behind a file that
+  // another process still holds open.
+  Handle := CreateFile(PChar(WinApiPath(APath)), 0,
+    FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE, nil, OPEN_EXISTING,
+    FILE_FLAG_BACKUP_SEMANTICS, 0);
+  if Handle = INVALID_HANDLE_VALUE then
+    Exit(False);
+  try
+    Result := GetFileInformationByHandle(Handle, Info);
+    if not Result then
+      Exit;
+    ASize := (Int64(Info.nFileSizeHigh) shl 32) or Info.nFileSizeLow;
+    ATime := (Int64(Info.ftLastWriteTime.dwHighDateTime) shl 32) or
+      Info.ftLastWriteTime.dwLowDateTime;
+  finally
+    CloseHandle(Handle);
+  end;
+end;
+
+function PlatformIsCaseOnlyRename(const ASrc, ADst: string): Boolean;
+begin
+  // Ordinal, as NTFS compares names. SameText folds ASCII letters only.
+  Result := (ASrc <> ADst) and
+    (CompareStringOrdinal(PChar(ASrc), Length(ASrc), PChar(ADst), Length(ADst),
+      1) = CSTR_EQUAL);
 end;
 
 procedure PlatformFillEntry(const SR: TSearchRec; var AEntry: TVfsEntry);
@@ -129,6 +298,23 @@ end;
 function PlatformSearchDenied(ACode: Integer): Boolean;
 begin
   Result := ACode = ERROR_ACCESS_DENIED;
+end;
+
+function PlatformScanFailure(ACode: Integer): Integer;
+begin
+  // ERROR_FILE_NOT_FOUND is an empty drive root, which has no '.' entries.
+  if (ACode = ERROR_NO_MORE_FILES) or (ACode = ERROR_FILE_NOT_FOUND) then
+    Result := 0
+  else
+    Result := ACode;
+end;
+
+function PlatformIsProtectedSystemDir(const SR: TSearchRec): Boolean;
+const
+  cBoth = FILE_ATTRIBUTE_HIDDEN or FILE_ATTRIBUTE_SYSTEM;
+begin
+  Result := ((SR.Attr and faDirectory) <> 0) and
+    ((DWORD(SR.Attr) and cBoth) = cBoth);
 end;
 
 function PlatformIsDirectoryLink(const SR: TSearchRec): Boolean;

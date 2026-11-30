@@ -19,13 +19,15 @@ type
     [Test] procedure TestFiles;
     [Test] procedure TestLines;
     [Test] procedure TestCollectAndVerify;
+    [Test] procedure DamagedLineOfAChecksumFileIsReported;
+    [Test] procedure FolderThatCannotBeReadFailsTheCollection;
   end;
 
 implementation
 
 uses
   System.SysUtils, System.IOUtils, System.Classes,
-  uChecksums;
+  uChecksums, uTestFolderLock;
 
 procedure TestKnownDigests;
 var
@@ -172,6 +174,40 @@ end;
 procedure TTestChecksums.TestCollectAndVerify;
 begin
   TestChecksums.TestCollectAndVerify(Dir);
+end;
+
+procedure TTestChecksums.DamagedLineOfAChecksumFileIsReported;
+var
+  Sums: string;
+  Items: TArray<TChecksumVerifyItem>;
+begin
+  Sums := TPath.Combine(Dir, 'damaged.md5');
+  TFile.WriteAllText(Sums, '; comment' + sLineBreak + 'zz11 *lost.bin' + sLineBreak);
+
+  Assert.IsTrue(VerifyChecksumFile(Sums, caMD5, Items));
+
+  Assert.AreEqual(1, Integer(Length(Items)));
+  Assert.IsTrue(Items[0].Status = cvsError);
+end;
+
+procedure TTestChecksums.FolderThatCannotBeReadFailsTheCollection;
+var
+  Root, Locked: string;
+begin
+  Root := TPath.Combine(Dir, 'walk');
+  Locked := TPath.Combine(Root, 'locked');
+  ForceDirectories(Locked);
+  TFile.WriteAllText(TPath.Combine(Locked, 'a.txt'), 'a');
+  LockFolderListing(Locked);
+  try
+    Assert.WillRaise(
+      procedure
+      begin
+        CollectChecksumFiles([Root], Dir);
+      end, EInOutError);
+  finally
+    UnlockFolderListing(Locked);
+  end;
 end;
 
 initialization

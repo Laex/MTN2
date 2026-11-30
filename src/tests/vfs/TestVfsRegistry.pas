@@ -144,6 +144,16 @@ begin
     False, False, False, Reason) = vtrPluginDest, 'file to workspace');
   Assert.IsTrue(ClassifyVfsTransfer('file:///C:/a', 'ws:///', True,
     False, False, False, Reason) = vtrNotSupported, 'move to workspace');
+  Assert.IsTrue(ClassifyVfsTransfer('file:///C:/a', 'tmp:///', False,
+    False, True, False, Reason) = vtrPluginDest, 'file to temporary panel');
+  Assert.IsTrue(ClassifyVfsTransfer('file:///C:/a', 'tmp:///', True,
+    False, True, False, Reason) = vtrNotSupported, 'move to temporary panel');
+  Assert.IsTrue(ClassifyVfsTransfer('sample://a', 'tmp:///', False,
+    True, True, False, Reason) = vtrNotSupported, 'staged copy to temporary panel');
+{$IFDEF MSWINDOWS}
+  Assert.IsTrue(ClassifyVfsTransfer('file:///C:/a.', 'sample://d/a.', False,
+    False, True, False, Reason) = vtrNotSupported, 'dotted name to a plugin');
+{$ENDIF}
   Assert.IsTrue(ClassifyVfsTransfer('7z:///C:/a.7z!/x', 'file:///C:/b', False,
     False, False, False, Reason) = vtrNotSupported, '7z without plugin');
   Assert.IsTrue(ClassifyVfsTransfer('file:///C:/a', 'sftp://u@h/b', False,

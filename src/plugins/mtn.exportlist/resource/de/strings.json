@@ -36,6 +36,7 @@
   "msg": {
     "nothing": "Nichts zu speichern",
     "noFields": "Mindestens ein Feld wählen",
+    "exists": "%s ist vorhanden. Zum Ersetzen erneut unter diesem Namen speichern",
     "saved": "%d Einträge gespeichert: %s",
     "failed": "Liste konnte nicht gespeichert werden"
   }

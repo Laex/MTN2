@@ -69,12 +69,23 @@ function ParseSftpLsDate(const AMonth, ADay, ATimeOrYear: string): TDateTime;
 function ClassifySftpFailure(const AOutput: string; AExitCode: Cardinal;
   ATimedOut, ACancelled: Boolean; const AURI: string): TVfsError;
 function SftpFailureIsTransient(const AError: TVfsError): Boolean;
+/// <summary>A remote name as an argument of an sftp batch line, taken
+/// literally. A name that cannot be written so becomes an unterminated quote,
+/// which sftp rejects before doing anything. Exposed for tests.</summary>
+function QuoteRemotePath(const APath: string): string;
+/// <summary>The same for a path on this computer. Exposed for tests.</summary>
+function QuoteLocalPath(const APath: string): string;
+/// <summary>True when a recursive transfer left items out: sftp names them
+/// and still reports success. Exposed for tests.</summary>
+function SftpOutputSkippedItems(const AOutput: string): Boolean;
 
 implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
-  System.DateUtils, System.StrUtils, uPlatformProcess, uShellProfiles, uVfsUtils;
+  System.DateUtils, System.StrUtils, uPlatformProcess, uShellProfiles, uVfsUtils,
+  uCopiedSource, uPlatformFileOps,
+  uSourceStream;
 
 const
   cDefaultSftpPort = 22;
@@ -90,14 +101,6 @@ type
     Code: TVfsErrorCode;
     Friendly: string;
   end;
-
-function QuoteCmdArg(const S: string): string;
-begin
-  if (S = '') or (Pos(' ', S) > 0) or (Pos('"', S) > 0) or (Pos('&', S) > 0) then
-    Result := '"' + StringReplace(S, '"', '', [rfReplaceAll]) + '"'
-  else
-    Result := S;
-end;
 
 { ---- sftp.exe batch-mode wrapper ------------------------------------------ }
 
@@ -365,12 +368,35 @@ begin
     TDirectory.Delete(APath, True);
 end;
 
+// Quotes keep '*', '?' and '[' from matching other names. There is no escape
+// to lean on: sftp.exe on Windows reads every backslash as a '/', so a name is
+// refused when no kind of quote can hold it.
 function QuoteRemotePath(const APath: string): string;
+const
+  cRejected = '"';
 begin
-  if Pos(' ', APath) > 0 then
-    Result := '"' + StringReplace(APath, '"', '', [rfReplaceAll]) + '"'
+  if (Pos('\', APath) > 0) or (Pos(#10, APath) > 0) or (Pos(#13, APath) > 0) then
+    Result := cRejected
+  else if Pos('"', APath) = 0 then
+    Result := '"' + APath + '"'
+  else if Pos('''', APath) = 0 then
+    Result := '''' + APath + ''''
   else
-    Result := APath;
+    Result := cRejected;
+end;
+
+function QuoteLocalPath(const APath: string): string;
+begin
+  // A Windows name holds no '"', and its backslashes are separators.
+  if PathDelim = '\' then
+    Result := '"' + APath + '"'
+  else
+    Result := QuoteRemotePath(APath);
+end;
+
+function SftpOutputSkippedItems(const AOutput: string): Boolean;
+begin
+  Result := ContainsText(AOutput, 'not a regular file');
 end;
 
 function RunSftpLine(const AAuthority, ALine: string; ATimeoutMs: Cardinal;
@@ -551,12 +577,14 @@ begin
   end;
   if not SftpListEntries(AAuthority, Parent, ACancel, Entries, AError) then
     Exit(False);
+  // A server may tell 'a' from 'A': the exact name wins.
   for E in Entries do
-    if SameText(E.Name, Base) then
+    if SameText(E.Name, Base) and ((not AExists) or (E.Name = Base)) then
     begin
       AExists := True;
       AIsDir := E.IsDirectory;
-      Break;
+      if E.Name = Base then
+        Break;
     end;
   AError := TVfsError.Ok;
   Result := True;
@@ -589,14 +617,39 @@ begin
     Output, AError);
 end;
 
+function FailTransfer(out AError: TVfsError; ACode: TVfsErrorCode;
+  const AMsg, AURI: string): Boolean;
+begin
+  AError := TVfsError.Make(ACode, AMsg, AURI);
+  Result := False;
+end;
+
+// ASkipped is set, never cleared: one report covers a whole transfer.
 function SftpGetToLocal(const AAuthority, ARemotePath, ALocalPath: string;
-  ARecursive: Boolean; ACancel: IJobCancelToken; out AError: TVfsError): Boolean;
+  ARecursive: Boolean; ACancel: IJobCancelToken; var ASkipped: Boolean;
+  out AError: TVfsError): Boolean;
 var
   Output: string;
 begin
   Result := RunSftpLine(AAuthority, IfThen(ARecursive, 'get -r ', 'get ') +
-    QuoteRemotePath(ARemotePath) + ' ' + QuoteCmdArg(ALocalPath),
+    QuoteRemotePath(ARemotePath) + ' ' + QuoteLocalPath(ALocalPath),
     cTransferTimeoutMs, ACancel, cTransientRetries, Output, AError);
+  if Result and ARecursive and SftpOutputSkippedItems(Output) then
+    ASkipped := True;
+end;
+
+function SkippedItemsError(const AURI: string): TVfsError;
+begin
+  Result := TVfsError.Make(vecIOError,
+    'Some items are not regular files (links, devices) and were not transferred',
+    AURI);
+end;
+
+function KindClashError(const AAuthority, ARemotePath: string): TVfsError;
+begin
+  Result := TVfsError.Make(vecAlreadyExists,
+    'A file and a folder share the name ' + ARemotePath,
+    MakeSftpUri(AAuthority, ARemotePath));
 end;
 
 function SftpRename(const AAuthority, AFrom, ATo: string; ACancel: IJobCancelToken;
@@ -610,7 +663,9 @@ end;
 
 // The bytes land in APart first. ADest is renamed aside and restored if the
 // part cannot take its name, so a failed transfer does not leave a partial
-// file under the real name or erase the previous one.
+// file under the real name or erase the previous one. A folder is never moved
+// aside: removing a full one fails, which would leave its content under a
+// temporary name.
 function CommitRemotePath(const AAuthority, APart, ADest: string; AIsDir: Boolean;
   ACancel: IJobCancelToken; out AError: TVfsError): Boolean;
 var
@@ -631,6 +686,12 @@ begin
       SftpDelete(AAuthority, APart, AIsDir, ACancel, HoldErr);
     Exit;
   end;
+  if AIsDir or DestIsDir then
+  begin
+    AError := KindClashError(AAuthority, ADest);
+    SftpDelete(AAuthority, APart, AIsDir, ACancel, HoldErr);
+    Exit;
+  end;
   // A fixed suffix would clash with a real file of that name, and a leftover
   // from an interrupted transfer would block every later replace.
   Hold := ADest + '.mtnhold' + IntToStr(TThread.GetTickCount);
@@ -645,19 +706,21 @@ begin
     SftpDelete(AAuthority, APart, AIsDir, ACancel, HoldErr);
     Exit;
   end;
-  SftpDelete(AAuthority, Hold, DestIsDir, ACancel, HoldErr);
+  SftpDelete(AAuthority, Hold, False, ACancel, HoldErr);
   Result := True;
 end;
 
-function SftpPutFromLocal(const AAuthority, ALocalPath, ARemotePath: string;
-  ARecursive: Boolean; ACancel: IJobCancelToken; out AError: TVfsError): Boolean;
+// Uploads to a name no folder holds, or over a file.
+function SftpPutPart(const AAuthority, ALocalPath, ARemotePath: string;
+  ARecursive: Boolean; ACancel: IJobCancelToken; var ASkipped: Boolean;
+  out AError: TVfsError): Boolean;
 var
   Output, Part: string;
   CleanupErr: TVfsError;
 begin
   Part := ARemotePath + '.mtnpart' + IntToStr(TThread.GetTickCount);
   Result := RunSftpLine(AAuthority, IfThen(ARecursive, 'put -r ', 'put ') +
-    QuoteCmdArg(ALocalPath) + ' ' + QuoteRemotePath(Part),
+    QuoteLocalPath(ALocalPath) + ' ' + QuoteRemotePath(Part),
     cTransferTimeoutMs, ACancel, cTransientRetries, Output, AError);
   if not Result then
   begin
@@ -665,7 +728,87 @@ begin
     SftpDelete(AAuthority, Part, ARecursive, ACancel, CleanupErr);
     Exit;
   end;
+  if ARecursive and SftpOutputSkippedItems(Output) then
+    ASkipped := True;
   Result := CommitRemotePath(AAuthority, Part, ARemotePath, ARecursive, ACancel, AError);
+end;
+
+// Uploads into a folder that already exists: what only it holds stays.
+function SftpMergeUpload(const AAuthority, ALocalDir, ARemoteDir: string;
+  ACancel: IJobCancelToken; var ASkipped: Boolean; out AError: TVfsError): Boolean;
+var
+  Remote: TArray<TVfsEntry>;
+  Local: TArray<TSearchRec>;
+  SR: TSearchRec;
+  E: TVfsEntry;
+  ChildLocal, ChildRemote: string;
+  Found, FoundIsDir, ChildIsDir: Boolean;
+begin
+  if not SftpListEntries(AAuthority, ARemoteDir, ACancel, Remote, AError) then
+    Exit(False);
+  AError := TVfsError.Ok;
+  if not TryListFolder(ALocalDir, Local, AError) then
+    Exit(False);
+  for SR in Local do
+  begin
+    ChildLocal := SafeCombinePath(ALocalDir, SR.Name);
+    ChildRemote := ARemoteDir.TrimRight(['/']) + '/' + SR.Name;
+    if JobCancelRequested(ACancel) then
+      Exit(FailTransfer(AError, vecCancelled, 'Cancelled',
+        MakeSftpUri(AAuthority, ChildRemote)));
+    // 'put -r' leaves a symlink out; on Windows it follows a junction.
+    if (PathDelim = '/') and PlatformIsLinkNode(ChildLocal) then
+    begin
+      ASkipped := True;
+      Continue;
+    end;
+    ChildIsDir := LocalPathIsDirectory(ChildLocal);
+    Found := False;
+    FoundIsDir := False;
+    for E in Remote do
+      if E.Name = SR.Name then
+      begin
+        Found := True;
+        FoundIsDir := E.IsDirectory;
+        Break;
+      end;
+    if Found and (FoundIsDir <> ChildIsDir) then
+    begin
+      AError := KindClashError(AAuthority, ChildRemote);
+      Exit(False);
+    end;
+    if Found and ChildIsDir then
+    begin
+      if not SftpMergeUpload(AAuthority, ChildLocal, ChildRemote, ACancel,
+        ASkipped, AError) then
+        Exit(False);
+    end
+    else if not SftpPutPart(AAuthority, ChildLocal, ChildRemote, ChildIsDir,
+      ACancel, ASkipped, AError) then
+      Exit(False);
+  end;
+  Result := True;
+end;
+
+function SftpPutFromLocal(const AAuthority, ALocalPath, ARemotePath: string;
+  ARecursive: Boolean; ACancel: IJobCancelToken; var ASkipped: Boolean;
+  out AError: TVfsError): Boolean;
+var
+  Exists, DestIsDir: Boolean;
+begin
+  if not SftpExists(AAuthority, ARemotePath, ACancel, Exists, DestIsDir, AError) then
+    Exit(False);
+  if Exists and (DestIsDir <> ARecursive) then
+  begin
+    AError := KindClashError(AAuthority, ARemotePath);
+    Exit(False);
+  end;
+  if Exists and ARecursive then
+    Result := SftpMergeUpload(AAuthority, ALocalPath, ARemotePath, ACancel,
+      ASkipped, AError)
+  else
+    Result := SftpPutPart(AAuthority, ALocalPath, ARemotePath, ARecursive,
+      ACancel, ASkipped, AError);
 end;
 
 { ---- TSftpVirtualFileSystem ------------------------------------------------ }
@@ -757,7 +900,8 @@ end;
 
 function LocalDestExists(const APath: string): Boolean;
 begin
-  Result := (APath <> '') and (TFile.Exists(APath) or TDirectory.Exists(APath));
+  Result := (APath <> '') and (TFile.Exists(WinApiPath(APath)) or
+    TDirectory.Exists(WinApiPath(APath)));
 end;
 
 function SftpDestExists(const AAuthority, ARemotePath: string;
@@ -770,13 +914,6 @@ begin
     Exit;
   AError := TVfsError.Ok;
   Result := Exists;
-end;
-
-function FailTransfer(out AError: TVfsError; ACode: TVfsErrorCode;
-  const AMsg, AURI: string): Boolean;
-begin
-  AError := TVfsError.Make(ACode, AMsg, AURI);
-  Result := False;
 end;
 
 function EnsureRemoteSource(const AAuthority, ARemotePath, AURI: string;
@@ -811,7 +948,7 @@ function SftpDownloadToLocal(const AFromURI, AToURI: string;
   AOverwrite: Boolean; out AError: TVfsError): Boolean;
 var
   FromAuth, FromPath, LocalPath, Part, Name, MoveMsg: string;
-  IsDir: Boolean;
+  IsDir, Skipped: Boolean;
 begin
   Result := False;
   AError := TVfsError.Ok;
@@ -832,18 +969,22 @@ begin
   QueueSftpProgress(AOnProgress, 0, 1, Name, AFromURI, AToURI);
   // Download beside the final name. A cancelled sftp process leaves the
   // partial file there; it is removed unless the whole download is in place.
-  Result := SftpGetToLocal(FromAuth, FromPath, Part, IsDir, ACancel, AError);
+  Skipped := False;
+  Result := SftpGetToLocal(FromAuth, FromPath, Part, IsDir, ACancel, Skipped, AError);
+  // Merged, so what only the existing folder holds stays.
   if Result then
-    Result := ReplacePathWith(Part, LocalPath, MoveMsg);
+    Result := MergeTreeInto(Part, LocalPath, MoveMsg);
   if not Result then
   begin
-    if (AError.Code = vecOk) and (MoveMsg <> '') then
+    if MoveMsg <> '' then
       AError := TVfsError.Make(vecIOError, MoveMsg, AToURI);
-    if TFile.Exists(Part) then
-      TFile.Delete(Part)
-    else if TDirectory.Exists(Part) then
-      TDirectory.Delete(Part, True);
+    DeletePathTree(Part);
     Exit;
+  end;
+  if Skipped then
+  begin
+    AError := SkippedItemsError(AFromURI);
+    Exit(False);
   end;
   QueueSftpProgress(AOnProgress, 1, 1, Name, AFromURI, AToURI);
 end;
@@ -853,6 +994,7 @@ function SftpUploadFromLocal(const AFromURI, AToURI: string;
   AOverwrite: Boolean; out AError: TVfsError): Boolean;
 var
   ToAuth, ToPath, LocalPath, Name: string;
+  Skipped: Boolean;
 begin
   Result := False;
   AError := TVfsError.Ok;
@@ -865,8 +1007,14 @@ begin
   if not AllowRemoteDest(ToAuth, ToPath, AToURI, AOverwrite, ACancel, AError) then
     Exit;
   QueueSftpProgress(AOnProgress, 0, 1, Name, AFromURI, AToURI);
+  Skipped := False;
   Result := SftpPutFromLocal(ToAuth, LocalPath, ToPath,
-    LocalPathIsDirectory(LocalPath), ACancel, AError);
+    LocalPathIsDirectory(LocalPath), ACancel, Skipped, AError);
+  if Result and Skipped then
+  begin
+    AError := SkippedItemsError(AFromURI);
+    Exit(False);
+  end;
   if Result then
     QueueSftpProgress(AOnProgress, 1, 1, Name, AFromURI, AToURI);
 end;
@@ -876,7 +1024,7 @@ function SftpCopyViaTemp(const AFromURI, AToURI: string;
   AOverwrite: Boolean; out AError: TVfsError): Boolean;
 var
   FromAuth, ToAuth, FromPath, ToPath, TempPath, Name: string;
-  IsDir: Boolean;
+  IsDir, Skipped: Boolean;
 begin
   Result := False;
   AError := TVfsError.Ok;
@@ -890,13 +1038,21 @@ begin
   if not EnsureRemoteSource(FromAuth, FromPath, AFromURI, ACancel, IsDir, AError) then
     Exit;
   TempPath := NewTempFileName('mtn2sftp_');
+  Skipped := False;
   try
     QueueSftpProgress(AOnProgress, 0, 2, Name, AFromURI, AToURI);
-    if not SftpGetToLocal(FromAuth, FromPath, TempPath, IsDir, ACancel, AError) then
+    if not SftpGetToLocal(FromAuth, FromPath, TempPath, IsDir, ACancel, Skipped,
+      AError) then
       Exit;
     QueueSftpProgress(AOnProgress, 1, 2, Name, AFromURI, AToURI);
-    if not SftpPutFromLocal(ToAuth, TempPath, ToPath, IsDir, ACancel, AError) then
+    if not SftpPutFromLocal(ToAuth, TempPath, ToPath, IsDir, ACancel, Skipped,
+      AError) then
       Exit;
+    if Skipped then
+    begin
+      AError := SkippedItemsError(AFromURI);
+      Exit;
+    end;
     QueueSftpProgress(AOnProgress, 2, 2, Name, AFromURI, AToURI);
     Result := True;
   finally
@@ -978,7 +1134,7 @@ begin
   begin
     Sleep(cPollMs);
     try
-      FS := TFileStream.Create(FPath, fmOpenRead or fmShareDenyNone);
+      FS := TSourceStream.Create(FPath, fmOpenRead or fmShareDenyNone);
       try
         Size := FS.Size;
       finally
@@ -1003,7 +1159,9 @@ var
   TempPath: string;
   Follower: TReceivedFollower;
   Got: Boolean;
+  Skipped: Boolean;
 begin
+  Skipped := False;
   SetLength(ABytes, 0);
   if JobCancelRequested(ACancel) then
     Exit(FailTransfer(AError, vecCancelled, 'Cancelled', AURI));
@@ -1013,7 +1171,7 @@ begin
     if Supports(ACancel, IJobReadProgress) then
       Follower := TReceivedFollower.Create(TempPath, ACancel);
     try
-      Got := SftpGetToLocal(AAuthority, ARemotePath, TempPath, False, ACancel, AError);
+      Got := SftpGetToLocal(AAuthority, ARemotePath, TempPath, False, ACancel, Skipped, AError);
     finally
       if Follower <> nil then
       begin
@@ -1040,14 +1198,17 @@ function SftpWriteText(const AAuthority, ARemotePath, AURI, AText: string;
   out AError: TVfsError): Boolean;
 var
   TempPath: string;
+  Skipped: Boolean;
 begin
   Result := False;
+  Skipped := False;
   if JobCancelRequested(ACancel) then
     Exit(FailTransfer(AError, vecCancelled, 'Cancelled', AURI));
   TempPath := NewTempFileName('mtn2sftp_');
   try
     TFile.WriteAllBytes(TempPath, EncodeTextBytes(AText, AEncoding));
-    Result := SftpPutFromLocal(AAuthority, TempPath, ARemotePath, False, ACancel, AError);
+    Result := SftpPutFromLocal(AAuthority, TempPath, ARemotePath, False, ACancel,
+      Skipped, AError);
   except
     on E: Exception do
       FailTransfer(AError, vecIOError, E.Message, AURI);
@@ -1055,37 +1216,120 @@ begin
   DeleteLocalTemp(TempPath);
 end;
 
-function DeleteTransferredSource(const AFromURI: string;
+// The size and time of a remote file as listed. False for a folder.
+function SftpFileState(const AURI: string; ACancel: IJobCancelToken;
+  out ASize: Int64; out ATime: TDateTime): Boolean;
+var
+  Entries: TArray<TVfsEntry>;
+  Err: TVfsError;
+begin
+  ASize := 0;
+  ATime := 0;
+  Result := SftpListEntries(SftpAuthorityOf(AURI), SftpRemotePathOf(AURI),
+    ACancel, Entries, Err) and (Length(Entries) = 1) and
+    (not Entries[0].IsDirectory) and (Entries[0].Name = VfsUriTitle(AURI));
+  if Result then
+  begin
+    ASize := Entries[0].Size;
+    ATime := Entries[0].ModificationTime;
+  end;
+end;
+
+function DeleteRemoteSource(const AFromURI: string;
   ACancel: IJobCancelToken; out AError: TVfsError): Boolean;
 var
   Authority, FromPath: string;
   Exists, IsDir: Boolean;
 begin
-  Result := False;
-  if IsSftpUri(AFromURI) then
-  begin
-    Authority := SftpAuthorityOf(AFromURI);
-    FromPath := SftpRemotePathOf(AFromURI);
-    if SftpExists(Authority, FromPath, ACancel, Exists, IsDir, AError) and Exists then
-      Result := SftpDelete(Authority, FromPath, IsDir, ACancel, AError)
-    else
-      Result := AError.Code = vecOk;
-    Exit;
-  end;
+  Authority := SftpAuthorityOf(AFromURI);
+  FromPath := SftpRemotePathOf(AFromURI);
+  if SftpExists(Authority, FromPath, ACancel, Exists, IsDir, AError) and Exists then
+    Result := SftpDelete(Authority, FromPath, IsDir, ACancel, AError)
+  else
+    Result := AError.Code = vecOk;
+end;
+
+// A local source loses only what was there before the upload and has not
+// changed since.
+function MoveFromLocal(const AFromURI, AToURI: string; ACancel: IJobCancelToken;
+  AOnProgress: TVfsProgressCallback; AOverwrite: Boolean;
+  out AError: TVfsError): Boolean;
+var
+  LocalPath: string;
+  Noted: ICopiedSource;
+begin
+  LocalPath := FileUriToPath(AFromURI);
+  Noted := TCopiedSource.Create;
   try
-    if LocalPathIsDirectory(FileUriToPath(AFromURI)) then
+    if LocalPath <> '' then
+      Noted.NoteTree(LocalPath);
+    Result := SftpTransfer(AFromURI, AToURI, ACancel, AOnProgress, AOverwrite, AError);
+    if Result then
     begin
-      if not DeletePathTree(FileUriToPath(AFromURI)) then
-        raise EInOutError.Create('Cannot remove the folder');
-    end
-    else
-      TFile.Delete(FileUriToPath(AFromURI));
-    AError := TVfsError.Ok;
-    Result := True;
+      Noted.Remove(LocalPath, AError);
+      Result := AError.Code = vecOk;
+    end;
   except
     on E: Exception do
-      AError := TVfsError.Make(vecIOError, E.Message, AFromURI);
+      Result := FailTransfer(AError, vecIOError, E.Message, AFromURI);
   end;
+end;
+
+function FlushDownloadedFile(const AURI: string): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := False;
+  try
+    Stream := TFileStream.Create(FileUriToPath(AURI), fmOpenReadWrite or fmShareDenyNone);
+    try
+      Result := PlatformFlushFile(Stream.Handle);
+    finally
+      Stream.Free;
+    end;
+  except
+    // Reported by the caller: the server copy stays.
+  end;
+end;
+
+// A remote file written to during the transfer stays on the server.
+function MoveFromRemote(const AFromURI, AToURI: string; ACancel: IJobCancelToken;
+  AOnProgress: TVfsProgressCallback; AOverwrite: Boolean;
+  out AError: TVfsError): Boolean;
+var
+  IsFile: Boolean;
+  Size, SizeAfter: Int64;
+  Time, TimeAfter: TDateTime;
+begin
+  IsFile := SftpFileState(AFromURI, ACancel, Size, Time);
+  if not SftpTransfer(AFromURI, AToURI, ACancel, AOnProgress, AOverwrite, AError) then
+    Exit(False);
+  if IsFile and not (SftpFileState(AFromURI, ACancel, SizeAfter, TimeAfter) and
+    (SizeAfter = Size) and SameDateTime(TimeAfter, Time)) then
+    Exit(FailTransfer(AError, vecIOError,
+      'The source changed during the move and stays on the server', AFromURI));
+  if IsFile and not IsSftpUri(AToURI) and not FlushDownloadedFile(AToURI) then
+    Exit(FailTransfer(AError, vecIOError,
+      'Cannot confirm the download is on the disk; the source stays on the server',
+      AFromURI));
+  Result := DeleteRemoteSource(AFromURI, ACancel, AError);
+end;
+
+// sftp 'rename' replaces an existing file without a word, so the destination
+// is checked first. A change of letter case finds the source itself.
+function MoveSameHost(const AFromURI, AToURI: string; ACancel: IJobCancelToken;
+  AOverwrite: Boolean; out AError: TVfsError): Boolean;
+var
+  FromPath, ToPath: string;
+begin
+  FromPath := SftpRemotePathOf(AFromURI);
+  ToPath := SftpRemotePathOf(AToURI);
+  AError := TVfsError.Ok;
+  if not (SameText(FromPath, ToPath) and (FromPath <> ToPath)) and
+     not AllowRemoteDest(SftpAuthorityOf(AToURI), ToPath, AToURI, AOverwrite,
+       ACancel, AError) then
+    Exit(False);
+  Result := SftpRenameSameHost(AFromURI, AToURI, ACancel, AError);
 end;
 
 procedure TSftpVirtualFileSystem.ListDirectoryAsync(const AURI: string;
@@ -1301,12 +1545,13 @@ begin
       Ok: Boolean;
       Err: TVfsError;
     begin
-      Ok := False;
-      if IsSftpUri(FromURI) and IsSftpUri(ToURI) and
+      if not IsSftpUri(FromURI) then
+        Ok := MoveFromLocal(FromURI, ToURI, Cancel, OnProgress, Overwrite, Err)
+      else if IsSftpUri(ToURI) and
          SameText(SftpAuthorityOf(FromURI), SftpAuthorityOf(ToURI)) then
-        Ok := SftpRenameSameHost(FromURI, ToURI, Cancel, Err)
-      else if SftpTransfer(FromURI, ToURI, Cancel, OnProgress, Overwrite, Err) then
-        Ok := DeleteTransferredSource(FromURI, Cancel, Err);
+        Ok := MoveSameHost(FromURI, ToURI, Cancel, Overwrite, Err)
+      else
+        Ok := MoveFromRemote(FromURI, ToURI, Cancel, OnProgress, Overwrite, Err);
       QueueBool(OnDone, Ok, Err);
     end);
 end;

@@ -11,6 +11,9 @@ uses
   uTestRunner in '..\common\uTestRunner.pas',
   uElevatedHelper,
   TestCopyIntoSelf in 'TestCopyIntoSelf.pas',
+  TestSameFileTransfer in 'TestSameFileTransfer.pas',
+  TestUnreadableFolder in 'TestUnreadableFolder.pas',
+  TestMoveSourceChanges in 'TestMoveSourceChanges.pas',
   TestCopyLockedSource in 'TestCopyLockedSource.pas',
   TestCopyStaging in 'TestCopyStaging.pas',
   TestCopyErrorResolver in 'TestCopyErrorResolver.pas',
@@ -41,9 +44,14 @@ uses
   TestPosixPaths in 'TestPosixPaths.pas',
   TestPosixDrives in 'TestPosixDrives.pas',
   TestElevatedSudo in 'TestElevatedSudo.pas',
+  TestPosixTrash in 'TestPosixTrash.pas',
   TestOpenAsArchive in 'TestOpenAsArchive.pas',
   TestPluginTransfers in 'TestPluginTransfers.pas',
   TestSftpVfs in 'TestSftpVfs.pas',
+  TestMergeDownload in 'TestMergeDownload.pas',
+  TestCopyStreams in 'TestCopyStreams.pas',
+  TestRewriteFile in 'TestRewriteFile.pas',
+  TestReadFailure in 'TestReadFailure.pas',
   TestSystemFileClipboard in 'TestSystemFileClipboard.pas',
   TestSshConnections in 'TestSshConnections.pas',
   TestUserAssociations in 'TestUserAssociations.pas',
@@ -54,6 +62,7 @@ uses
   TestWinFileAttr in 'TestWinFileAttr.pas',
   TestWinFileClipboard in 'TestWinFileClipboard.pas',
   TestZipNames in 'TestZipNames.pas',
+  TestZipSafety in 'TestZipSafety.pas',
   TestZipLargeListing in 'TestZipLargeListing.pas';
 
 begin

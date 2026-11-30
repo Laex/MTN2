@@ -30,6 +30,8 @@ type
     [Test] procedure TestRemoteRootIsNotDeleted;
     [Test] procedure TestCopyBetweenRemoteAndLocal;
     [Test] procedure TestMoveUsesMoveto;
+    [Test] procedure ExistingRemoteTargetIsNotReplacedWithoutOverwrite;
+    [Test] procedure ExistingLocalTargetIsNotReplacedWithoutOverwrite;
     [Test] procedure TestTwoLocalPathsAreRefused;
     [Test] procedure TestFreeSpaceComesFromAbout;
   end;
@@ -377,6 +379,9 @@ begin
   GReply := function(ALine: string): string
     begin
       Result := '';
+      // The look at the target comes first and writes no log.
+      if Pos(' --stat ', ALine) > 0 then
+        Exit;
       TFile.WriteAllText(LogPathOf(ALine),
         '{"level":"notice","msg":"t","stats":{"bytes":700,"totalBytes":9000}}' + #10);
     end;
@@ -454,6 +459,56 @@ begin
   To_ := 'rclone:///gdrive/b.bin';
   Assert.AreEqual(Int64(Ord(verOk)), Cb.MoveItem(PAnsiChar(From), PAnsiChar(To_), 0, nil, nil));
   Assert.IsTrue(Pos('rclone moveto', LastCall) = 1);
+end;
+
+procedure TTestRcloneVfs.ExistingRemoteTargetIsNotReplacedWithoutOverwrite;
+var
+  Cb: TVfsCallbacksCdeclV2;
+  From, To_: UTF8String;
+  Line: string;
+begin
+  Cb := RcloneVfsCallbacks;
+  GReply := function(ALine: string): string
+    begin
+      if Pos(' --stat ', ALine) > 0 then
+        Result := '{"Name":"b.bin","IsDir":false,"Size":1}'
+      else
+        Result := '';
+    end;
+  From := 'file:///C:/Temp/a.bin';
+  To_ := 'rclone:///box/b.bin';
+
+  Assert.AreEqual(Int64(Ord(verAlreadyExists)),
+    Cb.CopyItem(PAnsiChar(From), PAnsiChar(To_), 0, nil, nil));
+  Assert.AreEqual(Int64(Ord(verAlreadyExists)),
+    Cb.MoveItem(PAnsiChar(From), PAnsiChar(To_), 0, nil, nil));
+  for Line in GCalls do
+    Assert.IsTrue(Pos(' --stat ', Line) > 0, Line);
+
+  Assert.AreEqual(Int64(Ord(verOk)),
+    Cb.CopyItem(PAnsiChar(From), PAnsiChar(To_), 1, nil, nil));
+  Assert.IsTrue(Pos('rclone copyto', LastCall) = 1);
+end;
+
+procedure TTestRcloneVfs.ExistingLocalTargetIsNotReplacedWithoutOverwrite;
+var
+  Cb: TVfsCallbacksCdeclV2;
+  From, To_: UTF8String;
+  Target: string;
+begin
+  Cb := RcloneVfsCallbacks;
+  Target := TPath.GetTempFileName;
+  try
+    From := 'rclone:///gdrive/a.bin';
+    To_ := UTF8String(PathToFileUri(Target));
+
+    Assert.AreEqual(Int64(Ord(verAlreadyExists)),
+      Cb.CopyItem(PAnsiChar(From), PAnsiChar(To_), 0, nil, nil));
+
+    Assert.AreEqual(0, Integer(Length(GCalls)));
+  finally
+    TFile.Delete(Target);
+  end;
 end;
 
 procedure TTestRcloneVfs.TestTwoLocalPathsAreRefused;

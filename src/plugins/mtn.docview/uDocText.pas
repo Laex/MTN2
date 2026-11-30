@@ -40,7 +40,8 @@ implementation
 
 uses
   System.Zip, System.ZLib, System.Math, System.StrUtils, System.Character, System.Generics.Defaults,
-  System.Generics.Collections, System.IOUtils, System.NetEncoding;
+  System.Generics.Collections, System.IOUtils, System.NetEncoding,
+  uSourceStream;
 
 const
   cEol = #13#10;
@@ -1180,7 +1181,7 @@ var
 begin
   Result := '';
   try
-    Stream := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+    Stream := TSourceStream.Create(APath, fmOpenRead or fmShareDenyNone);
   except
     Exit;
   end;

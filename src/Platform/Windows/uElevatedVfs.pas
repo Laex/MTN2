@@ -66,6 +66,8 @@ type
     procedure ReaderLoop;
     procedure WatchLoop;
     procedure HandleReply(const AReply: TElevatedReply);
+    procedure AnswerConflict(AId: Integer; const ASrc, ADst: string;
+      const ACancel: IJobCancelToken);
     procedure FailAll(const AMessage: string);
     procedure Submit(AOp: TElevatedOp; const AFrom, ATo: string;
       AMode: TVfsDeleteMode; AOverwrite, APreserve: Boolean; const AText: string;
@@ -510,6 +512,11 @@ begin
     Exit;
   R := AReply;
   FLastUse := GetTickCount64;
+  if R.Kind = erkConflict then
+  begin
+    AnswerConflict(R.Id, R.Src, R.Dst, P.Cancel);
+    Exit;
+  end;
   if R.Kind = erkProgress then
   begin
     OnProgress := P.OnProgress;
@@ -525,6 +532,11 @@ begin
     Err := TVfsError.Ok
   else
     Err := TVfsError.Make(R.Code, R.Msg, R.URI);
+  while R.Skipped > 0 do
+  begin
+    JobNoteSkipped(P.Cancel);
+    Dec(R.Skipped);
+  end;
   OnDone := P.OnDone;
   TThread.Queue(nil,
     procedure
@@ -532,6 +544,48 @@ begin
       if Assigned(OnDone) then
         OnDone(Err.Code = vecOk, Err);
     end);
+end;
+
+// The job's resolver blocks until the user answers, so it runs on a thread of
+// its own and the reading of replies goes on.
+procedure TElevatedFileVfs.AnswerConflict(AId: Integer; const ASrc, ADst: string;
+  const ACancel: IJobCancelToken);
+var
+  Self_: TElevatedFileVfs;
+  Id: Integer;
+  Src, Dst: string;
+  Cancel: IJobCancelToken;
+begin
+  Self_ := Self;
+  Id := AId;
+  Src := ASrc;
+  Dst := ADst;
+  Cancel := ACancel;
+  TThread.CreateAnonymousThread(
+    procedure
+    var
+      Resolver: TVfsConflictResolver;
+      Req: TElevatedRequest;
+      Action: TVfsConflictAction;
+      NewDst: string;
+    begin
+      Action := vcaCancel;
+      NewDst := '';
+      try
+        Resolver := JobConflictResolver(Cancel);
+        if Assigned(Resolver) then
+          Action := Resolver(Src, Dst, NewDst);
+      except
+        Action := vcaCancel;
+      end;
+      Req := Default(TElevatedRequest);
+      Req.Id := Id;
+      Req.Op := eoAnswer;
+      Req.Action := Ord(Action);
+      if NewDst <> '' then
+        Req.ToURI := PathToFileUri(NewDst);
+      Self_.SendRequest(Req);
+    end).Start;
 end;
 
 procedure QueueFailure(const ADone: TVfsBoolCallback; const AError: TVfsError);
@@ -606,6 +660,8 @@ begin
   Req.Mode := AMode;
   Req.Overwrite := AOverwrite;
   Req.Preserve := APreserve;
+  Req.Verify := JobVerifyCopy(ACancel);
+  Req.Ask := (AOp in [eoCopy, eoMove]) and Assigned(JobConflictResolver(ACancel));
   Req.Text := AText;
   Req.Encoding := AEncoding;
   Self_ := Self;

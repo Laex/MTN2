@@ -51,7 +51,7 @@ procedure PlatformWaitForProcess(APid: Cardinal; ATimeoutMs: Cardinal);
 implementation
 
 uses
-  System.SysUtils, System.IOUtils, System.Zip, Winapi.Windows;
+  System.SysUtils, System.IOUtils, System.Zip, Winapi.Windows, uVfsTypes;
 
 function PlatformFileVersion(const AExeFile: string): string;
 var
@@ -129,7 +129,8 @@ begin
     Flags := MOVEFILE_REPLACE_EXISTING or MOVEFILE_COPY_ALLOWED
   else
     Flags := 0;
-  Result := MoveFileEx(PChar(ASource), PChar(ADest), Flags);
+  // WinApiPath keeps long paths working and a space or dot at the end of a name.
+  Result := MoveFileEx(PChar(WinApiPath(ASource)), PChar(WinApiPath(ADest)), Flags);
   if not Result then
     AError := SysErrorMessage(GetLastError);
 end;

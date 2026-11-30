@@ -70,7 +70,8 @@ implementation
 
 uses
   System.IOUtils, System.Hash, System.Math, System.Generics.Collections, System.Generics.Defaults,
-  uVfsTypes;
+  uVfsTypes,
+  uSourceStream;
 
 const
   cHeadBytes = 64 * 1024;
@@ -235,7 +236,7 @@ var
 begin
   Result := '';
   try
-    Stream := TFileStream.Create(AFile, fmOpenRead or fmShareDenyNone);
+    Stream := TSourceStream.Create(AFile, fmOpenRead or fmShareDenyNone);
     try
       Hash := THashSHA2.Create(THashSHA2.TSHA2Version.SHA256);
       SetLength(Buf, 256 * 1024);

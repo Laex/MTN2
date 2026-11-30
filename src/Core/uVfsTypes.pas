@@ -130,6 +130,15 @@ type
     function GetVerifyCopy: Boolean;
   end;
 
+  /// <summary>Optionally implemented by a cancel token. Set when the source of a
+  /// copy is deleted afterwards: the copy must then be on the disk, and nothing
+  /// the source holds may be left behind.</summary>
+  IJobDurableCopy = interface
+    ['{0A6D9F25-3C81-4E7B-9B54-D2F7106A8C3E}']
+    procedure RequireDurable;
+    function GetDurable: Boolean;
+  end;
+
   /// <summary>Optionally implemented by a cancel token. A recursive copy tells it
   /// about every file it leaves out (already there, or skipped after an error)
   /// so the job's progress can show how many were skipped.</summary>
@@ -218,7 +227,7 @@ type
 
   TJobCancelToken = class(TInterfacedObject, IJobCancelToken, IJobConflictResolver,
     IJobErrorResolver, IJobSkipCounter, IJobThrottle, IJobReadProgress,
-    IJobVerifyCopy)
+    IJobVerifyCopy, IJobDurableCopy)
   private
     FOnReadProgress: TJobReadProgressProc;
     FReadProgressTick: UInt64; // the worker's own: when it last queued a report
@@ -234,6 +243,7 @@ type
     FConflictResolver: TVfsConflictResolver;
     FErrorResolver: TVfsErrorResolver;
     FVerifyCopy: Boolean;
+    FDurable: Integer;   // 0/1 - set before or by a worker, read by workers
   public
     function IsCancellationRequested: Boolean;
     procedure Cancel;
@@ -249,6 +259,8 @@ type
     function GetVerifyCopy: Boolean;
     /// <summary>Set once, on the UI thread, before the token reaches a worker.</summary>
     property VerifyCopy: Boolean read FVerifyCopy write FVerifyCopy;
+    procedure RequireDurable;
+    function GetDurable: Boolean;
     function GetErrorResolver: TVfsErrorResolver;
     /// <summary>Set once, on the UI thread, before the token reaches a worker.</summary>
     property ErrorResolver: TVfsErrorResolver read FErrorResolver
@@ -270,6 +282,13 @@ function JobSkippedCount(const ACancel: IJobCancelToken): Integer;
 
 /// <summary>True when the token asks copies to be compared with their sources.</summary>
 function JobVerifyCopy(const ACancel: IJobCancelToken): Boolean;
+
+/// <summary>Marks the copies made with this token as the first half of a
+/// move.</summary>
+procedure JobRequireDurable(const ACancel: IJobCancelToken);
+
+/// <summary>True when the token's copies replace their sources.</summary>
+function JobDurableCopy(const ACancel: IJobCancelToken): Boolean;
 
 /// <summary>The token's per-file error resolver, or nil when it has none.</summary>
 function JobErrorResolver(const ACancel: IJobCancelToken): TVfsErrorResolver;
@@ -314,9 +333,16 @@ function LocalPathIsFile(const APath: string): Boolean;
 /// messages on the plain path. Not for Shell APIs (SHFileOperation,
 /// IFileOperation, ShellExecute): they reject the prefix.</summary>
 function WinApiPath(const APath: string): string;
+/// <summary>A path next to APath that nothing holds: APath with ASuffix, and a
+/// number before it when that name is taken.</summary>
+function FreeSiblingPath(const APath, ASuffix: string): string;
+/// <summary>Puts the file AStaged in place of the file ATarget. When it cannot,
+/// ATarget stays as it was and EInOutError is raised.</summary>
+procedure MoveOverFile(const AStaged, ATarget: string);
 /// <summary>True when a name in the path, the last one included, ends with a
-/// space. Win32 and Delphi's file routines drop that space; such a path goes
-/// through WinApiPath and the raw API calls.</summary>
+/// space or a dot. Win32 and Delphi's file routines drop it, and would act on
+/// the neighbour without it; such a path goes through WinApiPath and the raw
+/// API calls.</summary>
 function PathHasBlankEndedName(const APath: string): Boolean;
 /// <summary>TPath.GetFileName that also accepts a name with control
 /// characters (valid on Linux, and on NTFS volumes mounted there), where TPath
@@ -466,7 +492,8 @@ function CompareFileTimes(const A, B: TDateTime): Integer;
 implementation
 
 uses
-  System.StrUtils, System.Math, uCharWidth, uPlatformPaths;
+  System.StrUtils, System.Math, uCharWidth, uPlatformPaths,
+  uSourceStream;
 
 function HasNoFraction(const ATime: TDateTime): Boolean;
 begin
@@ -583,6 +610,16 @@ end;
 function TJobCancelToken.GetSkippedCount: Integer;
 begin
   Result := TInterlocked.CompareExchange(FSkipped, 0, 0);
+end;
+
+procedure TJobCancelToken.RequireDurable;
+begin
+  TInterlocked.Exchange(FDurable, 1);
+end;
+
+function TJobCancelToken.GetDurable: Boolean;
+begin
+  Result := TInterlocked.CompareExchange(FDurable, 0, 0) = 1;
 end;
 
 function TJobCancelToken.GetVerifyCopy: Boolean;
@@ -721,6 +758,22 @@ begin
     Source.GetVerifyCopy;
 end;
 
+procedure JobRequireDurable(const ACancel: IJobCancelToken);
+var
+  Target: IJobDurableCopy;
+begin
+  if Assigned(ACancel) and Supports(ACancel, IJobDurableCopy, Target) then
+    Target.RequireDurable;
+end;
+
+function JobDurableCopy(const ACancel: IJobCancelToken): Boolean;
+var
+  Source: IJobDurableCopy;
+begin
+  Result := Assigned(ACancel) and Supports(ACancel, IJobDurableCopy, Source) and
+    Source.GetDurable;
+end;
+
 function JobErrorResolver(const ACancel: IJobCancelToken): TVfsErrorResolver;
 var
   Source: IJobErrorResolver;
@@ -773,18 +826,27 @@ end;
 
 function IsUncPath(const APath: string): Boolean; forward;
 
-// True when a folder name in the path ends with a space ("name \"): Win32
-// drops that space unless the path starts with \\?\.
+// True when a name in the path followed by a separator ends with a space or a
+// dot ("name \", "name.\"): Win32 drops it unless the path starts with
+// \\?\. The "." and ".." segments are not names.
 function HasBlankEndedSegment(const APath: string): Boolean;
 var
-  I: Integer;
+  I, Start: Integer;
+  Segment: string;
 begin
   Result := False;
   if PlatformPosixPaths then
     Exit;
-  for I := 2 to Length(APath) do
-    if CharInSet(APath[I], ['\', '/']) and (APath[I - 1] = ' ') then
-      Exit(True);
+  Start := 1;
+  for I := 1 to Length(APath) do
+    if CharInSet(APath[I], ['\', '/']) then
+    begin
+      Segment := Copy(APath, Start, I - Start);
+      Start := I + 1;
+      if (Segment <> '') and (Segment <> '.') and (Segment <> '..') and
+         CharInSet(Segment[Length(Segment)], [' ', '.']) then
+        Exit(True);
+    end;
 end;
 
 function PathHasBlankEndedName(const APath: string): Boolean;
@@ -839,7 +901,7 @@ begin
       Result := ExcludeTrailingPathDelimiter(Result);
     Exit;
   end;
-  // GetFullPath would cut the space off the end of such a folder name.
+  // GetFullPath would cut the space or dot off the end of such a name.
   if HasBlankEndedSegment(P + '\') and (IsUncPath(P) or ((Length(P) >= 3) and
      (P[2] = ':') and CharInSet(P[3], ['\', '/']))) and
      (Pos('\..\', StringReplace(P, '/', '\', [rfReplaceAll]) + '\') = 0) and
@@ -984,6 +1046,44 @@ end;
 function IsUncPath(const APath: string): Boolean;
 begin
   Result := (Length(APath) >= 2) and (APath[1] = '\') and (APath[2] = '\');
+end;
+
+function FreeSiblingPath(const APath, ASuffix: string): string;
+var
+  N: Integer;
+begin
+  Result := APath + ASuffix;
+  N := 1;
+  while FileExists(WinApiPath(Result)) or DirectoryExists(WinApiPath(Result)) do
+  begin
+    Inc(N);
+    Result := APath + '.' + IntToStr(N) + ASuffix;
+  end;
+end;
+
+procedure MoveOverFile(const AStaged, ATarget: string);
+{$IFNDEF POSIX}
+var
+  Aside: string;
+{$ENDIF}
+begin
+{$IFDEF POSIX}
+  // rename replaces the target in one step.
+  if RenameFile(AStaged, ATarget) then
+    Exit;
+{$ELSE}
+  Aside := FreeSiblingPath(ATarget, '.mtn-old');
+  if RenameFile(WinApiPath(ATarget), WinApiPath(Aside)) then
+  begin
+    if RenameFile(WinApiPath(AStaged), WinApiPath(ATarget)) then
+    begin
+      DeleteFile(WinApiPath(Aside));
+      Exit;
+    end;
+    RenameFile(WinApiPath(Aside), WinApiPath(ATarget));
+  end;
+{$ENDIF}
+  raise EInOutError.Create('Cannot replace ' + ATarget);
 end;
 
 function WinApiPath(const APath: string): string;
@@ -1555,7 +1655,7 @@ begin
   if not TFile.Exists(WinApiPath(APath)) then
     Exit;
   try
-    S := TFileStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
+    S := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
     try
       if S.Read(Sig, SizeOf(Sig)) <> SizeOf(Sig) then
         Exit;
@@ -1581,7 +1681,7 @@ begin
   if (APath = '') or SameText(ExtractFileExt(APath), '.zip') or not TFile.Exists(WinApiPath(APath)) then
     Exit;
   try
-    S := TFileStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
+    S := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
     try
       if S.Read(Sig, SizeOf(Sig)) <> SizeOf(Sig) then
         Exit;

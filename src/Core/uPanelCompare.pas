@@ -91,7 +91,8 @@ implementation
 
 uses
   System.Classes, System.DateUtils, System.Math, System.Generics.Collections,
-  uVfsTypes, uStrings;
+  uVfsTypes, uStrings,
+  uSourceStream;
 
 class function TPanelCompareOptions.Default: TPanelCompareOptions;
 begin
@@ -391,9 +392,9 @@ var
 begin
   Result := False;
   try
-    A := TFileStream.Create(WinApiPath(ALeftPath), fmOpenRead or fmShareDenyNone);
+    A := TSourceStream.Create(WinApiPath(ALeftPath), fmOpenRead or fmShareDenyNone);
     try
-      B := TFileStream.Create(WinApiPath(ARightPath), fmOpenRead or fmShareDenyNone);
+      B := TSourceStream.Create(WinApiPath(ARightPath), fmOpenRead or fmShareDenyNone);
       try
         if A.Size <> B.Size then
           Exit;

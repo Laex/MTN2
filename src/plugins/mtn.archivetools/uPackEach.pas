@@ -29,7 +29,7 @@ function PackEachTargetName(const ADestDir, AItemName: string): string;
 implementation
 
 uses
-  System.Classes, System.IOUtils, System.Zip;
+  System.Classes, System.IOUtils, System.Zip, uVfsTypes;
 
 type
   ECancelled = class(Exception);
@@ -55,25 +55,55 @@ begin
     raise ECancelled.Create('cancelled');
 end;
 
-procedure AddTree(AZip: TZipFile; const ALocal, AEntry: string;
+// Raises on a folder that cannot be read: the archive would be without its
+// files and pass for complete. A protected system folder that refuses stays
+// empty.
+procedure AddTree(AZip: TZipFile; const ALocal, AEntry: string; AProtected: Boolean;
   const ACancelled: TPackEachCancelled);
 var
   SR: TSearchRec;
+  Code: Integer;
+  Full: string;
+
+  procedure Fail;
+  begin
+    raise EInOutError.Create('Cannot read the folder ' + ALocal + ': ' +
+      SysErrorMessage(Code));
+  end;
+
 begin
   CheckCancel(ACancelled);
-  if not TDirectory.Exists(ALocal) then
+  if not TDirectory.Exists(WinApiPath(ALocal)) then
   begin
-    AZip.Add(ALocal, AEntry);
+    AZip.Add(WinApiPath(ALocal), AEntry);
     Exit;
   end;
-  AZip.Add(ALocal, AEntry + '/');
-  if FindFirst(TPath.Combine(ALocal, '*'), faAnyFile, SR) = 0 then
+  AZip.Add(WinApiPath(ALocal), AEntry + '/');
+  Full := IncludeTrailingPathDelimiter(ALocal);
+  Code := FindFirst(WinApiPath(Full + '*'), faAnyFile, SR);
+  if Code <> 0 then
+  begin
+{$IFDEF MSWINDOWS}
+    // The root of an empty volume has no '.' entry to find.
+    if (Code = 2) or (Code = 18) or (AProtected and (Code = 5)) then
+      Exit;
+{$ENDIF}
+    Fail;
+  end;
   try
     repeat
       if (SR.Name <> '.') and (SR.Name <> '..') then
-        AddTree(AZip, TPath.Combine(ALocal, SR.Name), AEntry + '/' + SR.Name,
+{$WARN SYMBOL_PLATFORM OFF}
+        AddTree(AZip, Full + SR.Name, AEntry + '/' + SR.Name,
+          SR.Attr and (faHidden or faSysFile) = (faHidden or faSysFile),
           ACancelled);
-    until FindNext(SR) <> 0;
+{$WARN SYMBOL_PLATFORM ON}
+      Code := FindNext(SR);
+    until Code <> 0;
+{$IFDEF MSWINDOWS}
+    if Code <> 18 then
+      Fail;
+{$ENDIF}
   finally
     FindClose(SR);
   end;
@@ -92,16 +122,16 @@ begin
     if Assigned(ACancelled) and ACancelled() then
       Exit(False);
     Item := ExtractFileName(ExcludeTrailingPathDelimiter(Src));
-    if TFile.Exists(Src) then
+    if TFile.Exists(WinApiPath(Src)) then
       Item := ChangeFileExt(Item, '');
     Target := PackEachTargetName(ADestDir, Item);
-    Tmp := Target + '.tmp';
+    Tmp := FreeSiblingPath(Target, '.tmp');
     try
       Zip := TZipFile.Create;
       try
         Zip.Open(Tmp, zmWrite);
         AddTree(Zip, Src, ExtractFileName(ExcludeTrailingPathDelimiter(Src)),
-          ACancelled);
+          False, ACancelled);
         Zip.Close;
       finally
         Zip.Free;

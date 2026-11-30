@@ -37,7 +37,8 @@ function ControlContainer(const AVerb, AContainer: string): string;
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, System.JSON, System.DateUtils, System.TimeSpan, uVfsTypes, uPlatformProcess;
+  System.SysUtils, System.StrUtils, System.JSON, System.DateUtils, System.TimeSpan,
+  System.IOUtils, uVfsTypes, uPlatformProcess;
 
 const
   cListTimeoutMs = 20000;
@@ -538,6 +539,124 @@ begin
   end;
 end;
 
+type
+  // rtUnknown: the question could not be run, as in a stopped container.
+  TRemoteTarget = (rtAbsent, rtFile, rtDir, rtUnknown);
+
+function ProbeTarget(const AAddr: TDockerAddr; out AError: string): TRemoteTarget;
+
+  // 1 yes, 0 no, -1 the program did not answer. "test" says no with exit code 1
+  // and nothing to read; a failed "exec" explains itself.
+  function Ask(const AFlag: string): Integer;
+  var
+    Output: string;
+    Code: Cardinal;
+  begin
+    if not GRunTool(BackendExe(AAddr.Backend),
+         ExecArgs(AAddr, False, ['test', AFlag, AAddr.FsPath]), '',
+         cListTimeoutMs, Output, Code) then
+      Result := -1
+    else if Code = 0 then
+      Result := 1
+    else if (Code = 1) and ((Trim(Output) = '') or
+            ContainsText(Output, 'command terminated with exit code 1')) then
+      Result := 0
+    else
+      Result := -1;
+    if Result < 0 then
+      AError := Trim(Output);
+  end;
+
+begin
+  AError := '';
+  case Ask('-d') of
+    1: Exit(rtDir);
+    -1: Exit(rtUnknown);
+  end;
+  case Ask('-e') of
+    1: Result := rtFile;
+    0: Result := rtAbsent;
+  else
+    Result := rtUnknown;
+  end;
+end;
+
+function CopyTaken(ACtx: PVfsOpContext; const APath: string): Int64;
+begin
+  Result := Fail(ACtx, verAlreadyExists, 'Already exists: ' + APath);
+end;
+
+// "cp" replaces files and puts a folder inside an existing one without asking,
+// and a copy that stops leaves a part of the file, so the target is looked at
+// first.
+function CopyFromContainer(ACtx: PVfsOpContext; AAddr: TDockerAddr;
+  const ALocal: string; AOverwrite: Boolean): Int64;
+var
+  Output, Target, Problem: string;
+  Source: TRemoteTarget;
+  IsDir, IsFile: Boolean;
+begin
+  IsDir := TDirectory.Exists(WinApiPath(ALocal));
+  IsFile := TFile.Exists(WinApiPath(ALocal));
+  if not (IsDir or IsFile) then
+    Exit(Run(ACtx, AAddr.Backend, CopyArgs(AAddr, True, ALocal), '', cCopyTimeoutMs, Output));
+  if not AOverwrite then
+    Exit(CopyTaken(ACtx, ALocal));
+  Source := ProbeTarget(AAddr, Problem);
+  if IsDir then
+  begin
+    if Source <> rtDir then
+      Exit(CopyTaken(ACtx, ALocal));
+    // "/." copies the content; "kubectl cp" merges a folder as it is.
+    if AAddr.Backend = dbDocker then
+      AAddr.FsPath := AAddr.FsPath.TrimRight(['/']) + '/.';
+    Exit(Run(ACtx, AAddr.Backend, CopyArgs(AAddr, True, ALocal), '', cCopyTimeoutMs, Output));
+  end;
+  if Source = rtDir then
+    Exit(CopyTaken(ACtx, ALocal));
+  Target := FreeSiblingPath(ALocal, '.mtn-new');
+  try
+    Result := Run(ACtx, AAddr.Backend, CopyArgs(AAddr, True, Target), '', cCopyTimeoutMs, Output);
+    if Result <> Ord(verOk) then
+      Exit;
+    if not TFile.Exists(WinApiPath(Target)) then
+      Exit(Fail(ACtx, verIOError, 'Nothing was received: ' + ALocal));
+    MoveOverFile(Target, ALocal);
+  finally
+    if TFile.Exists(WinApiPath(Target)) then
+      TFile.Delete(WinApiPath(Target));
+  end;
+end;
+
+function CopyToContainer(ACtx: PVfsOpContext; const AAddr: TDockerAddr;
+  const ALocal: string; AOverwrite: Boolean): Int64;
+var
+  Output, Source, Problem: string;
+  Target: TRemoteTarget;
+  IsDir: Boolean;
+begin
+  Source := ALocal;
+  IsDir := TDirectory.Exists(WinApiPath(ALocal));
+  Target := ProbeTarget(AAddr, Problem);
+  if not AOverwrite then
+  begin
+    if Target = rtUnknown then
+      Exit(Fail(ACtx, verIOError, 'Cannot check whether the target exists: ' + Problem));
+    if Target <> rtAbsent then
+      Exit(CopyTaken(ACtx, AAddr.FsPath));
+  end
+  else if (Target = rtDir) and IsDir then
+  begin
+    if AAddr.Backend <> dbDocker then
+      Exit(Fail(ACtx, verNotSupported,
+        'Copying onto an existing folder of a pod is not supported'));
+    Source := IncludeTrailingPathDelimiter(ALocal) + '.';
+  end
+  else if (Target = rtDir) or ((Target = rtFile) and IsDir) then
+    Exit(CopyTaken(ACtx, AAddr.FsPath));
+  Result := Run(ACtx, AAddr.Backend, CopyArgs(AAddr, False, Source), '', cCopyTimeoutMs, Output);
+end;
+
 // One side is a file inside a container, the other a local file: "cp" moves it.
 function VfsCopyItem(AFromURI, AToURI: PAnsiChar; AFlags: Int64; AUserData: Pointer;
   ACtx: PVfsOpContext): Int64; cdecl;
@@ -545,7 +664,6 @@ var
   From, To_, Local: string;
   FromAddr, ToAddr: TDockerAddr;
   FromRemote, ToRemote: Boolean;
-  Output: string;
 begin
   try
     From := UriOf(AFromURI);
@@ -559,14 +677,14 @@ begin
       Local := FileUriToPath(To_);
       if Local = '' then
         Exit(Fail(ACtx, verNotSupported, 'Only a local folder can receive the files'));
-      Result := Run(ACtx, FromAddr.Backend, CopyArgs(FromAddr, True, Local), '', cCopyTimeoutMs, Output);
+      Result := CopyFromContainer(ACtx, FromAddr, Local, AFlags and 1 <> 0);
     end
     else if ToRemote and (ToAddr.Node = dnFs) then
     begin
       Local := FileUriToPath(From);
       if Local = '' then
         Exit(Fail(ACtx, verNotSupported, 'Only local files can be sent from here'));
-      Result := Run(ACtx, ToAddr.Backend, CopyArgs(ToAddr, False, Local), '', cCopyTimeoutMs, Output);
+      Result := CopyToContainer(ACtx, ToAddr, Local, AFlags and 1 <> 0);
     end
     else
       Result := Fail(ACtx, verNotSupported, 'Only files inside a container can be copied');

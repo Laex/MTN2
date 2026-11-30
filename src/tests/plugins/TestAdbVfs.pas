@@ -14,6 +14,7 @@ type
   public
     [Setup] procedure Setup;
     [TearDown] procedure TearDown;
+    [Test] procedure FailedPullKeepsTheFileItWasToReplace;
     [Test] procedure TestRootListsDevicesWithStateColors;
     [Test] procedure TestMissingAdbIsExplained;
     [Test] procedure TestUnauthorizedDeviceIsExplained;
@@ -311,8 +312,10 @@ begin
   Uri := 'adb:///dev1/sdcard/note.txt';
   Text := UTF8String(#$043D#$043E#$0432#$043E#$0435' text'#10);
   Assert.AreEqual(Int64(Ord(verOk)), Cb.WriteText(PAnsiChar(Uri), PAnsiChar(Text), nil, nil));
-  Assert.IsTrue(LastCall.StartsWith('-s dev1 push '), LastCall);
-  Assert.IsTrue(LastCall.EndsWith(' /sdcard/note.txt'), LastCall);
+  // Sent beside the file, then given its name.
+  Assert.IsTrue(Called(' /sdcard/note.txt.mtn-new-'));
+  Assert.IsTrue(LastCall.StartsWith('-s dev1 shell mv -f '), LastCall);
+  Assert.IsTrue(LastCall.EndsWith(' ''/sdcard/note.txt'''), LastCall);
   Assert.AreEqual(string(Text), TEncoding.UTF8.GetString(GPushed));
   Uri := 'adb:///dev1';
   Assert.AreEqual(Int64(Ord(verNotSupported)), Cb.WriteText(PAnsiChar(Uri), PAnsiChar(Text), nil, nil));
@@ -371,7 +374,8 @@ begin
   Assert.AreEqual(Int64(Ord(verAlreadyExists)), Copy_(PathToFileUri(Local), 'adb:///dev1/sdcard/a.txt', 0));
   Assert.IsFalse(Called(' push '));
   Assert.AreEqual(Int64(Ord(verOk)), Copy_(PathToFileUri(Local), 'adb:///dev1/sdcard/a.txt', 1));
-  Assert.AreEqual('-s dev1 push ' + Local + ' /sdcard/a.txt', LastCall);
+  Assert.IsTrue(Called('-s dev1 push ' + Local + ' /sdcard/a.txt.mtn-new-'));
+  Assert.IsTrue(LastCall.EndsWith(' ''/sdcard/a.txt'''), LastCall);
 end;
 
 procedure TTestAdbVfs.TestPushFolderIntoAnExistingFolderMerges;
@@ -423,6 +427,18 @@ begin
   GReply := function(ALine: string): string begin Result := 'd'#10; end;
   Assert.AreEqual(Int64(Ord(verOk)), Move_('adb:///dev1/sdcard/a', 'adb:///dev1/sdcard/A', 0));
   Assert.AreEqual('-s dev1 shell mv -f ''/sdcard/a'' ''/sdcard/A''', LastCall);
+  // The folder lists the new name: another file on storage that keeps case apart.
+  GReply := function(ALine: string): string
+    begin
+      if ALine.Contains(' ls ') then
+        Result := 'a'#10'A'#10
+      else
+        Result := 'f'#10;
+    end;
+  GCalls := nil;
+  Assert.AreEqual(Int64(Ord(verAlreadyExists)),
+    Move_('adb:///dev1/sdcard/a', 'adb:///dev1/sdcard/A', 0));
+  Assert.IsFalse(Called(' mv '));
 end;
 
 procedure TTestAdbVfs.TestRenameOntoAnExistingNameIsRefused;
@@ -439,6 +455,32 @@ begin
   Assert.AreEqual(Int64(Ord(verNotSupported)), Copy_('adb:///dev1/sdcard/a', 'adb:///dev2/sdcard/a', 1));
   Assert.AreEqual(Int64(Ord(verNotSupported)), Move_('adb:///dev1/sdcard/a', 'adb:///dev2/sdcard/a', 1));
   Assert.AreEqual(0, Integer(Length(GCalls)));
+end;
+
+procedure TTestAdbVfs.FailedPullKeepsTheFileItWasToReplace;
+var
+  Local: string;
+begin
+  Local := TPath.Combine(GTemp, 'keep.txt');
+  TFile.WriteAllText(Local, 'keep');
+  // The pull writes a part of the file and then fails.
+  GReply := function(ALine: string): string
+    begin
+      Result := '';
+      TFile.WriteAllText(Copy(ALine, ALine.LastIndexOf(' ') + 2, MaxInt), 'part');
+    end;
+  GExit := function(ALine: string): Cardinal begin Result := 1; end;
+
+  Assert.AreNotEqual(Int64(Ord(verOk)),
+    Copy_('adb:///dev1/sdcard/keep.txt', PathToFileUri(Local), 1));
+
+  Assert.AreEqual('keep', TFile.ReadAllText(Local));
+  Assert.AreEqual(1, Integer(Length(TDirectory.GetFiles(GTemp, 'keep.txt*'))));
+
+  GExit := function(ALine: string): Cardinal begin Result := 0; end;
+  Assert.AreEqual(Int64(Ord(verOk)),
+    Copy_('adb:///dev1/sdcard/keep.txt', PathToFileUri(Local), 1));
+  Assert.AreEqual('part', TFile.ReadAllText(Local));
 end;
 
 initialization

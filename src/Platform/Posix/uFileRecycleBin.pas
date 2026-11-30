@@ -26,7 +26,8 @@ procedure DeleteToRecycleBin(const APath: string; var AError: TVfsError;
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.IOUtils, Posix.Base, Posix.Errno;
+  System.SysUtils, System.Classes, System.IOUtils, Posix.Base, Posix.Errno,
+  uPlatformFileOps;
 
 function c_rename(AOld, ANew: MarshaledAString): Integer; cdecl;
   external libc name 'rename';
@@ -59,19 +60,43 @@ begin
       Result := Result + '%' + Hex[(B shr 4) + 1] + Hex[(B and 15) + 1];
 end;
 
-function UniqueTrashName(const AFilesDir, AInfoDir, AName: string): string;
+// Takes a name nothing in the trash holds by creating its info file, which
+// fails when another delete took the name meanwhile. rename() would replace
+// whatever is in the way, a link to nowhere included.
+function ClaimTrashName(const AFilesDir, AInfoDir, AName: string;
+  const AInfo: TBytes): string;
 var
   N: Integer;
+  Dest, InfoPath: string;
+  H: THandle;
+  Stream: THandleStream;
 begin
   Result := AName;
-  N := 1;
-  while TFile.Exists(TPath.Combine(AFilesDir, Result)) or
-        TDirectory.Exists(TPath.Combine(AFilesDir, Result)) or
-        TFile.Exists(TPath.Combine(AInfoDir, Result + '.trashinfo')) do
+  for N := 2 to 10000 do
   begin
-    Inc(N);
+    Dest := TPath.Combine(AFilesDir, Result);
+    InfoPath := TPath.Combine(AInfoDir, Result + '.trashinfo');
+    if not (PlatformIsLinkNode(Dest) or TFile.Exists(Dest) or
+       TDirectory.Exists(Dest)) then
+    begin
+      H := FileCreate(InfoPath, fmExclusive, 420 {rw-r--r--});
+      if H <> THandle(-1) then
+      begin
+        Stream := THandleStream.Create(H);
+        try
+          Stream.WriteBuffer(AInfo[0], Length(AInfo));
+        finally
+          Stream.Free;
+          FileClose(H);
+        end;
+        Exit;
+      end;
+      if not TFile.Exists(InfoPath) then
+        RaiseLastOSError;
+    end;
     Result := AName + '.' + IntToStr(N);
   end;
+  raise EInOutError.Create('No free name in the trash for ' + AName);
 end;
 
 procedure DeleteToRecycleBin(const APath: string; var AError: TVfsError;
@@ -87,14 +112,13 @@ begin
   try
     ForceDirectories(FilesDir);
     ForceDirectories(InfoDir);
-    Name := UniqueTrashName(FilesDir, InfoDir, ExtractFileName(Full));
+    Name := ClaimTrashName(FilesDir, InfoDir, ExtractFileName(Full),
+      TEncoding.UTF8.GetBytes(
+        '[Trash Info]'#10 +
+        'Path=' + EncodeTrashPath(Full) + #10 +
+        'DeletionDate=' + FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss', Now) + #10));
     InfoPath := TPath.Combine(InfoDir, Name + '.trashinfo');
     Dest := TPath.Combine(FilesDir, Name);
-    TFile.WriteAllText(InfoPath,
-      '[Trash Info]'#10 +
-      'Path=' + EncodeTrashPath(Full) + #10 +
-      'DeletionDate=' + FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss', Now) + #10,
-      TUTF8Encoding.Create(False));
   except
     on E: Exception do
     begin

@@ -472,6 +472,48 @@ end;
 
 /// <summary>Unpacks one file entry into a fresh temp folder; AFile receives
 /// its path, ADir the folder to remove afterwards.</summary>
+// Copies beside the name and renames, so a failed copy leaves what was there.
+procedure PublishCopy(const AFrom, ATo: string);
+var
+  Part: string;
+begin
+  Part := ATo + '.' + Copy(TGUID.NewGuid.ToString, 2, 8) + '.mtnpart';
+  try
+    TFile.Copy(AFrom, Part, False);
+    if not RenameFile(Part, ATo) then
+      raise EInOutError.CreateFmt('Cannot write %s: %s',
+        [ATo, SysErrorMessage(GetLastError)]);
+  finally
+    if FileExists(Part) then
+      DeleteFile(Part);
+  end;
+end;
+
+// Copies a file or a whole folder. Anything that cannot be listed or read
+// raises: packing the rest would report a copy that is not whole.
+procedure CopyWholeTree(const AFrom, ATo: string);
+var
+  SR: TSearchRec;
+begin
+  if not DirectoryExists(AFrom) then
+  begin
+    TFile.Copy(AFrom, ATo, True);
+    Exit;
+  end;
+  TDirectory.CreateDirectory(ATo);
+  if FindFirst(IncludeTrailingPathDelimiter(AFrom) + '*', faAnyFile, SR) <> 0 then
+    raise EInOutError.CreateFmt('Cannot read %s', [AFrom]);
+  try
+    repeat
+      if (SR.Name <> '.') and (SR.Name <> '..') then
+        CopyWholeTree(IncludeTrailingPathDelimiter(AFrom) + SR.Name,
+          IncludeTrailingPathDelimiter(ATo) + SR.Name);
+    until FindNext(SR) <> 0;
+  finally
+    FindClose(SR);
+  end;
+end;
+
 function UnpackEntry(const AArchivePath, AWant: string; out ADir, AFile, AError: string): Boolean;
 var
   Output: string;
@@ -565,14 +607,11 @@ begin
     try
       if ExtractFilePath(ADestPath) <> '' then
         TDirectory.CreateDirectory(ExtractFilePath(ADestPath));
-      TFile.Copy(FileName, ADestPath, True);
+      PublishCopy(FileName, ADestPath);
       Result := True;
     except
       on E: Exception do
-      begin
         AError := E.Message;
-        DeleteFile(ADestPath);
-      end;
     end;
   finally
     DropTempDir(Dir);
@@ -588,9 +627,11 @@ var
   I: Integer;
   Found: Boolean;
   Code: Cardinal;
+  LeftOut: Integer;
 begin
   Result := False;
   AError := '';
+  LeftOut := 0;
   Want := SevenZipNormInner(AInnerDir);
   if Want = '' then
     Prefix := ''
@@ -616,7 +657,10 @@ begin
       // An entry that climbs out of the target folder is not unpacked.
       if (Rel = '..') or Rel.StartsWith('../') or Rel.EndsWith('/..') or
          (Pos('/../', Rel) > 0) then
+      begin
+        Inc(LeftOut);
         Continue;
+      end;
       if Items[I].IsDir then
         Dirs.Add(Rel)
       else
@@ -626,7 +670,11 @@ begin
           AError := 'Already exists';
           Exit;
         end;
-        Files.Add(Rel);
+        // The engine writes one file for entries of one name.
+        if Files.Contains(Rel) then
+          Inc(LeftOut)
+        else
+          Files.Add(Rel);
       end;
     end;
     if not Found then
@@ -647,7 +695,12 @@ begin
       end;
     end;
     if Files.Count = 0 then
-      Exit(True);
+    begin
+      Result := LeftOut = 0;
+      if not Result then
+        AError := Format('%d entries were not unpacked', [LeftOut]);
+      Exit;
+    end;
 
     Dir := NewTempDir;
     try
@@ -674,7 +727,12 @@ begin
         begin
           Dest := TPath.Combine(ADestDir, Rel);
           TDirectory.CreateDirectory(ExtractFilePath(Dest));
-          TFile.Copy(TPath.Combine(Src, Rel), Dest, True);
+          PublishCopy(TPath.Combine(Src, Rel), Dest);
+        end;
+        if LeftOut > 0 then
+        begin
+          AError := Format('%d entries were not unpacked', [LeftOut]);
+          Result := False;
         end;
       except
         on E: Exception do
@@ -844,10 +902,7 @@ begin
     Target := TPath.Combine(Stage, Want.Replace('/', PathDelim));
     try
       TDirectory.CreateDirectory(ExtractFilePath(Target));
-      if DirectoryExists(ALocalPath) then
-        TDirectory.Copy(ALocalPath, Target)
-      else
-        TFile.Copy(ALocalPath, Target, True);
+      CopyWholeTree(ALocalPath, Target);
     except
       on E: Exception do
       begin
@@ -866,7 +921,8 @@ begin
         Args := Args + ['-mx=' + IntToStr(CompressionLevelWanted(AArchivePath))];
     end;
     Args := Args + ['--', AArchivePath, IncludeTrailingPathDelimiter(Stage) + '*'];
-    if not RunEngine(Args, Output, Code) or (Code > 1) then
+    // A warning means the engine left something out.
+    if not RunEngine(Args, Output, Code) or (Code <> 0) then
     begin
       if LooksEncrypted(Output, AArchivePath) then
         AError := 'Encrypted'
@@ -888,6 +944,7 @@ var
   Want, Dummy, Output: string;
   Code: Cardinal;
   Found: Boolean;
+  Args: TArray<string>;
 begin
   Result := False;
   AError := '';
@@ -915,8 +972,14 @@ begin
     AError := 'Not found';
     Exit;
   end;
-  if not RunEngine(['d'] + CommonArgs(AArchivePath, True) +
-       ['--', AArchivePath, Want, Want + '/*'], Output, Code) or (Code > 1) then
+  // A name holding a wildcard character is matched as written, or it would
+  // take other entries with it.
+  if (Pos('*', Want) > 0) or (Pos('?', Want) > 0) then
+    Args := ['d'] + CommonArgs(AArchivePath, False) + ['--', AArchivePath, Want]
+  else
+    Args := ['d'] + CommonArgs(AArchivePath, True) +
+      ['--', AArchivePath, Want, Want + '/*'];
+  if not RunEngine(Args, Output, Code) or (Code <> 0) then
   begin
     if LooksEncrypted(Output, AArchivePath) then
       AError := 'Encrypted'

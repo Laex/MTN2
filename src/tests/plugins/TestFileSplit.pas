@@ -23,6 +23,9 @@ type
     [Test] procedure TestCancelRemovesParts;
     [Test] procedure TestRefusesToOverwrite;
     [Test] procedure TestCollectStopsAtGap;
+    [Test] procedure SplitDoesNotWriteOverPartsOfAnEarlierSet;
+    [Test] procedure JoinIsRefusedWhenAPartIsMissing;
+    [Test] procedure JoinKeepsAFileNamedLikeItsTemporaryOne;
   end;
 
 implementation
@@ -240,6 +243,63 @@ begin
   Assert.AreEqual(2, Cnt(CollectSplitParts(TPath.Combine(Sub, 'g.004'))),
     'a part after the gap finds the run from number 1');
   Assert.AreEqual(0, Cnt(CollectSplitParts(TPath.Combine(Sub, 'plain.txt'))), 'not a part');
+end;
+
+procedure TTestFileSplit.SplitDoesNotWriteOverPartsOfAnEarlierSet;
+var
+  Src, Sub, Left: string;
+  Count: Integer;
+begin
+  Src := MakeFile('left.bin', 3000);
+  Sub := TPath.Combine(Dir, 'out6');
+  ForceDirectories(Sub);
+  Left := TPath.Combine(Sub, 'left.bin.002');
+  TFile.WriteAllText(Left, 'keep');
+
+  Assert.WillRaise(
+    procedure
+    begin
+      SplitFile(Src, Sub, 1000, nil, Count);
+    end, EInOutError);
+
+  Assert.AreEqual('keep', TFile.ReadAllText(Left));
+  Assert.IsFalse(TFile.Exists(TPath.Combine(Sub, 'left.bin.001')));
+end;
+
+procedure TTestFileSplit.JoinIsRefusedWhenAPartIsMissing;
+var
+  Sub, Joined: string;
+begin
+  Sub := TPath.Combine(Dir, 'out7');
+  ForceDirectories(Sub);
+  TFile.WriteAllText(TPath.Combine(Sub, 'g.001'), 'a');
+  TFile.WriteAllText(TPath.Combine(Sub, 'g.003'), 'c');
+  Joined := TPath.Combine(Sub, 'g');
+
+  Assert.WillRaise(
+    procedure
+    begin
+      CombineParts(CollectSplitParts(TPath.Combine(Sub, 'g.001')), Joined, nil);
+    end, EInOutError);
+
+  Assert.IsFalse(TFile.Exists(Joined));
+end;
+
+procedure TTestFileSplit.JoinKeepsAFileNamedLikeItsTemporaryOne;
+var
+  Sub, Joined: string;
+begin
+  Sub := TPath.Combine(Dir, 'out8');
+  ForceDirectories(Sub);
+  TFile.WriteAllText(TPath.Combine(Sub, 'j.001'), 'a');
+  Joined := TPath.Combine(Sub, 'j');
+  TFile.WriteAllText(Joined + '.tmp', 'keep');
+
+  Assert.IsTrue(CombineParts(CollectSplitParts(TPath.Combine(Sub, 'j.001')),
+    Joined, nil));
+
+  Assert.AreEqual('keep', TFile.ReadAllText(Joined + '.tmp'));
+  Assert.AreEqual('a', TFile.ReadAllText(Joined));
 end;
 
 initialization

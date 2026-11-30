@@ -165,6 +165,16 @@ type
     procedure CopyViaTemp(const AFromURI, AToURI: string; ACancel: IJobCancelToken;
       AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
       AOverwrite, APreserveTimestamps, AMove: Boolean);
+    /// <summary>Runs ATransfer, a copy of AFromURI, and removes the source
+    /// when it succeeds with nothing skipped. A local source loses only what
+    /// was there before the copy and has not changed since.</summary>
+    procedure DispatchMove(ARoute: TVfsTransferRoute;
+      const AReason, AFromURI, AToURI: string; ACancel: IJobCancelToken;
+      AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
+      AOverwrite, APreserveTimestamps: Boolean);
+    procedure TransferThenDeleteSource(const AFromURI, AToURI: string;
+      ACancel: IJobCancelToken; const ATransfer: TProc<TVfsBoolCallback>;
+      AOnDone: TVfsBoolCallback);
     /// <summary>Move as copy, then delete the source (plugin to or from a
     /// local folder).</summary>
     procedure MoveByCopy(const AFromURI, AToURI: string; ACancel: IJobCancelToken;
@@ -235,7 +245,7 @@ uses
   uStrings,
   System.IOUtils, System.SyncObjs, System.Math, System.StrUtils,
   uFileVfs, uZipVfs, uFindVfs, uSysFoldersVfs, uRecycleBinVfs, uWorkspaceVfs,
-  uSftpVfs;
+  uSftpVfs, uCopiedSource, uPlatformPaths, uSharedPlace;
 
 var
   GEnsureScheme: TVfsLazyLoadFunc;
@@ -549,6 +559,14 @@ begin
     AReason := 'Cannot copy/move find:// session';
     Exit;
   end;
+  // The temporary panel keeps references, not content: a move would delete the
+  // only copy, and a copy staged for it would be gone once added.
+  if IsTmpPanelUri(AToURI) and not IsTmpPanelUri(AFromURI) and
+     (AIsMove or not IsPlainLocalUri(AFromURI)) then
+  begin
+    AReason := 'Only copying files on disk adds them to the temporary panel';
+    Exit(vtrNotSupported);
+  end;
   if IsWorkspaceUri(AToURI) then
   begin
     if AIsMove then
@@ -559,6 +577,15 @@ begin
     end;
     Result := vtrPluginDest;
     Exit;
+  end;
+  // A plugin opens the file by a name the system cuts the final dot or space
+  // from, and would send the neighbour. The 7z plugin handles such names.
+  if APluginOwnedTo and not PlatformPosixPaths and IsPlainLocalUri(AFromURI) and
+     not StartsText('7z://', AToURI) and
+     PathHasBlankEndedName(FileUriToPath(AFromURI)) then
+  begin
+    AReason := 'A name ending in a dot or space cannot be sent here';
+    Exit(vtrNotSupported);
   end;
   if APluginOwnedFrom or APluginOwnedTo then
     Exit(ClassifyPluginTransfer(AIsMove, APluginOwnedFrom, APluginOwnedTo,
@@ -978,6 +1005,8 @@ type
     function WaitList(const AURI: string; out AItems: TArray<TVfsEntry>): Boolean;
     function WaitBytes(const AURI: string; out AData: TBytes): Boolean;
     function WaitCopyFile(const ASrcURI, ADestPath: string): Boolean;
+    function NamesFitThisDisk(const AItems: TArray<TVfsEntry>;
+      const AFolderURI: string): Boolean;
     function ExtractNode(const ASrcURI, ADestPath: string): Boolean;
   public
     constructor Create(const ABackend: IVirtualFileSystem;
@@ -1138,6 +1167,41 @@ begin
   end;
 end;
 
+// Checked before any item is written: a name the disk changes, or two it holds
+// as one, would replace another file, and a separator would leave the folder.
+function TPluginExtractOp.NamesFitThisDisk(const AItems: TArray<TVfsEntry>;
+  const AFolderURI: string): Boolean;
+var
+  Seen: TDictionary<string, Boolean>;
+  Item: TVfsEntry;
+  Name, Problem: string;
+begin
+  Problem := '';
+  Seen := TDictionary<string, Boolean>.Create;
+  try
+    for Item in AItems do
+    begin
+      Name := Item.Name;
+      if (Name = '') or (Name = '.') or (Name = '..') then
+        Continue;
+      if (Name.IndexOf('/') >= 0) or (not PlatformPosixPaths and
+         ((Name.IndexOfAny(['\', ':']) >= 0) or PathHasBlankEndedName(Name))) then
+        Problem := 'This name cannot be written to this disk: ' + Name
+      else if Seen.ContainsKey(LocalPathKey(Name)) then
+        Problem := 'Two names are one file on this disk: ' + Name
+      else
+        Seen.Add(LocalPathKey(Name), True);
+      if Problem <> '' then
+        Break;
+    end;
+  finally
+    Seen.Free;
+  end;
+  Result := Problem = '';
+  if not Result then
+    FErr := TVfsError.Make(vecIOError, Problem, AFolderURI);
+end;
+
 function TPluginExtractOp.ExtractNode(const ASrcURI, ADestPath: string): Boolean;
 var
   Exists, IsDir: Boolean;
@@ -1182,6 +1246,8 @@ begin
       end;
     end;
     if not WaitList(ASrcURI, Items) then
+      Exit;
+    if not NamesFitThisDisk(Items, ASrcURI) then
       Exit;
     for I := 0 to High(Items) do
     begin
@@ -1320,6 +1386,7 @@ var
   Overwrite, Preserve, Move: Boolean;
   Cleanup: TProc;
   Root: IVirtualFileSystem;
+  Hops: TProc<TVfsBoolCallback>;
 begin
   FromURI := AFromURI;
   ToURI := AToURI;
@@ -1329,6 +1396,9 @@ begin
   Overwrite := AOverwrite;
   Preserve := APreserveTimestamps;
   Move := AMove;
+  // The two hops of a move report skipped files on one token.
+  if Move and (Cancel = nil) then
+    Cancel := TJobCancelToken.Create;
   Root := Self;
   TempRoot := TPath.Combine(TPath.GetTempPath, 'mtn2-xfer-' + TGUID.NewGuid.ToString);
   TempItem := TPath.Combine(TempRoot, TempItemName(FromURI));
@@ -1355,49 +1425,131 @@ begin
           end;
         end).Start;
     end;
-  Root.CopyAsync(FromURI, PathToFileUri(TempItem), Cancel, HalfProgress(OnProgress, 0),
+  Hops :=
+    procedure(AOnCopied: TVfsBoolCallback)
+    begin
+      Root.CopyAsync(FromURI, PathToFileUri(TempItem), Cancel, HalfProgress(OnProgress, 0),
+        procedure(const ASuccess: Boolean; const AError: TVfsError)
+        begin
+          if not ASuccess then
+          begin
+            Cleanup();
+            if Assigned(AOnCopied) then
+              AOnCopied(False, AError);
+            Exit;
+          end;
+          Root.CopyAsync(PathToFileUri(TempItem), ToURI, Cancel, HalfProgress(OnProgress, 1),
+            procedure(const ASuccess2: Boolean; const AError2: TVfsError)
+            begin
+              Cleanup();
+              if Assigned(AOnCopied) then
+                AOnCopied(ASuccess2, AError2);
+            end, Overwrite, Preserve);
+        end, True, Preserve);
+    end;
+  if Move then
+    TransferThenDeleteSource(FromURI, ToURI, Cancel, Hops, OnDone)
+  else
+    Hops(OnDone);
+end;
+
+procedure TVfsRegistryRoot.TransferThenDeleteSource(const AFromURI, AToURI: string;
+  ACancel: IJobCancelToken; const ATransfer: TProc<TVfsBoolCallback>;
+  AOnDone: TVfsBoolCallback);
+var
+  FromURI, LocalPath: string;
+  Cancel: IJobCancelToken;
+  OnDone: TVfsBoolCallback;
+  Transfer: TProc<TVfsBoolCallback>;
+  Root: IVirtualFileSystem;
+  Noted: ICopiedSource;
+  SkippedBefore: Integer;
+  Finish: TVfsBoolCallback;
+begin
+  FromURI := AFromURI;
+  Cancel := ACancel;
+  OnDone := AOnDone;
+  Transfer := ATransfer;
+  Root := Self;
+  LocalPath := '';
+  if IsPlainLocalUri(FromURI) then
+    LocalPath := FileUriToPath(FromURI);
+  Noted := nil;
+  if LocalPath <> '' then
+    Noted := TCopiedSource.Create(not StartsText('7z://', AToURI));
+  SkippedBefore := JobSkippedCount(Cancel);
+  JobRequireDurable(Cancel);
+  Finish :=
     procedure(const ASuccess: Boolean; const AError: TVfsError)
     begin
-      if not ASuccess then
+      // A skipped file exists only in the source.
+      if not ASuccess or (JobSkippedCount(Cancel) <> SkippedBefore) then
       begin
-        Cleanup();
         if Assigned(OnDone) then
-          OnDone(False, AError);
-        Exit;
+          OnDone(ASuccess, AError);
+      end
+      else if Noted = nil then
+        Root.DeleteAsync(FromURI, vdmPermanent, Cancel, nil, OnDone)
+      else
+        TThread.CreateAnonymousThread(
+          procedure
+          var
+            Err: TVfsError;
+          begin
+            Err := TVfsError.Ok;
+            try
+              Noted.Remove(LocalPath, Err);
+            except
+              on E: Exception do
+                Err := TVfsError.Make(vecIOError, E.Message, FromURI);
+            end;
+            QueueVfsBool(OnDone, Err.Code = vecOk, Err);
+          end).Start;
+    end;
+  if Noted = nil then
+  begin
+    Transfer(Finish);
+    Exit;
+  end;
+  // Noted off the calling thread: the walk of a large tree takes a while.
+  TThread.CreateAnonymousThread(
+    procedure
+    begin
+      try
+        Noted.NoteTree(LocalPath);
+      except
+        // Whatever is left unnoted stays in the source.
       end;
-      Root.CopyAsync(PathToFileUri(TempItem), ToURI, Cancel, HalfProgress(OnProgress, 1),
-        procedure(const ASuccess2: Boolean; const AError2: TVfsError)
+      TThread.Queue(nil,
+        procedure
         begin
-          Cleanup();
-          if ASuccess2 and Move then
-            Root.DeleteAsync(FromURI, vdmPermanent, Cancel, nil, OnDone)
-          else if Assigned(OnDone) then
-            OnDone(ASuccess2, AError2);
-        end, Overwrite, Preserve);
-    end, True, Preserve);
+          Transfer(Finish);
+        end);
+    end).Start;
 end;
 
 procedure TVfsRegistryRoot.MoveByCopy(const AFromURI, AToURI: string;
   ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback;
   AOnDone: TVfsBoolCallback; AOverwrite, APreserveTimestamps: Boolean);
 var
-  FromURI: string;
+  FromURI, ToURI: string;
   Cancel: IJobCancelToken;
-  OnDone: TVfsBoolCallback;
-  Root: IVirtualFileSystem;
+  OnProgress: TVfsProgressCallback;
+  Overwrite, Preserve: Boolean;
 begin
   FromURI := AFromURI;
+  ToURI := AToURI;
   Cancel := ACancel;
-  OnDone := AOnDone;
-  Root := Self;
-  CopyAsync(AFromURI, AToURI, ACancel, AOnProgress,
-    procedure(const ASuccess: Boolean; const AError: TVfsError)
+  if Cancel = nil then
+    Cancel := TJobCancelToken.Create;
+  OnProgress := AOnProgress;
+  Overwrite := AOverwrite;
+  Preserve := APreserveTimestamps;
+  TransferThenDeleteSource(FromURI, ToURI, Cancel,
+    procedure(AOnCopied: TVfsBoolCallback)
     begin
-      if ASuccess then
-        Root.DeleteAsync(FromURI, vdmPermanent, Cancel, nil, OnDone)
-      else if Assigned(OnDone) then
-        OnDone(False, AError);
-    end, AOverwrite, APreserveTimestamps);
+      CopyAsync(FromURI, ToURI, Cancel, OnProgress, AOnCopied, Overwrite, Preserve);
+    end, AOnDone);
 end;
 
 procedure TVfsRegistryRoot.CopyAsync(const AFromURI, AToURI: string;
@@ -1442,12 +1594,62 @@ procedure TVfsRegistryRoot.MoveAsync(const AFromURI, AToURI: string;
   AOverwrite: Boolean; APreserveTimestamps: Boolean);
 var
   Route: TVfsTransferRoute;
-  Reason: string;
+  Reason, FromURI, ToURI: string;
+  Cancel: IJobCancelToken;
+  OnProgress: TVfsProgressCallback;
+  OnDone: TVfsBoolCallback;
+  Overwrite, Preserve: Boolean;
+  Root: IVirtualFileSystem;
 begin
   Route := ResolveTransfer(AFromURI, AToURI, True, Reason);
-  case Route of
+  if (Route in [vtrNotSupported, vtrZip, vtrFile]) or
+     not MayShareItsPlace(AFromURI, AToURI) then
+  begin
+    DispatchMove(Route, Reason, AFromURI, AToURI, ACancel, AOnProgress, AOnDone,
+      AOverwrite, APreserveTimestamps);
+    Exit;
+  end;
+  FromURI := AFromURI;
+  ToURI := AToURI;
+  Cancel := ACancel;
+  OnProgress := AOnProgress;
+  OnDone := AOnDone;
+  Overwrite := AOverwrite;
+  Preserve := APreserveTimestamps;
+  Root := Self;
+  TThread.CreateAnonymousThread(
+    procedure
+    var
+      Err: TVfsError;
+    begin
+      try
+        CheckNotOwnPlace(Root, FromURI, ToURI, Cancel, Err);
+      except
+        on E: Exception do
+          Err := TVfsError.Make(vecIOError, E.Message, FromURI);
+      end;
+      if Err.Code <> vecOk then
+        QueueVfsBool(OnDone, False, Err)
+      else
+        TThread.Queue(nil,
+          procedure
+          begin
+            // Root keeps this object alive until here.
+            if Root <> nil then
+              DispatchMove(Route, Reason, FromURI, ToURI, Cancel, OnProgress,
+                OnDone, Overwrite, Preserve);
+          end);
+    end).Start;
+end;
+
+procedure TVfsRegistryRoot.DispatchMove(ARoute: TVfsTransferRoute;
+  const AReason, AFromURI, AToURI: string; ACancel: IJobCancelToken;
+  AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
+  AOverwrite, APreserveTimestamps: Boolean);
+begin
+  case ARoute of
     vtrNotSupported, vtrZip:
-      QueueVfsNotSupported(AOnDone, AFromURI, Reason);
+      QueueVfsNotSupported(AOnDone, AFromURI, AReason);
     vtrFile:
       FFile.MoveAsync(AFromURI, AToURI, ACancel, AOnProgress, AOnDone,
         AOverwrite, APreserveTimestamps);
@@ -1464,7 +1666,7 @@ begin
       CopyViaTemp(AFromURI, AToURI, ACancel, AOnProgress, AOnDone,
         AOverwrite, APreserveTimestamps, True);
   else
-    QueueVfsNotSupported(AOnDone, AFromURI, Reason);
+    QueueVfsNotSupported(AOnDone, AFromURI, AReason);
   end;
 end;
 

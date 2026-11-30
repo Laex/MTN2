@@ -1637,7 +1637,7 @@ uses
   uPlatformInfo, uPlatformProcess, uPlatformFolders, uPlatformPaths, uImageInfo, uFileClip, uWinFileDragDrop, uStrings, uFileHistory, uChromeRows,
   uExternalTools, uEnvProfiles, uDialogHistory, uCloudFiles, uKeyChord, uConsoleSettings, uZipVfs,
   uCharWidth, uConfigMode, uPluginChrome, uColorPickerControl, uRenameJournal, uConfigLocation,
-  uDialogLiveUpdate, uDualPanelPluginJson;
+  uDialogLiveUpdate, uDualPanelPluginJson, uPlatformFileOps;
 
 const
   cLiveFilterHistory = 'livefilter';
@@ -8310,10 +8310,12 @@ begin
   Side := ActiveWorkspace.State.ActiveSide;
   FPendingSelectName := CleanName;
   FPendingSelectSide := Side;
-{$IFDEF MSWINDOWS}
   // Only the letter case changes: the target "exists" because it is the
   // item itself, so there is no overwrite question.
-  if SameText(FromURI, ToURI) then
+  // The decoded paths are compared as well: a URI spells non-ASCII letters as
+  // escaped bytes, which differ between the two cases.
+  if PlatformIsCaseOnlyRename(FromURI, ToURI) or
+    PlatformIsCaseOnlyRename(FileUriToPath(FromURI), FileUriToPath(ToURI)) then
   begin
     RunAfterShellRelease([FromURI],
       procedure
@@ -8322,7 +8324,6 @@ begin
       end);
     Exit;
   end;
-{$ENDIF}
   // An existing target goes through a move job so the usual overwrite
   // question is asked instead of replacing it silently.
   FVfs.ExistsAsync(ToURI, nil,

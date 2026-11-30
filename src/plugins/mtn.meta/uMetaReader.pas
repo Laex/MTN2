@@ -35,7 +35,8 @@ implementation
 
 uses
   System.SysUtils, System.Classes, uMetaFormat
-  {$IFDEF MSWINDOWS}, uMetaPeVersion{$ENDIF};
+  {$IFDEF MSWINDOWS}, uMetaPeVersion{$ENDIF},
+  uSourceStream;
 
 // Up to ACount bytes from AOffset; fewer at the end of the file.
 function ReadBytesAt(const APath: string; AOffset: Int64; ACount: Integer): TBytes;
@@ -44,7 +45,7 @@ var
   Got: Integer;
 begin
   Result := nil;
-  Stream := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+  Stream := TSourceStream.Create(APath, fmOpenRead or fmShareDenyNone);
   try
     if (AOffset < 0) or (AOffset > Stream.Size) then
       Exit;
@@ -61,7 +62,7 @@ function FileSizeOf(const APath: string): Int64;
 var
   Stream: TFileStream;
 begin
-  Stream := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+  Stream := TSourceStream.Create(APath, fmOpenRead or fmShareDenyNone);
   try
     Result := Stream.Size;
   finally

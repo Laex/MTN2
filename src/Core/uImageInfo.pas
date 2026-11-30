@@ -19,7 +19,8 @@ function ReadImagePixelSize(const APath: string; out AWidth, AHeight: Integer): 
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.Math, uVfsTypes;
+  System.SysUtils, System.Classes, System.Math, uVfsTypes,
+  uSourceStream;
 
 function IsOverlayImageExtension(const AExt: string): Boolean;
 var
@@ -82,7 +83,7 @@ begin
   AWidth := 0;
   AHeight := 0;
   try
-    FS := TFileStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
+    FS := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
     try
       N := Integer(Min(FS.Size, cMaxHeader));
       SetLength(B, N);

@@ -53,7 +53,8 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
-  System.Generics.Defaults, uPlatformInfo, uPlatformFileOps, uFileRecycleBin, uVfsUtils, uPlatformUpdate, uPlatformPaths;
+  System.Generics.Defaults, uPlatformInfo, uPlatformFileOps, uFileRecycleBin, uVfsUtils, uPlatformUpdate, uPlatformPaths, uCopiedSource,
+  uSourceStream;
 
 type
   TVfsEntryComparer = class(TComparer<TVfsEntry>)
@@ -112,9 +113,6 @@ begin
         Done(Text, Enc, Err);
     end);
 end;
-
-const
-  cWriteBackupLimit = 64 * 1024 * 1024; // larger files are rewritten without a safety copy
 
 procedure QueueProgress(AOnProgress: TVfsProgressCallback; ADone, ATotal: Int64;
   const AName: string; AItemDone: Int64 = 0; AItemTotal: Int64 = 0;
@@ -188,6 +186,34 @@ begin
   Result := SameText(Copy(NormDst, 1, Length(NormSrc)), NormSrc);
 end;
 
+function SameObjectError(const ADst: string): TVfsError;
+begin
+  Result := TVfsError.Make(vecInvalidURI,
+    'Source and destination are the same item', PathToFileUri(ADst));
+end;
+
+// True when ADst, or a folder above it, is ASrc itself reached by any name.
+// Writing there overwrites the source or walks into the copy being made.
+function LeadsIntoSource(const ASrc, ADst: string): Boolean;
+var
+  Node, Parent: string;
+begin
+  // A file cannot be one of the folders above the destination; looking only at
+  // the destination itself saves round trips on a network share.
+  if not LocalPathIsDirectory(ASrc) then
+    Exit(PlatformIsSameFileObject(ASrc, ADst));
+  Node := ExcludeTrailingPathDelimiter(ADst);
+  repeat
+    if PlatformIsSameFileObject(ASrc, Node) then
+      Exit(True);
+    Parent := ExtractFileDir(Node);
+    if Parent = Node then
+      Break;
+    Node := Parent;
+  until Node = '';
+  Result := False;
+end;
+
 procedure VerifyCopiedFile(const ASrc, ADst: string; AExpectedSize: Int64;
   AStrict: Boolean; var AError: TVfsError);
 var
@@ -233,42 +259,44 @@ procedure VerifyCopiedTree(const ASrc, ADst: string;
   var AError: TVfsError; ATolerateMissing: Boolean = False);
 var
   SR: TSearchRec;
-  Code: Integer;
+  Items: TArray<TSearchRec>;
+  ListError: TVfsError;
   ChildSrc, ChildDst: string;
 begin
   if AError.Code <> vecOk then
     Exit;
   if not LocalPathIsDirectory(ADst) then
   begin
-    AError := TVfsError.Make(vecIOError,
-      'Copy verification failed: destination folder missing', PathToFileUri(ADst));
+    // The copied folder itself may have been skipped.
+    if not ATolerateMissing then
+      AError := TVfsError.Make(vecIOError,
+        'Copy verification failed: destination folder missing', PathToFileUri(ADst));
     Exit;
   end;
-  Code := FindFirst(WinApiPath(SafeCombinePath(ASrc, '*')), faAnyFile, SR);
-  try
-    while Code = 0 do
+  ListError := TVfsError.Ok;
+  if not TryListFolder(ASrc, Items, ListError) then
+  begin
+    // With something skipped the source stays, so an unread folder loses nothing.
+    if not ATolerateMissing then
+      AError := ListError;
+    Exit;
+  end;
+  for SR in Items do
+  begin
+    ChildSrc := SafeCombinePath(ASrc, SR.Name);
+    ChildDst := SafeCombinePath(ADst, SR.Name);
+    if (SR.Attr and faDirectory) <> 0 then
     begin
-      if (SR.Name <> '.') and (SR.Name <> '..') then
-      begin
-        ChildSrc := SafeCombinePath(ASrc, SR.Name);
-        ChildDst := SafeCombinePath(ADst, SR.Name);
-        if (SR.Attr and faDirectory) <> 0 then
-        begin
-          // A folder whose files were all skipped after errors is not created.
-          if not ATolerateMissing or LocalPathIsDirectory(ChildDst) then
-            VerifyCopiedTree(ChildSrc, ChildDst, AError, ATolerateMissing);
-        end
-        // A file the user chose to skip after a copy error is legitimately
-        // absent from the destination.
-        else if not ATolerateMissing or TFile.Exists(WinApiPath(ChildDst)) then
-          VerifyCopiedFile(ChildSrc, ChildDst, SR.Size, False, AError);
-        if AError.Code <> vecOk then
-          Exit;
-      end;
-      Code := FindNext(SR);
-    end;
-  finally
-    System.SysUtils.FindClose(SR);
+      // A folder whose files were all skipped after errors is not created.
+      if not ATolerateMissing or LocalPathIsDirectory(ChildDst) then
+        VerifyCopiedTree(ChildSrc, ChildDst, AError, ATolerateMissing);
+    end
+    // A file the user chose to skip after a copy error is legitimately
+    // absent from the destination.
+    else if not ATolerateMissing or TFile.Exists(WinApiPath(ChildDst)) then
+      VerifyCopiedFile(ChildSrc, ChildDst, SR.Size, False, AError);
+    if AError.Code <> vecOk then
+      Exit;
   end;
 end;
 
@@ -430,9 +458,9 @@ begin
   Done := 0;
   Mismatch := False;
   try
-    SrcStream := TFileStream.Create(WinApiPath(ASrc), fmOpenRead or fmShareDenyNone);
+    SrcStream := TSourceStream.Create(WinApiPath(ASrc), fmOpenRead or fmShareDenyNone);
     try
-      DstStream := TFileStream.Create(WinApiPath(AWritePath), fmOpenRead or fmShareDenyNone);
+      DstStream := TSourceStream.Create(WinApiPath(AWritePath), fmOpenRead or fmShareDenyNone);
       try
         while (Done < ALength) and not Mismatch do
         begin
@@ -534,6 +562,65 @@ begin
   PreserveFileAttributes(ASrc, ADst);
 end;
 
+// Marks of where a file came from, which a file system without extra streams
+// drops without loss of the user's data.
+function IsDisposableStream(const AName: string): Boolean;
+begin
+  Result := SameText(AName, 'Zone.Identifier') or SameText(AName, 'SmartScreen');
+end;
+
+procedure FlushToDisk(AStream: THandleStream);
+begin
+  if not PlatformFlushFile(AStream.Handle) then
+    RaiseLastOSError;
+end;
+
+// Copies what the source holds besides its content. Where the destination has
+// no room for it, a copy leaves it in the source; a move fails, so that the
+// source stays.
+procedure CopyExtraStreams(const ASrc, AWritePath: string; ADest: THandleStream;
+  ADurable: Boolean);
+var
+  Names: TArray<string>;
+  Name: string;
+  FromStream, ToStream: TFileStream;
+begin
+  if not PlatformFileStreams(ASrc, Names) then
+  begin
+    if ADurable then
+      raise EInOutError.Create('Cannot list the data streams of the source file');
+    Exit;
+  end;
+  if Length(Names) = 0 then
+    Exit;
+  if not PlatformKeepsStreams(ADest.Handle) then
+  begin
+    for Name in Names do
+      if ADurable and not IsDisposableStream(Name) then
+        raise EInOutError.CreateFmt(
+          'The destination cannot keep the data stream %s, so the file stays ' +
+          'in the source', [Name]);
+    Exit;
+  end;
+  for Name in Names do
+  begin
+    FromStream := TSourceStream.Create(WinApiPath(ASrc) + ':' + Name,
+      fmOpenRead or fmShareDenyNone);
+    try
+      ToStream := TFileStream.Create(WinApiPath(AWritePath) + ':' + Name, fmCreate);
+      try
+        ToStream.CopyFrom(FromStream, 0);
+        if ADurable then
+          FlushToDisk(ToStream);
+      finally
+        ToStream.Free;
+      end;
+    finally
+      FromStream.Free;
+    end;
+  end;
+end;
+
 procedure CopyFileWithProgress(const ASrc, ADst: string; ACancel: IJobCancelToken;
   AOnProgress: TVfsProgressCallback; var AError: TVfsError;
   AOverwrite: Boolean = False; APreserveTimestamps: Boolean = False;
@@ -566,7 +653,14 @@ begin
           PathToFileUri(ADst));
         Exit;
       end;
-      Src := TFileStream.Create(WinApiPath(ASrc), fmOpenRead or fmShareDenyNone);
+      // A link inside either tree can make a child resolve to its own source;
+      // reporting success would let a move delete the only copy.
+      if (AOverwrite or AAppend) and PlatformIsSameFileObject(ASrc, ADst) then
+      begin
+        AError := SameObjectError(ADst);
+        Exit;
+      end;
+      Src := TSourceStream.Create(WinApiPath(ASrc), fmOpenRead or fmShareDenyNone);
       if AAppend and TFile.Exists(WinApiPath(ADst)) then
       begin
         // The existing file is the user's data: it is extended in place and
@@ -587,6 +681,13 @@ begin
         ReportTotal := Total;
       Copied := PumpCopyBytes(Src, Dst, ASrc, ADst, ACancel, AOnProgress,
         ABaseDoneBytes, ReportTotal, Total, AError);
+      if AError.Code = vecOk then
+      begin
+        if DstCreated then
+          CopyExtraStreams(ASrc, WritePath, Dst, JobDurableCopy(ACancel));
+        if JobDurableCopy(ACancel) then
+          FlushToDisk(Dst);
+      end;
     except
       // A single unreadable or unwritable file must stay a per-file error
       // carrying its own path, not an exception unwinding out of the caller's
@@ -610,61 +711,6 @@ begin
   // A source that shrank during the copy ends the file where it now ends.
   FinishCopiedFile(ASrc, ADst, WritePath, Copied, Total, DstCreated, Staged,
     APreserveTimestamps, ACancel, AError);
-end;
-
-// Asks the job's resolver what to do with a file that already exists at the
-// destination. Without a resolver nothing changes and the caller's overwrite
-// flag decides. Skip is reported as vecAlreadyExists, which CopyTree counts as
-// a skipped item and moves past.
-procedure AskFileConflict(const ASrc: string; var ADst: string;
-  ACancel: IJobCancelToken; var AOverwrite, AAppend: Boolean;
-  var AError: TVfsError);
-var
-  Resolver: TVfsConflictResolver;
-  NewDst: string;
-begin
-  Resolver := JobConflictResolver(ACancel);
-  if not Assigned(Resolver) then
-    Exit;
-  while TFile.Exists(WinApiPath(ADst)) or TDirectory.Exists(WinApiPath(ADst)) do
-  begin
-    if JobCancelRequested(ACancel) then
-    begin
-      AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(ASrc));
-      Exit;
-    end;
-    NewDst := '';
-    case Resolver(ASrc, ADst, NewDst) of
-      vcaOverwrite:
-        begin
-          AOverwrite := True;
-          Exit;
-        end;
-      vcaAppend:
-        begin
-          AAppend := TFile.Exists(WinApiPath(ADst));
-          AOverwrite := not AAppend;
-          Exit;
-        end;
-      vcaSkip:
-        begin
-          AError := TVfsError.Make(vecAlreadyExists, 'Destination already exists',
-            PathToFileUri(ADst));
-          Exit;
-        end;
-      vcaRename:
-        if NewDst <> '' then
-          ADst := NewDst
-        else
-        begin
-          AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(ASrc));
-          Exit;
-        end;
-    else
-      AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(ASrc));
-      Exit;
-    end;
-  end;
 end;
 
 // Waits for AMs milliseconds in short slices so a cancel is noticed promptly.
@@ -745,7 +791,7 @@ procedure CopyTreeChildFile(const AChildSrc: string; var AChildDst: string;
   const AName: string; ASize: Int64; ACancel: IJobCancelToken;
   AOnProgress: TVfsProgressCallback; var ADoneBytes, ATotalBytes: Int64;
   var AAnySkipped: Boolean; var AChildErr: TVfsError; AOverwrite,
-  APreserveTimestamps: Boolean);
+  APreserveTimestamps: Boolean; ANoted: TCopiedSource);
 var
   ChildOverwrite, ChildAppend, ChildSkipped: Boolean;
 begin
@@ -755,6 +801,8 @@ begin
     AskFileConflict(AChildSrc, AChildDst, ACancel, ChildOverwrite, ChildAppend,
       AChildErr);
   ChildSkipped := False;
+  if (AChildErr.Code = vecOk) and Assigned(ANoted) then
+    ANoted.NoteFile(AChildSrc);
   if AChildErr.Code = vecOk then
     CopyTreeFile(AChildSrc, AChildDst, ACancel, AOnProgress, AChildErr,
       ChildOverwrite, APreserveTimestamps, ADoneBytes, ATotalBytes,
@@ -813,12 +861,60 @@ begin
   end;
 end;
 
+// A folder can hold extra data streams of its own. A move fails when they
+// cannot be written, so that the source stays.
+procedure CopyFolderStreams(const ASrc, ADst: string; ADurable: Boolean;
+  var AError: TVfsError);
+var
+  Names: TArray<string>;
+  Name: string;
+  FromStream, ToStream: TFileStream;
+begin
+  if not PlatformFileStreams(ASrc, Names) then
+  begin
+    if ADurable then
+      AError := TVfsError.Make(vecIOError,
+        'Cannot list the data streams of the source folder', PathToFileUri(ASrc));
+    Exit;
+  end;
+  for Name in Names do
+  try
+    FromStream := TSourceStream.Create(WinApiPath(ASrc) + ':' + Name,
+      fmOpenRead or fmShareDenyNone);
+    try
+      ToStream := TFileStream.Create(WinApiPath(ADst) + ':' + Name, fmCreate);
+      try
+        ToStream.CopyFrom(FromStream, 0);
+        if ADurable then
+          FlushToDisk(ToStream);
+      finally
+        ToStream.Free;
+      end;
+    finally
+      FromStream.Free;
+    end;
+  except
+    on E: Exception do
+      if ADurable and not IsDisposableStream(Name) then
+      begin
+        AError := TVfsError.Make(vecIOError, Format(
+          'The data stream %s of a folder was not copied, so the folder stays ' +
+          'in the source', [Name]), PathToFileUri(ASrc));
+        Exit;
+      end;
+  end;
+end;
+
 // Checks a finished tree copy. A folder that already existed is a merge
 // target: a failed check must not delete the files that were there before.
 procedure FinishCopiedTree(const ASrc, ADst: string; ACreatedHere,
-  APreserveTimestamps: Boolean; var AAnySkipped: Boolean; var AError: TVfsError);
+  APreserveTimestamps, ADurable: Boolean; var AAnySkipped: Boolean;
+  var AError: TVfsError);
 begin
   VerifyCopiedTree(ASrc, ADst, AError, AAnySkipped);
+  // Before the times: writing a stream changes them.
+  if AError.Code = vecOk then
+    CopyFolderStreams(ASrc, ADst, ADurable, AError);
   if (AError.Code <> vecOk) and ACreatedHere then
     CleanupFailedCopy(ADst)
   else
@@ -829,13 +925,51 @@ begin
   end;
 end;
 
+// Reads a folder a copy is about to walk. A failure goes to the job's error
+// resolver: retry reads it again, skip leaves the folder uncopied (AError stays
+// vecOk). False when there is nothing to walk.
+function ListSourceFolder(const APath: string; ACancel: IJobCancelToken;
+  out AItems: TArray<TSearchRec>; var AAnySkipped: Boolean;
+  var AError: TVfsError): Boolean;
+var
+  Resolver: TVfsErrorResolver;
+  ListError: TVfsError;
+begin
+  ListError := TVfsError.Ok;
+  while not TryListFolder(APath, AItems, ListError) do
+  begin
+    Resolver := JobErrorResolver(ACancel);
+    if JobCancelRequested(ACancel) or not Assigned(Resolver) then
+    begin
+      AError := ListError;
+      Exit(False);
+    end;
+    case Resolver(ListError) of
+      vcaRetry:
+        ;
+      vcaSkip:
+        begin
+          AAnySkipped := True;
+          JobNoteSkipped(ACancel);
+          Exit(False);
+        end;
+    else
+      begin
+        AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(APath));
+        Exit(False);
+      end;
+    end;
+  end;
+  Result := True;
+end;
+
 procedure CopyTree(const ASrc, ADst: string; ACancel: IJobCancelToken;
   AOnProgress: TVfsProgressCallback; var ADoneBytes, ATotalBytes: Int64;
   var AError: TVfsError; var AAnySkipped: Boolean; AOverwrite: Boolean = False;
-  APreserveTimestamps: Boolean = False);
+  APreserveTimestamps: Boolean = False; ANoted: TCopiedSource = nil);
 var
   SR: TSearchRec;
-  Code: Integer;
+  Items: TArray<TSearchRec>;
   ChildSrc, ChildDst: string;
   ChildErr: TVfsError;
   CreatedHere, IsDir: Boolean;
@@ -867,8 +1001,9 @@ begin
       Exit;
     end;
     CopyTree(ASrc, Stage, ACancel, AOnProgress, ADoneBytes, ATotalBytes, AError,
-      AAnySkipped, True, APreserveTimestamps);
-    if AError.Code = vecOk then
+      AAnySkipped, True, APreserveTimestamps, ANoted);
+    // A skipped source folder leaves no stage, and the file stays.
+    if (AError.Code = vecOk) and TDirectory.Exists(WinApiPath(Stage)) then
     begin
       if not ReplacePathWith(Stage, ADst, MoveMsg) then
       begin
@@ -880,45 +1015,43 @@ begin
       CleanupFailedCopy(Stage);
     Exit;
   end;
+  // Read before the destination is created: a skipped folder must not leave an
+  // empty one behind that looks like its copy.
+  if not ListSourceFolder(ASrc, ACancel, Items, AAnySkipped, AError) then
+    Exit;
   if not TDirectory.Exists(WinApiPath(ADst)) then
   begin
     TDirectory.CreateDirectory(WinApiPath(ADst));
     CreatedHere := True;
   end;
-  Code := FindFirst(WinApiPath(SafeCombinePath(ASrc, '*')), faAnyFile, SR);
-  try
-    while Code = 0 do
+  if Assigned(ANoted) then
+    ANoted.NoteFolder(ASrc);
+  for SR in Items do
+  begin
+    if JobCancelRequested(ACancel) then
     begin
-      if JobCancelRequested(ACancel) then
-      begin
-        AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(ASrc));
-        Exit;
-      end;
-      if (SR.Name <> '.') and (SR.Name <> '..') then
-      begin
-        ChildSrc := SafeCombinePath(ASrc, SR.Name);
-        ChildDst := SafeCombinePath(ADst, SR.Name);
-        ChildErr := TVfsError.Ok;
-        IsDir := (SR.Attr and faDirectory) <> 0;
-        if IsDir then
-          CopyTree(ChildSrc, ChildDst, ACancel, AOnProgress, ADoneBytes, ATotalBytes,
-            ChildErr, AAnySkipped, AOverwrite, APreserveTimestamps)
-        else
-          CopyTreeChildFile(ChildSrc, ChildDst, SR.Name, SR.Size, ACancel,
-            AOnProgress, ADoneBytes, ATotalBytes, AAnySkipped, ChildErr,
-            AOverwrite, APreserveTimestamps);
-        if not ChildCopyAllowsContinue(ChildSrc, ChildDst, SR.Name, IsDir,
-          ChildErr, AOverwrite, ACancel, AOnProgress, ADoneBytes, ATotalBytes,
-          AAnySkipped, AError) then
-          Exit;
-      end;
-      Code := FindNext(SR);
+      AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(ASrc));
+      Exit;
     end;
-  finally
-    System.SysUtils.FindClose(SR);
+    ChildSrc := SafeCombinePath(ASrc, SR.Name);
+    ChildDst := SafeCombinePath(ADst, SR.Name);
+    ChildErr := TVfsError.Ok;
+    IsDir := (SR.Attr and faDirectory) <> 0;
+    if IsDir then
+      CopyTree(ChildSrc, ChildDst, ACancel, AOnProgress, ADoneBytes, ATotalBytes,
+        ChildErr, AAnySkipped, AOverwrite, APreserveTimestamps, ANoted)
+    else
+      CopyTreeChildFile(ChildSrc, ChildDst, SR.Name, SR.Size, ACancel,
+        AOnProgress, ADoneBytes, ATotalBytes, AAnySkipped, ChildErr,
+        AOverwrite, APreserveTimestamps, ANoted);
+    if not ChildCopyAllowsContinue(ChildSrc, ChildDst, SR.Name, IsDir,
+      ChildErr, AOverwrite, ACancel, AOnProgress, ADoneBytes, ATotalBytes,
+      AAnySkipped, AError) then
+      Exit;
   end;
   if AError.Code = vecOk then
-    FinishCopiedTree(ASrc, ADst, CreatedHere, APreserveTimestamps, AAnySkipped,
+    FinishCopiedTree(ASrc, ADst, CreatedHere, APreserveTimestamps,
+      JobDurableCopy(ACancel), AAnySkipped,
       AError);
 end;
 
@@ -1463,6 +1596,8 @@ begin
           else if TDirectory.Exists(WinApiPath(Src)) and IsSameOrDescendantPath(Src, Dst) then
             Err := TVfsError.Make(vecInvalidURI,
               'Cannot copy a folder into itself or its own subfolder', ToURI)
+          else if LeadsIntoSource(Src, Dst) then
+            Err := SameObjectError(Dst)
           else
           begin
             try
@@ -1607,10 +1742,17 @@ procedure CopyDeleteMove(const ASrc, ADst, AFromURI: string; AWasDirectory: Bool
   ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback;
   AOverwrite, APreserve: Boolean; var AErr: TVfsError);
 var
-  DoneBytes, TotalBytes, DeleteDone: Int64;
+  DoneBytes, TotalBytes: Int64;
   AnySkipped, DestWasDir: Boolean;
   DeleteErr: TVfsError;
+  Noted: TCopiedSource;
+  Cancel: IJobCancelToken;
 begin
+  Cancel := ACancel;
+  if Cancel = nil then
+    Cancel := TJobCancelToken.Create;
+  // The source is deleted once the copy is checked.
+  JobRequireDurable(Cancel);
   AnySkipped := False;
   DeleteErr := TVfsError.Ok;
   TotalBytes := EstimateTreeBytes(ASrc, ACancel, AOnProgress);
@@ -1618,47 +1760,50 @@ begin
     TotalBytes := 1;
   DoneBytes := 0;
   DestWasDir := TDirectory.Exists(WinApiPath(ADst));
-  if AWasDirectory then
-    CopyTree(ASrc, ADst, ACancel, AOnProgress, DoneBytes, TotalBytes, AErr,
-      AnySkipped, AOverwrite, APreserve)
-  else
-    CopyFileWithProgress(ASrc, ADst, ACancel, AOnProgress, AErr, AOverwrite, APreserve);
-  if AErr.Code <> vecOk then
-    Exit;
-  if AWasDirectory then
-    VerifyCopiedTree(ASrc, ADst, AErr, AnySkipped)
-  else
-    // Non-strict for the same reason as VerifyCopiedTree: the
-    // strict size check already ran inside the copy itself.
-    VerifyCopiedFile(ASrc, ADst, TFile.GetSize(WinApiPath(ASrc)), False, AErr);
-  if AErr.Code <> vecOk then
-  begin
-    if not DestWasDir then
-      CleanupFailedCopy(ADst);
-    Exit;
-  end;
-  // Skip mode left at least one source item untouched at the destination (see
-  // CopyTree) - it still exists only in Src, so deleting Src here (the whole
-  // point of Move) would lose it. Leave the whole source tree in place
-  // instead; the merge itself already succeeded for everything copied.
-  if AWasDirectory and AnySkipped then
-    Exit;
+  Noted := TCopiedSource.Create;
   try
     if AWasDirectory then
+      CopyTree(ASrc, ADst, Cancel, AOnProgress, DoneBytes, TotalBytes, AErr,
+        AnySkipped, AOverwrite, APreserve, Noted)
+    else
     begin
-      // The copy is verified, so the source goes regardless of a cancel
-      // request: stopping half way would leave a duplicate tree behind. A link
-      // inside the tree is removed as a node, never walked into.
-      DeleteDone := 0;
-      DeleteTree(ASrc, nil, nil, DeleteDone, 1, DeleteErr, AnySkipped);
+      Noted.NoteFile(ASrc);
+      CopyFileWithProgress(ASrc, ADst, Cancel, AOnProgress, AErr, AOverwrite,
+        APreserve);
+    end;
+    if AErr.Code <> vecOk then
+      Exit;
+    if AWasDirectory then
+      VerifyCopiedTree(ASrc, ADst, AErr, AnySkipped)
+    else
+      // Non-strict for the same reason as VerifyCopiedTree: the
+      // strict size check already ran inside the copy itself.
+      VerifyCopiedFile(ASrc, ADst, TFile.GetSize(WinApiPath(ASrc)), False, AErr);
+    if AErr.Code <> vecOk then
+    begin
+      if not DestWasDir then
+        CleanupFailedCopy(ADst);
+      Exit;
+    end;
+    // Skip mode left at least one source item untouched at the destination (see
+    // CopyTree) - it still exists only in Src, so deleting Src here (the whole
+    // point of Move) would lose it. Leave the whole source tree in place
+    // instead; the merge itself already succeeded for everything copied.
+    if AWasDirectory and AnySkipped then
+      Exit;
+    // The copy is verified, so the source goes regardless of a cancel request:
+    // stopping half way would leave a duplicate tree behind. Only what was
+    // copied and has not changed since is removed.
+    try
+      Noted.Remove(ASrc, DeleteErr);
       if DeleteErr.Code <> vecOk then
         AErr := DeleteErr;
-    end
-    else
-      TFile.Delete(WinApiPath(ASrc));
-  except
-    on E: Exception do
-      AErr := VfsErrorFromException(E, AFromURI);
+    except
+      on E: Exception do
+        AErr := VfsErrorFromException(E, AFromURI);
+    end;
+  finally
+    Noted.Free;
   end;
 end;
 
@@ -1679,11 +1824,14 @@ begin
   // Windows names that differ only in letter case are one item: the
   // rename is a plain in-place move, not a clash with an existing
   // destination.
-{$IFDEF MSWINDOWS}
-  CaseOnly := SameText(Src, Dst) and (Src <> Dst);
-{$ELSE}
-  CaseOnly := False;
-{$ENDIF}
+  CaseOnly := PlatformIsCaseOnlyRename(Src, Dst);
+  // Checked before anything else touches the destination: an empty folder
+  // there is removed, and a copy-and-delete move would delete what it wrote.
+  if not CaseOnly and LeadsIntoSource(Src, Dst) then
+  begin
+    AErr := SameObjectError(Dst);
+    Exit;
+  end;
   CheckMoveRequest(Src, Dst, AFromURI, AToURI, AOverwrite, CaseOnly, AErr);
   if AErr.Code <> vecOk then
     Exit;
@@ -1691,7 +1839,9 @@ begin
   if AErr.Code <> vecOk then
     Exit;
   WasDirectory := TDirectory.Exists(WinApiPath(Src));
-  if CanRenameInPlace(Src, Dst, MergeIntoDir, WasDirectory) then
+  // A case-only rename has one item on both sides, so it is never copied,
+  // whatever the form of the path.
+  if CaseOnly or CanRenameInPlace(Src, Dst, MergeIntoDir, WasDirectory) then
     RenameMove(Src, Dst, AFromURI, CaseOnly, WasDirectory, AOnProgress, AErr)
   else
     CopyDeleteMove(Src, Dst, AFromURI, WasDirectory, ACancel, AOnProgress,
@@ -1766,7 +1916,7 @@ begin
       Format('File too large (max %d KB).', [AMaxBytes div 1024]), AURI);
     Exit;
   end;
-  FS := TFileStream.Create(WinApiPath(Path), fmOpenRead or fmShareDenyNone);
+  FS := TSourceStream.Create(WinApiPath(Path), fmOpenRead or fmShareDenyNone);
   try
     if not JobReadStream(FS, Size, ACancel, ABuf) then
       AErr := TVfsError.Make(vecCancelled, 'Cancelled', AURI);
@@ -1877,10 +2027,6 @@ begin
     var
       Path: string;
       Err: TVfsError;
-      {$WARN SYMBOL_PLATFORM OFF}
-      {$WARN SYMBOL_PLATFORM ON}
-      Bytes, Previous: TBytes;
-      FS: TFileStream;
     begin
       Err := TVfsError.Ok;
       Err.URI := URI;
@@ -1900,36 +2046,7 @@ begin
                 Err := TVfsError.Make(vecAccessDenied, 'File is read-only', URI);
             end;
             if Err.Code = vecOk then
-            begin
-              Bytes := EncodeTextBytes(Text, Encoding);
-              // The file is rewritten in place (links, rights and hard links
-              // stay), so keep its content to put back when the write fails
-              // half way, e.g. on a full disk.
-              Previous := nil;
-              if TFile.Exists(WinApiPath(Path)) and
-                (TFile.GetSize(WinApiPath(Path)) <= cWriteBackupLimit) then
-                try
-                  Previous := TFile.ReadAllBytes(WinApiPath(Path));
-                except
-                  Previous := nil;
-                end;
-              try
-                FS := TFileStream.Create(WinApiPath(Path), fmCreate);
-                try
-                  if Length(Bytes) > 0 then
-                    FS.WriteBuffer(Bytes[0], Length(Bytes));
-                finally
-                  FS.Free;
-                end;
-              except
-                if Length(Previous) > 0 then
-                  try
-                    TFile.WriteAllBytes(WinApiPath(Path), Previous);
-                  except
-                  end;
-                raise;
-              end;
-            end;
+              RewriteFileSafely(Path, EncodeTextBytes(Text, Encoding));
           end;
         end;
       except

@@ -324,7 +324,7 @@ begin
   finally
     Ev.Free;
   end;
-  Assert.IsTrue(Ok, 'the safe entry is extracted');
+  Assert.IsFalse(Ok, 'the entry left out is reported');
   Assert.IsTrue(TFile.Exists(TPath.Combine(Dst, 'ok.txt')), 'safe entry extracted');
   Assert.IsFalse(TFile.Exists(Escaped), 'entry with .. segments is not written outside');
 end;

@@ -24,6 +24,7 @@ uses
   TestEditorColumnBlock in 'TestEditorColumnBlock.pas',
   TestEditorPaging in 'TestEditorPaging.pas',
   TestHexChangedBytes in 'TestHexChangedBytes.pas',
+  TestEditorSaveSafety in 'TestEditorSaveSafety.pas',
   TestEditorSearchEngine in 'TestEditorSearchEngine.pas',
   TestEditorFind in 'TestEditorFind.pas',
   TestEditorScan in 'TestEditorScan.pas',

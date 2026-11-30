@@ -8,6 +8,7 @@
   },
   "msg": {
     "localOnly": "Nur für Dateien und Ordner auf der Festplatte",
+    "exists": "%s ist vorhanden. Zum Ersetzen noch einmal speichern",
     "none": "(leer)"
   }
 }
