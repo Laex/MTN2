@@ -126,6 +126,8 @@ type
       APriority: Integer = cServiceDefaultPriority): Integer;
     /// <summary>Drops the services of APluginId; its open calls end with -32603.</summary>
     procedure UnregisterPlugin(const APluginId: string);
+    /// <summary>Puts equal priorities in the order of the plugin list again.</summary>
+    procedure ApplyPluginOrder;
     /// <summary>Whether AName is a name a plugin may register.</summary>
     class function IsValidName(const AName: string): Boolean; static;
     class function IsReservedName(const AName: string): Boolean; static;
@@ -176,7 +178,7 @@ type
 implementation
 
 uses
-  System.Classes, System.JSON, System.Diagnostics;
+  System.Classes, System.JSON, System.Diagnostics, uPluginOrder;
 
 function SystemClock: UInt64;
 var
@@ -329,16 +331,34 @@ begin
   Provider := TProvider.Create;
   Provider.Info := Info;
   Provider.Handler := AHandler;
-  // Ascending priority; among equal priorities the earlier registration stays first.
+  // Ascending priority, then the plugin list.
   InsertAt := FProviders.Count;
   for I := 0 to FProviders.Count - 1 do
-    if FProviders[I].Info.Priority > APriority then
+    if PluginAskedAfter(FProviders[I].Info.Priority, FProviders[I].Info.PluginId,
+      APriority, APluginId) then
     begin
       InsertAt := I;
       Break;
     end;
   FProviders.Insert(InsertAt, Provider);
   Result := 0;
+end;
+
+procedure TServiceRegistry.ApplyPluginOrder;
+var
+  I, J: Integer;
+begin
+  for I := 1 to FProviders.Count - 1 do
+  begin
+    J := I;
+    while (J > 0) and PluginAskedAfter(
+      FProviders[J - 1].Info.Priority, FProviders[J - 1].Info.PluginId,
+      FProviders[J].Info.Priority, FProviders[J].Info.PluginId) do
+    begin
+      FProviders.Exchange(J - 1, J);
+      Dec(J);
+    end;
+  end;
 end;
 
 procedure TServiceRegistry.UnregisterPlugin(const APluginId: string);

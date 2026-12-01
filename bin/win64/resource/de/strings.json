@@ -681,8 +681,8 @@
       "info": "&Info",
       "add": "&Hinzufügen...",
       "remove": "Ent&fernen",
-      "lbl_keyhint": "Leertaste schaltet das Plugin ein oder aus, Ctrl+Up / Ctrl+Down ändern die Ladereihenfolge.",
-      "lbl_orderhint": "Ein/Aus gilt nach OK; die Ladereihenfolge gilt ab dem nächsten Start.",
+      "lbl_keyhint": "Leertaste schaltet das Plugin ein oder aus, Ctrl+Up / Ctrl+Down ändern die Reihenfolge.",
+      "lbl_orderhint": "Ein/Aus gilt nach OK; die Reihenfolge gilt sofort.",
       "ok": "  OK  ",
       "cancel": "Abbrechen"
     },

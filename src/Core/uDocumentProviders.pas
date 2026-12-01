@@ -47,6 +47,8 @@ type
     /// dialog (already in the user's language).</summary>
     function DescribePlugin(const APluginId: string): TArray<string>;
     procedure UnregisterPlugin(const APluginId: string);
+    /// <summary>Puts equal priorities in the order of the plugin list again.</summary>
+    procedure ApplyPluginOrder;
     /// <summary>Asks the matching providers in order; the first answer other
     /// than dokPass wins. dokPass when none matches or none takes the file.</summary>
     function TryOpen(const AURI: string; AViewOnly: Boolean;
@@ -102,7 +104,7 @@ implementation
 uses
   uStrings,
   System.IOUtils, uShellAssoc,
-  uVfsTypes;
+  uVfsTypes, uPluginOrder;
 
 var
   GLazyLoad: TDocumentLazyLoad;
@@ -135,6 +137,7 @@ type
       AModes: TDocumentModes; AHandler: TDocumentOpenHandler; APriority: Integer = 100);
     function DescribePlugin(const APluginId: string): TArray<string>;
     procedure UnregisterPlugin(const APluginId: string);
+    procedure ApplyPluginOrder;
     function TryOpen(const AURI: string; AViewOnly: Boolean;
       out ARedirectURI: string): TDocumentOpenKind;
     function TryQuickRedirect(const AURI: string; out ARedirectURI: string): Boolean;
@@ -193,18 +196,24 @@ var
   I, J: Integer;
   Tmp: TProviderEntry;
 begin
-  // Lower Priority number = earlier (stable insertion sort).
+  // Lower Priority number = earlier, then the plugin list (stable insertion sort).
   for I := 1 to FEntries.Count - 1 do
   begin
     Tmp := FEntries[I];
     J := I - 1;
-    while (J >= 0) and (FEntries[J].Priority > Tmp.Priority) do
+    while (J >= 0) and PluginAskedAfter(FEntries[J].Priority, FEntries[J].PluginId,
+      Tmp.Priority, Tmp.PluginId) do
     begin
       FEntries[J + 1] := FEntries[J];
       Dec(J);
     end;
     FEntries[J + 1] := Tmp;
   end;
+end;
+
+procedure TDocumentProviderRegistry.ApplyPluginOrder;
+begin
+  SortEntries;
 end;
 
 class function TDocumentProviderRegistry.Matches(const AEntry: TProviderEntry;

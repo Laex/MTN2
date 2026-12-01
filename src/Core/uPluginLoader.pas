@@ -40,7 +40,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.Math, System.Generics.Collections, System.JSON,
-  uVfsTypes, uPluginHostAbi, uVfsCdeclAdapter, uVfsCdeclAdapterV2, uVfsRegistry, uPanelPluginRegistry,
+  uVfsTypes, uPluginHostAbi, uVfsCdeclAdapter, uVfsCdeclAdapterV2, uVfsRegistry, uPanelPluginRegistry, uPluginOrder,
   uKeymap, uKeymapRegistry, uMenuRegistry, uCommandRegistry, uPluginInputChord, uDocumentProviders, uPluginUi,
   uPluginChrome, uRowDecorations, uDriveItems, uPluginSettings, uPluginSurface, uPluginServices, uPluginHighlight,
   uPluginManifest, uPluginPermissions, uPluginVfs, uPluginColumns, uPluginSaver, uScreenSaver,
@@ -118,6 +118,7 @@ type
     function IsOverrideAllowed(const APluginId: string): Boolean;
     function IsDisabled(const APluginId: string): Boolean;
     procedure SortCatalogByOrder;
+    procedure ApplyCatalogOrder;
     procedure UnloadAt(AIndex: Integer);
     procedure GrantManifestOverrides(const APluginId: string;
       const AManifest: TPluginManifest);
@@ -144,13 +145,13 @@ type
     /// or loaded afterwards; SetPluginEnabled changes it on the fly.</summary>
     procedure SetDisabledPlugins(const AIds: TArray<string>);
     function DisabledPlugins: TArray<string>;
-    /// <summary>The load order the user set: plugin ids, first loaded first.
+    /// <summary>The order the user set: plugin ids, first loaded first.
     /// CatalogPlugins puts the plugins in this order (those not listed follow, in
-    /// folder order); with equal priorities the plugin loaded first is asked first.</summary>
+    /// folder order); with equal priorities the plugin higher in it is asked
+    /// first, whenever it was loaded.</summary>
     procedure SetPluginOrder(const AIds: TArray<string>);
     /// <summary>Moves a plugin of the catalog ADelta places up (negative) or down.
-    /// The catalog order changes now - plugins not loaded yet follow it - while
-    /// plugins already loaded keep their registrations until the next start.
+    /// Loading and asking follow the new order at once, for loaded plugins too.
     /// False when the id is unknown or the move would leave the list.</summary>
     function MovePlugin(const APluginId: string; ADelta: Integer): Boolean;
     /// <summary>Switches a plugin off (it is unloaded now) or on (it is loaded
@@ -1847,6 +1848,7 @@ begin
   for J := 0 to FCatalog.Count - 1 do
     Ids[J] := FCatalog[J].PluginId;
   FOrder := Ids;
+  ApplyCatalogOrder;
   Result := True;
 end;
 
@@ -2426,6 +2428,18 @@ begin
   end;
 end;
 
+// Registries ask plugins of equal priority in the catalog order, also those
+// registered before the order changed.
+procedure TPluginLoader.ApplyCatalogOrder;
+begin
+  SetPluginRanks(CatalogPluginIds);
+  CommandRegistry.ApplyPluginOrder;
+  DocumentProviders.ApplyPluginOrder;
+  GlobalVfsRegistry.ApplyPluginOrder;
+  PanelPluginRegistry.ApplyPluginOrder;
+  ServiceRegistry.ApplyPluginOrder;
+end;
+
 procedure TPluginLoader.CatalogPlugins(const ADir: string);
 var
   PluginDir, PluginId: string;
@@ -2480,6 +2494,7 @@ begin
     FCatalog.Add(E);
   end;
   SortCatalogByOrder;
+  ApplyCatalogOrder;
   for I := 0 to FCatalog.Count - 1 do
     if FCatalog[I].Declarative and not FCatalog[I].Disabled then
       DeclareRegistrations(FCatalog[I]);

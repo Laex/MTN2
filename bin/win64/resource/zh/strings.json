@@ -680,8 +680,8 @@
       "info": "信息(&I)",
       "add": "添加...(&A)",
       "remove": "删除(&R)",
-      "lbl_keyhint": "空格键启用或停用插件, Ctrl+Up / Ctrl+Down 调整加载顺序。",
-      "lbl_orderhint": "启用和停用在按\"确定\"后生效; 加载顺序在下次启动时生效。",
+      "lbl_keyhint": "空格键启用或停用插件, Ctrl+Up / Ctrl+Down 调整顺序。",
+      "lbl_orderhint": "启用和停用在按\"确定\"后生效; 顺序立即生效。",
       "ok": "  确定  ",
       "cancel": "取消"
     },

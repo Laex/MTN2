@@ -70,6 +70,8 @@ type
     /// dialog (already in the user's language).</summary>
     function DescribePlugin(const APluginId: string): TArray<string>;
     procedure UnregisterPlugin(const APluginId: string);
+    /// <summary>Puts equal priorities in the order of the plugin list again.</summary>
+    procedure ApplyPluginOrder;
     function IsPluginOwned(const AURI: string): Boolean;
     /// <summary>Id of the plugin whose backend serves AURI; '' for a built-in
     /// backend or when none matches.</summary>
@@ -132,6 +134,7 @@ type
     function IsOverrideGranted(const APluginId, AKey: string): Boolean;
     function DescribePlugin(const APluginId: string): TArray<string>;
     procedure UnregisterPlugin(const APluginId: string);
+    procedure ApplyPluginOrder;
     function IsPluginOwned(const AURI: string): Boolean;
     function PluginIdOf(const AURI: string): string;
     function Resolve(const AURI: string): IVirtualFileSystem;
@@ -253,7 +256,7 @@ uses
   uStrings,
   System.IOUtils, System.SyncObjs, System.Math, System.StrUtils,
   uFileVfs, uZipVfs, uFindVfs, uSysFoldersVfs, uRecycleBinVfs, uWorkspaceVfs,
-  uSftpVfs, uCopiedSource, uPlatformPaths, uSharedPlace, uVfsUtils, uPlatformFileOps;
+  uSftpVfs, uCopiedSource, uPlatformPaths, uSharedPlace, uVfsUtils, uPlatformFileOps, uPluginOrder;
 
 var
   GEnsureScheme: TVfsLazyLoadFunc;
@@ -700,12 +703,14 @@ var
   I, J: Integer;
   Tmp: TEntry;
 begin
-  // Lower Priority number = earlier match (stable insertion sort).
+  // Lower Priority number = earlier match, then the plugin list (stable
+  // insertion sort).
   for I := 1 to FEntries.Count - 1 do
   begin
     Tmp := FEntries[I];
     J := I - 1;
-    while (J >= 0) and (FEntries[J].Priority > Tmp.Priority) do
+    while (J >= 0) and PluginAskedAfter(FEntries[J].Priority, FEntries[J].PluginId,
+      Tmp.Priority, Tmp.PluginId) do
     begin
       FEntries[J + 1] := FEntries[J];
       Dec(J);
@@ -725,13 +730,20 @@ begin
   begin
     Tmp := FArchiveExts[I];
     J := I - 1;
-    while (J >= 0) and (FArchiveExts[J].Priority > Tmp.Priority) do
+    while (J >= 0) and PluginAskedAfter(FArchiveExts[J].Priority, FArchiveExts[J].PluginId,
+      Tmp.Priority, Tmp.PluginId) do
     begin
       FArchiveExts[J + 1] := FArchiveExts[J];
       Dec(J);
     end;
     FArchiveExts[J + 1] := Tmp;
   end;
+end;
+
+procedure TVfsRegistry.ApplyPluginOrder;
+begin
+  SortByPriority;
+  SortArchiveExtsByPriority;
 end;
 
 procedure TVfsRegistry.Register(const AId: string; APred: TVfsUriPredicate;

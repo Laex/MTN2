@@ -27,10 +27,12 @@ type
     /// dialog (already in the user's language).</summary>
     function DescribePlugin(const APluginId: string): TArray<string>;
     procedure UnregisterPlugin(const APluginId: string);
+    /// <summary>Puts equal priorities in the order of the plugin list again.</summary>
+    procedure ApplyPluginOrder;
     function ResolvePlugin(const AURI: string): string;
     /// <summary>Adds the activation handler of APluginId for panels showing
     /// AScheme ("file" for local folders). A plugin's second handler for the
-    /// same scheme replaces its first. Handlers run in registration order.</summary>
+    /// same scheme replaces its first. Handlers run in the order of the plugin list.</summary>
     procedure RegisterActivateHandler(const APluginId, AScheme: string;
       AHandler: TPanelActivateHandler);
     /// <summary>Asks the handlers of the panel's scheme; True when one handled
@@ -55,12 +57,14 @@ type
       FEntries: TList<TPluginEntry>;
       FActivate: TList<TActivateEntry>;
     procedure SortByPriority;
+    procedure SortActivateHandlers;
   public
     constructor Create;
     destructor Destroy; override;
     procedure RegisterPlugin(const APluginId, AScheme: string; APriority: Int64 = 100);
     function DescribePlugin(const APluginId: string): TArray<string>;
     procedure UnregisterPlugin(const APluginId: string);
+    procedure ApplyPluginOrder;
     function ResolvePlugin(const AURI: string): string;
     procedure RegisterActivateHandler(const APluginId, AScheme: string;
       AHandler: TPanelActivateHandler);
@@ -72,7 +76,7 @@ function PanelPluginRegistry: IPanelPluginRegistry;
 implementation
 
 uses
-  uStrings;
+  uStrings, uPluginOrder;
 
 constructor TPanelPluginRegistry.Create;
 begin
@@ -117,6 +121,7 @@ begin
       Exit;
     end;
   FActivate.Add(E);
+  SortActivateHandlers;
 end;
 
 function TPanelPluginRegistry.TryActivate(const APanelURI, ARowURI: string;
@@ -149,18 +154,42 @@ var
   I, J: Integer;
   Tmp: TPluginEntry;
 begin
-  // Lower Priority number = earlier match (stable insertion sort) -
+  // Lower Priority number = earlier match, then the plugin list (stable
+  // insertion sort) -
   // mirrors TVfsRegistry.SortByPriority in uVfsRegistry.pas.
   for I := 1 to FEntries.Count - 1 do
   begin
     Tmp := FEntries[I];
     J := I - 1;
-    while (J >= 0) and (FEntries[J].Priority > Tmp.Priority) do
+    while (J >= 0) and PluginAskedAfter(FEntries[J].Priority, FEntries[J].PluginId,
+      Tmp.Priority, Tmp.PluginId) do
     begin
       FEntries[J + 1] := FEntries[J];
       Dec(J);
     end;
     FEntries[J + 1] := Tmp;
+  end;
+end;
+
+procedure TPanelPluginRegistry.ApplyPluginOrder;
+begin
+  SortByPriority;
+  SortActivateHandlers;
+end;
+
+// Handlers have no priority: the plugin list alone orders them.
+procedure TPanelPluginRegistry.SortActivateHandlers;
+var
+  I, J: Integer;
+begin
+  for I := 1 to FActivate.Count - 1 do
+  begin
+    J := I;
+    while (J > 0) and PluginAskedAfter(0, FActivate[J - 1].PluginId, 0, FActivate[J].PluginId) do
+    begin
+      FActivate.Exchange(J - 1, J);
+      Dec(J);
+    end;
   end;
 end;
 

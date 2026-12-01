@@ -46,7 +46,7 @@ function HostPluginPermissions(AIndex: Integer; out AName: string;
 procedure HostApplyPluginPermissions(AIndex: Integer; AOverrideOn: Boolean;
   const AGranted: TArray<Boolean>);
 /// <summary>Moves the plugin of row AIndex ADelta places up (negative) or down in
-/// the load order and remembers it (plugin-order.json in the settings folder).
+/// the list and remembers the order (plugin-order.json in the settings folder).
 /// Plugins loaded later follow the new order; the ones already loaded keep theirs
 /// until the next start. False when the row or the target place does not exist.</summary>
 function HostMovePlugin(AIndex, ADelta: Integer): Boolean;

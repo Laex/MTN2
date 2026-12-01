@@ -113,6 +113,8 @@ type
     /// dialog (already in the user's language).</summary>
     function DescribePlugin(const APluginId: string): TArray<string>;
     procedure UnregisterPlugin(const APluginId: string);
+    /// <summary>Puts equal priorities in the order of the plugin list again.</summary>
+    procedure ApplyPluginOrder;
     /// <summary>Runs the hooks of ACommand. True when one of them handled it.
     /// A hook that runs the command again (directly or not) is not asked a
     /// second time while it is still running.</summary>
@@ -151,7 +153,7 @@ implementation
 uses
   System.IOUtils, System.JSON,
   uStrings,
-  uKeymapRegistry, uVfsUtils;
+  uKeymapRegistry, uVfsUtils, uPluginOrder;
 
 type
   THookEntry = record
@@ -254,6 +256,7 @@ type
     function DescribePlugin(const APluginId: string): TArray<string>;
     function ListCommands: TArray<TPluginCommandInfo>;
     procedure UnregisterPlugin(const APluginId: string);
+    procedure ApplyPluginOrder;
     function TryIntercept(const ACommand, AOrigin: string): Boolean;
     function TryExecute(const ACommandId: string): Boolean;
     function HasCommand(const ACommandId: string): Boolean;
@@ -320,18 +323,24 @@ var
   I, J: Integer;
   Tmp: THookEntry;
 begin
-  // Lower Priority number = earlier (stable insertion sort).
+  // Lower Priority number = earlier, then the plugin list (stable insertion sort).
   for I := 1 to FHooks.Count - 1 do
   begin
     Tmp := FHooks[I];
     J := I - 1;
-    while (J >= 0) and (FHooks[J].Priority > Tmp.Priority) do
+    while (J >= 0) and PluginAskedAfter(FHooks[J].Priority, FHooks[J].PluginId,
+      Tmp.Priority, Tmp.PluginId) do
     begin
       FHooks[J + 1] := FHooks[J];
       Dec(J);
     end;
     FHooks[J + 1] := Tmp;
   end;
+end;
+
+procedure TCommandRegistry.ApplyPluginOrder;
+begin
+  SortHooks;
 end;
 
 procedure TCommandRegistry.RegisterHook(const APluginId, ACommand: string;

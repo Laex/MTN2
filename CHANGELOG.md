@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.14.1 – 2026-12-01
+
+### Fixed
+
+- Between plugins of equal priority, the one higher in the Plugins window is asked first, whichever was loaded first: a viewer that was opened from its menu item no longer takes files ahead of a plugin listed above it. Ctrl+Up and Ctrl+Down apply at once instead of from the next start.
+
 ## v0.5.14 – 2026-12-01
 
 ### New

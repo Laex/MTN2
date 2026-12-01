@@ -32,6 +32,7 @@ type
     [Test] [Category('WindowsOnly')] procedure TestStartupWhenGatesTheStartupLoad;
     [Test] [Category('WindowsOnly')] procedure TestOverridePermissionCanBeChangedAtRuntime;
     [Test] procedure TestLoadOrderFollowsTheUsersList;
+    [Test] procedure TestEqualPrioritiesFollowThePluginList;
   end;
 
 implementation
@@ -63,6 +64,8 @@ uses
   uPluginHostAbi,
   uVfsCdeclAdapter,
   uPluginServices,
+  uPluginServiceHost,
+  uServiceRegistry,
   uPluginLoader;
 
 procedure StageSamplePluginIntoPluginDir(const APluginsRoot: string);
@@ -540,6 +543,113 @@ end;
 procedure TTestPluginLoader.TestOverridesNeedAllowList;
 begin
   TestPluginLoader.TestOverridesNeedAllowList;
+end;
+
+// Plugins are registered here in the order opposite to the list, which is what
+// happens when the lower one was loaded first from its menu item.
+procedure CheckEqualPrioritiesFollowTheList;
+const
+  cExt = '.mtnorder';
+  cService = 'test.order';
+var
+  Root, Asked, Redirect, Scheme: string;
+  Kind: TArchiveExtensionKind;
+
+  procedure Register(const AId: string; APriority: Integer);
+  begin
+    DocumentProviders.RegisterProvider(AId, 't', cExt, [dmView],
+      function(const AURI: string; AViewOnly: Boolean;
+        out ARedirectURI: string): TDocumentOpenKind
+      begin
+        Asked := Asked + 'open-' + AId + ';';
+        Result := dokPass;
+      end, APriority);
+    CommandRegistry.RegisterHook(AId, 'Delete',
+      function(const ACommand, AOrigin: string): Boolean
+      begin
+        Asked := Asked + 'hook-' + AId + ';';
+        Result := False;
+      end, APriority);
+    GlobalVfsRegistry.RegisterArchiveExtension(AId, cExt, akPluginScheme, APriority, AId);
+    PanelPluginRegistry.RegisterPlugin(AId, 'mtnorder', APriority);
+    PanelPluginRegistry.RegisterActivateHandler(AId, 'mtnorder',
+      function(const APanelURI, ARowURI: string; AIsDirectory: Boolean): Boolean
+      begin
+        Asked := Asked + 'activate-' + AId + ';';
+        Result := False;
+      end);
+    Assert.AreEqual(0, ServiceRegistry.RegisterService(AId, cService, 1, '{}',
+      function(ACall: Int64; const AMessageJson: string): Boolean
+      begin
+        Result := True;
+      end, APriority), 'the service is accepted');
+  end;
+
+  procedure Check(const AFirst, ASecond, AWhen: string);
+  begin
+    Asked := '';
+    DocumentProviders.TryOpen('file:///C:/Work/a' + cExt, True, Redirect);
+    Assert.AreEqual('open-' + AFirst + ';open-' + ASecond + ';', Asked,
+      'open providers, ' + AWhen);
+    Asked := '';
+    CommandRegistry.TryIntercept('Delete', 'test');
+    Assert.AreEqual('hook-' + AFirst + ';hook-' + ASecond + ';', Asked,
+      'command hooks, ' + AWhen);
+    Assert.IsTrue(GlobalVfsRegistry.TryResolveArchive('a' + cExt, Kind, Scheme));
+    Assert.AreEqual(AFirst, Scheme, 'archive extension, ' + AWhen);
+    Assert.AreEqual(AFirst, PanelPluginRegistry.ResolvePlugin('mtnorder:///'),
+      'panel plugin, ' + AWhen);
+    Assert.AreEqual(AFirst, ServiceRegistry.Providers(cService)[0].PluginId,
+      'services, ' + AWhen);
+  end;
+
+  procedure Unregister(const AId: string);
+  begin
+    DocumentProviders.UnregisterPlugin(AId);
+    CommandRegistry.UnregisterPlugin(AId);
+    GlobalVfsRegistry.UnregisterPlugin(AId);
+    PanelPluginRegistry.UnregisterPlugin(AId);
+    ServiceRegistry.UnregisterPlugin(AId);
+  end;
+
+begin
+  Root := TPath.Combine(TPath.GetTempPath, 'mtn2-plugin-asked-' + IntToStr(Random(MaxInt)));
+  try
+    TDirectory.CreateDirectory(TPath.Combine(Root, 'ordaaa'));
+    TDirectory.CreateDirectory(TPath.Combine(Root, 'ordbbb'));
+    PluginLoader.SetPluginOrder(['ordbbb', 'ordaaa']);
+    PluginLoader.CatalogPlugins(Root);
+
+    Register('ordaaa', 100);
+    Register('ordbbb', 100);
+    Check('ordbbb', 'ordaaa', 'registered against the list');
+    Asked := '';
+    PanelPluginRegistry.TryActivate('mtnorder:///', 'mtnorder:///row', False);
+    Assert.AreEqual('activate-ordbbb;activate-ordaaa;', Asked, 'activation handlers');
+
+    Assert.IsTrue(PluginLoader.MovePlugin('ordaaa', -1), 'moved up');
+    Check('ordaaa', 'ordbbb', 'after a move, without registering again');
+
+    Asked := '';
+    PanelPluginRegistry.TryActivate('mtnorder:///', 'mtnorder:///row', False);
+    Assert.AreEqual('activate-ordaaa;activate-ordbbb;', Asked, 'activation handlers');
+
+    Unregister('ordbbb');
+    Register('ordbbb', 90);
+    Check('ordbbb', 'ordaaa', 'a lower priority number beats the list');
+  finally
+    Unregister('ordaaa');
+    Unregister('ordbbb');
+    PluginLoader.SetPluginOrder([]);
+    PluginLoader.CatalogPlugins(Root);
+    if TDirectory.Exists(Root) then
+      TDirectory.Delete(Root, True);
+  end;
+end;
+
+procedure TTestPluginLoader.TestEqualPrioritiesFollowThePluginList;
+begin
+  CheckEqualPrioritiesFollowTheList;
 end;
 
 procedure TestLoadOrder;

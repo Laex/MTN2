@@ -682,8 +682,8 @@
       "info": "&Info",
       "add": "&Add...",
       "remove": "&Remove",
-      "lbl_keyhint": "Space switches the plugin on or off, Ctrl+Up / Ctrl+Down move it in the load order.",
-      "lbl_orderhint": "On and off apply after OK; the load order applies from the next start.",
+      "lbl_keyhint": "Space switches the plugin on or off, Ctrl+Up / Ctrl+Down move it up or down the list.",
+      "lbl_orderhint": "On and off apply after OK; the order applies at once.",
       "ok": "  OK  ",
       "cancel": "Cancel"
     },

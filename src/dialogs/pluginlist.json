@@ -27,7 +27,7 @@
     },
     {
       "type": "label",
-      "text": "Space switches the plugin on or off, Ctrl+Up / Ctrl+Down move it in the load order.",
+      "text": "Space switches the plugin on or off, Ctrl+Up / Ctrl+Down move it up or down the list.",
       "id": "lbl_keyhint",
       "col": 2,
       "row": 15,
@@ -36,7 +36,7 @@
     },
     {
       "type": "label",
-      "text": "On and off apply after OK; the load order applies from the next start.",
+      "text": "On and off apply after OK; the order applies at once.",
       "id": "lbl_orderhint",
       "col": 2,
       "row": 16,
