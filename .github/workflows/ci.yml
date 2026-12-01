@@ -200,8 +200,19 @@ jobs:
           if ($Zips.Count -ne 2) { throw "expected 2 packages in dist, found $($Zips.Count)" }
           $Zips += @(Get-ChildItem dist -Filter '*-linux-x64.*' | ForEach-Object FullName)
 
+          # A failed request prints nothing, which would read as "no branches"
+          # or "no release": retry it, then stop with the request named.
+          function Read-Gh {
+            foreach ($Try in 1..3) {
+              $Out = & gh @args
+              if ($LASTEXITCODE -eq 0) { return $Out }
+              if ($Try -lt 3) { Start-Sleep -Seconds (5 * $Try) }
+            }
+            throw "gh $($args -join ' ') failed: $LASTEXITCODE"
+          }
+
           # A release needs a commit to tag: seed an empty repository.
-          if ([int](gh api "repos/$env:DEV_REPO/branches" --jq length) -eq 0) {
+          if ([int](Read-Gh api "repos/$env:DEV_REPO/branches" --jq length) -eq 0) {
             $Readme = "# MTN2 development builds`n`nRolling prerelease built from every push to https://github.com/Laex/MTN2. Enable it in MTN2: Help > Updates > Update from the dev channel.`n"
             $B64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Readme))
             gh api -X PUT "repos/$env:DEV_REPO/contents/README.md" -f message='Add README' -f content=$B64 | Out-Null
@@ -209,8 +220,8 @@ jobs:
           }
 
           $Notes = "Development build $env:DEV_VERSION of ${{ github.sha }}.`nNot a release: may be unstable."
-          gh release view dev --repo $env:DEV_REPO *> $null
-          if ($LASTEXITCODE -ne 0) {
+          $Tags = @(Read-Gh release list --repo $env:DEV_REPO --limit 100 --json tagName --jq '.[].tagName')
+          if ($Tags -notcontains 'dev') {
             gh release create dev --repo $env:DEV_REPO --prerelease --latest=false `
               --title 'MTN2 dev' --notes $Notes
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed: $LASTEXITCODE" }
@@ -224,7 +235,7 @@ jobs:
           gh release upload dev @Zips --repo $env:DEV_REPO --clobber
           if ($LASTEXITCODE -ne 0) { throw "gh release upload failed: $LASTEXITCODE" }
           $Keep = $Zips | ForEach-Object { Split-Path $_ -Leaf }
-          foreach ($Old in (gh release view dev --repo $env:DEV_REPO --json assets --jq '.assets[].name')) {
+          foreach ($Old in (Read-Gh release view dev --repo $env:DEV_REPO --json assets --jq '.assets[].name')) {
             if ($Old -and ($Keep -notcontains $Old)) {
               gh release delete-asset dev $Old --repo $env:DEV_REPO --yes
             }
