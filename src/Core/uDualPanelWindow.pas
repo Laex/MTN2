@@ -15051,8 +15051,12 @@ begin
   if OfferPanelLocalChord(AKey, AShift, AKeyChar, Snap.CmdFocused) then
     Exit(True);
   // A plugin blanked this F-key slot for the folder: the key does nothing there.
-  if (AKey >= vkF1) and (AKey <= vkF10) and
-     PluginChrome.IsSchemeKeyDisabled(ActiveFolderUri, AKey, AShift * [ssShift, ssCtrl, ssAlt]) then
+  // Delete is the F8 slot: where the plugin blanked F8 (a service list), the
+  // Delete key does not start a delete job either.
+  if ((AKey >= vkF1) and (AKey <= vkF10) and
+      PluginChrome.IsSchemeKeyDisabled(ActiveFolderUri, AKey, AShift * [ssShift, ssCtrl, ssAlt])) or
+     ((AKey = vkDelete) and not Snap.CmdFocused and
+      PluginChrome.IsSchemeKeyDisabled(ActiveFolderUri, vkF8, AShift * [ssShift, ssCtrl, ssAlt])) then
   begin
     AKey := 0;
     AKeyChar := #0;

@@ -13,6 +13,8 @@ This file describes what changes for the user from version to version: new featu
 - The process list names PID 0 "System Idle Process" instead of "[System Process]".
 - F3 works again in the process and service lists (the keys were disabled in the list root), and F8 ends the selected process.
 - F3 on a process also shows page file usage, page faults, working set limits, its GDI and USER object counts and the list of loaded modules.
+- The service list shows each service as "Display name [id]", and running services are marked with `*` in front of the name. In the State column running services sort ahead of the others.
+- Delete does nothing in the service list, where F8 is already disabled, instead of offering to move a service to the Recycle Bin.
 - The user menu (F2) no longer passes the names of rows from such lists, archives or search results to programs as file names.
 
 ## Dev v0.5.14.1 – 2026-12-01

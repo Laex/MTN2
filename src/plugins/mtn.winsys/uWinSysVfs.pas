@@ -193,7 +193,10 @@ begin
     begin
       Name := EncodeSegment(R.Name);
       Entry := EntryJson(Name, False, 0, 0);
-      AddCell(Entry, 'state', ServiceStateName(R.State));
+      Entry.AddPair('label', ServiceRowLabel(R.Display, R.Name,
+        ServiceStateRole(R.State) = 'ok'));
+      AddCell(Entry, 'state', ServiceStateCell(ServiceStateName(R.State),
+        ServiceStateRole(R.State) = 'ok'));
       AddCell(Entry, 'display', R.Display);
       if R.Pid <> 0 then
         AddNumberCell(Entry, 'pid', R.Pid);

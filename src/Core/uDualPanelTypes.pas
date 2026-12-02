@@ -947,7 +947,10 @@ begin
     end
     else
     begin
-      NameText := Attr.Name;
+      if Attr.DisplayText <> '' then
+        NameText := Attr.DisplayText
+      else
+        NameText := Attr.Name;
       if Attr.IsLink then
         SizeText := '<LINK>'
       else

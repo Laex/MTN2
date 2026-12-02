@@ -197,6 +197,7 @@ begin
           E.ModificationTime := UnixToDateTime(GetInt64('modified'));
           E.AccessTime := UnixToDateTime(GetInt64('accessed'));
           E.TargetURI := GetStr('targetUri');
+          E.DisplayText := GetStr('label');
           E.Extra := ExtraFromJson(Obj.GetValue('extra'));
           List.Add(E);
         end;

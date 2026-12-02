@@ -22,6 +22,7 @@ type
     [Test] procedure TestBinaryIsShownAsHexDumpAndNotWritable;
     [Test] procedure TestTextWithoutTypeLineUsesTheDefaultType;
     [Test] procedure TestFileTimeConvertsToUnixSeconds;
+    [Test] procedure TestServiceRowLabelAndStateCell;
   end;
 
 implementation
@@ -204,6 +205,18 @@ begin
   Assert.AreEqual(Int64(0), FileTimeToUnixSeconds(0));
   Assert.AreEqual(Int64(0), FileTimeToUnixSeconds(116444736000000000));
   Assert.AreEqual(Int64(86400), FileTimeToUnixSeconds(UInt64(116444736000000000) + UInt64(86400) * 10000000));
+end;
+
+procedure TTestWinSysFormat.TestServiceRowLabelAndStateCell;
+begin
+  Assert.AreEqual('* Agent Service [vpnagent]', ServiceRowLabel('Agent Service', 'vpnagent', True));
+  Assert.AreEqual('  Agent Service [vpnagent]', ServiceRowLabel('Agent Service', 'vpnagent', False));
+  Assert.AreEqual('  vpnagent', ServiceRowLabel('', 'vpnagent', False), 'no display name');
+  Assert.AreEqual('* vpnagent', ServiceRowLabel('VPNAgent', 'vpnagent', True), 'display name equals the id');
+  Assert.AreEqual('* Running', ServiceStateCell('Running', True));
+  Assert.AreEqual('Stopped', ServiceStateCell('Stopped', False));
+  Assert.IsTrue(CompareStr(ServiceStateCell('Running', True), 'Paused') < 0,
+    'running sorts ahead of the other states');
 end;
 
 initialization

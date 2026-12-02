@@ -72,6 +72,15 @@ function FileTimeToUnixSeconds(ATicks: UInt64): Int64;
 /// elsewhere.</summary>
 function WinSysErrorText(AErr: Cardinal): string;
 
+/// <summary>The text a service row shows: "Display name [id]", or the id when the
+/// service has no display name of its own. A running service starts with "* ",
+/// the others with two spaces, so the names stay aligned.</summary>
+function ServiceRowLabel(const ADisplay, AName: string; ARunning: Boolean): string;
+
+/// <summary>The State cell of a service: running ones start with "* " so they stand
+/// out without the row colors, and sort ahead of the other states.</summary>
+function ServiceStateCell(const AStateName: string; ARunning: Boolean): string;
+
 implementation
 
 uses
@@ -151,6 +160,26 @@ begin
     Result := Result + ASegment[I];
     Inc(I);
   end;
+end;
+
+function ServiceRowLabel(const ADisplay, AName: string; ARunning: Boolean): string;
+begin
+  if (ADisplay = '') or SameText(ADisplay, AName) then
+    Result := AName
+  else
+    Result := ADisplay + ' [' + AName + ']';
+  if ARunning then
+    Result := '* ' + Result
+  else
+    Result := '  ' + Result;
+end;
+
+function ServiceStateCell(const AStateName: string; ARunning: Boolean): string;
+begin
+  if ARunning then
+    Result := '* ' + AStateName
+  else
+    Result := AStateName;
 end;
 
 function MakeProcessName(const AExe: string; APid: Cardinal): string;

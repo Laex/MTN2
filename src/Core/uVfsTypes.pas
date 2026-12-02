@@ -43,6 +43,10 @@ type
     AccessTime: TDateTime;
     /// <summary>When set, panel row URI uses this instead of Join(dir, Name).</summary>
     TargetURI: string;
+    /// <summary>Text the panel row shows in place of Name (a plugin's service
+    /// list shows "Display name [id]"); '' shows Name. The row still addresses
+    /// the entry by Name.</summary>
+    DisplayText: string;
     /// <summary>Alt+F7 content-search hit info (find:// backend only; 0/''
     /// everywhere else - MatchSnippet is a managed field so it is always
     /// safely '' by default even where nothing sets it explicitly).</summary>
