@@ -149,12 +149,16 @@ begin
   Assert.AreEqual(Cardinal(0), ListProcesses(Rows));
   Found := False;
   for R in Rows do
+  begin
+    if R.Pid = 0 then
+      Assert.AreEqual('System Idle Process', R.Exe, 'PID 0 is the idle process');
     if R.Pid = GetCurrentProcessId then
     begin
       Found := True;
       Assert.IsTrue(R.WorkingSet > 0, 'working set of this process');
       Assert.IsTrue(R.Started > 0, 'start time of this process');
     end;
+  end;
   Assert.IsTrue(Found);
 end;
 
@@ -165,6 +169,10 @@ begin
   Assert.AreEqual(Cardinal(0), ProcessInfoText(GetCurrentProcessId, Text));
   Assert.IsTrue(Pos('PID:             ' + UIntToStr(GetCurrentProcessId), Text) > 0);
   Assert.IsTrue(Pos('Working set:', Text) > 0);
+  Assert.IsTrue(Pos('GDI objects:', Text) > 0, 'GDI count');
+  Assert.IsTrue(Pos('USER objects:', Text) > 0, 'USER count');
+  Assert.IsTrue(Pos('Loaded modules:', Text) > 0, 'module list');
+  Assert.IsTrue(Pos('kernel32.dll', LowerCase(Text)) > 0, 'kernel32 among modules');
 end;
 
 procedure TTestWinSysSystem.TestProcessCannotTerminateItself;

@@ -36,8 +36,14 @@ function QueryImageName(AProcess: THandle; AFlags: DWORD; AName: PWideChar;
   var ASize: DWORD): BOOL; stdcall;
   external kernel32 name 'QueryFullProcessImageNameW';
 
+function EnumModulesEx(AProcess: THandle; AModules: PHMODULE; ASize: DWORD;
+  var ANeeded: DWORD; AFilter: DWORD): BOOL; stdcall;
+  external 'psapi.dll' name 'EnumProcessModulesEx';
+
 const
   PROCESS_QUERY_LIMITED_INFORMATION = $1000;
+  // Both 32-bit and 64-bit modules of the target process.
+  LIST_MODULES_ALL = 3;
 
 function FileTimeTicks(const AFt: TFileTime): UInt64;
 begin
@@ -100,7 +106,11 @@ begin
       Row.ParentPid := Entry.th32ParentProcessID;
       Row.Threads := Entry.cntThreads;
       Row.Exe := Entry.szExeFile;
-      if Row.Pid <> 0 then
+      // Toolhelp reports PID 0 as "[System Process]"; it is the idle thread
+      // accounting, and PID 4 is the real System process.
+      if Row.Pid = 0 then
+        Row.Exe := 'System Idle Process'
+      else
         FillDetails(Row);
       if Row.Exe = '' then
         Row.Exe := '[unknown]';
@@ -149,9 +159,57 @@ begin
   end;
 end;
 
+// Full paths of the modules loaded into the process, one per line; empty when
+// the process cannot be opened for reading.
+function ModuleListText(APid: Cardinal): string;
+var
+  H: THandle;
+  Mods: array of HMODULE;
+  Needed: DWORD;
+  I, Count: Integer;
+  Name: array[0..MAX_PATH * 4] of WideChar;
+  Len: DWORD;
+  SB: TStringBuilder;
+begin
+  Result := '';
+  H := OpenProcess(PROCESS_QUERY_INFORMATION or PROCESS_VM_READ, False, APid);
+  if H = 0 then
+    Exit;
+  try
+    SetLength(Mods, 1024);
+    Needed := 0;
+    if not EnumModulesEx(H, @Mods[0], Length(Mods) * SizeOf(HMODULE),
+      Needed, LIST_MODULES_ALL) then
+      Exit;
+    if Needed > DWORD(Length(Mods) * SizeOf(HMODULE)) then
+    begin
+      SetLength(Mods, Needed div SizeOf(HMODULE));
+      if not EnumModulesEx(H, @Mods[0], Length(Mods) * SizeOf(HMODULE),
+        Needed, LIST_MODULES_ALL) then
+        Exit;
+    end;
+    Count := Needed div SizeOf(HMODULE);
+    SB := TStringBuilder.Create;
+    try
+      for I := 0 to Count - 1 do
+      begin
+        Len := GetModuleFileNameEx(H, Mods[I], @Name[0], Length(Name));
+        if Len > 0 then
+          SB.Append(PWideChar(@Name[0])).Append(#10);
+      end;
+      Result := SB.ToString;
+    finally
+      SB.Free;
+    end;
+  finally
+    CloseHandle(H);
+  end;
+end;
+
 function ProcessInfoText(APid: Cardinal; out AText: string): Cardinal;
 var
   Rows: TProcRows;
+  Modules: string;
   Row, R: TProcRow;
   Found: Boolean;
   H: THandle;
@@ -208,6 +266,8 @@ begin
           Lines.Append('Session:         ').Append(UIntToStr(Session)).Append(#10);
         if GetProcessHandleCount(H, Handles) then
           Lines.Append('Handles:         ').Append(UIntToStr(Handles)).Append(#10);
+        Lines.Append('GDI objects:     ').Append(UIntToStr(GetGuiResources(H, GR_GDIOBJECTS))).Append(#10);
+        Lines.Append('USER objects:    ').Append(UIntToStr(GetGuiResources(H, GR_USEROBJECTS))).Append(#10);
         FillChar(Mem, SizeOf(Mem), 0);
         Mem.cb := SizeOf(Mem);
         if GetProcessMemoryInfo(H, PPROCESS_MEMORY_COUNTERS(@Mem), SizeOf(Mem)) then
@@ -226,6 +286,9 @@ begin
       finally
         CloseHandle(H);
       end;
+    Modules := ModuleListText(APid);
+    if Modules <> '' then
+      Lines.Append(#10).Append('Loaded modules:').Append(#10).Append(Modules);
     AText := Lines.ToString;
   finally
     Lines.Free;
