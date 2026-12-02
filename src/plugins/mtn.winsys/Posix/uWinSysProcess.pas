@@ -19,6 +19,12 @@ type
     Started: Int64;
     /// <summary>Base priority (Windows); 0 when the system does not give one.</summary>
     Priority: Integer;
+    /// <summary>Full path of the program file and the account the process runs
+    /// under ('' when the system does not give them).</summary>
+    ImagePath: string;
+    Owner: string;
+    /// <summary>Kernel plus user time used so far, in 100 ns ticks (0 = unknown).</summary>
+    CpuTicks: UInt64;
   end;
   TProcRows = TArray<TProcRow>;
 

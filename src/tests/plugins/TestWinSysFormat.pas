@@ -24,6 +24,11 @@ type
     [Test] procedure TestFileTimeConvertsToUnixSeconds;
     [Test] procedure TestServiceRowLabelAndStateCell;
     [Test] procedure TestPriorityBaseNames;
+    [Test] procedure TestProcessTreeListsChildrenBeforeParents;
+    [Test] procedure TestProcessTreeStopsOnReusedPids;
+    [Test] procedure TestExecutableOfCommandLine;
+    [Test] procedure TestCpuTenths;
+    [Test] procedure TestContainingFolderUri;
   end;
 
 implementation
@@ -227,6 +232,62 @@ begin
   Assert.AreEqual('High', PriorityBaseName(13));
   Assert.AreEqual('Realtime', PriorityBaseName(24));
   Assert.AreEqual('11', PriorityBaseName(11), 'an unusual base is shown as a number');
+end;
+
+function Link(APid, AParent: Cardinal): TPidLink;
+begin
+  Result.Pid := APid;
+  Result.Parent := AParent;
+end;
+
+procedure TTestWinSysFormat.TestProcessTreeListsChildrenBeforeParents;
+var
+  Pids: TArray<Cardinal>;
+begin
+  Pids := ProcessTreePids([Link(10, 1), Link(11, 10), Link(12, 10), Link(13, 11), Link(20, 1)], 10);
+  Assert.AreEqual(4, Integer(Length(Pids)));
+  Assert.AreEqual(Cardinal(10), Pids[3], 'the root is last');
+  Assert.IsTrue(Pids[0] = 13, 'a grandchild goes before its parent');
+  Assert.AreEqual(1, Integer(Length(ProcessTreePids([Link(10, 1)], 10))), 'a process without children');
+  Assert.AreEqual(1, Integer(Length(ProcessTreePids([], 77))), 'a PID missing from the list is still the root');
+end;
+
+procedure TTestWinSysFormat.TestProcessTreeStopsOnReusedPids;
+var
+  Pids: TArray<Cardinal>;
+begin
+  // 5 lists 6 as its parent and 6 lists 5: the walk must end.
+  Pids := ProcessTreePids([Link(5, 6), Link(6, 5)], 5);
+  Assert.AreEqual(2, Integer(Length(Pids)));
+  Pids := ProcessTreePids([Link(5, 5)], 5);
+  Assert.AreEqual(1, Integer(Length(Pids)), 'a process that is its own parent');
+end;
+
+procedure TTestWinSysFormat.TestExecutableOfCommandLine;
+begin
+  Assert.AreEqual('C:\Program Files\Svc\app.exe', ExecutableOfCommandLine('"C:\Program Files\Svc\app.exe" -k run'));
+  Assert.AreEqual('C:\Tools\tool.exe', ExecutableOfCommandLine('C:\Tools\tool.exe /service'));
+  Assert.AreEqual('%SystemRoot%\system32\svchost.exe', ExecutableOfCommandLine('%SystemRoot%\system32\svchost.exe -k netsvcs'));
+  Assert.AreEqual('/usr/bin/daemon', ExecutableOfCommandLine('/usr/bin/daemon --fork'));
+  Assert.AreEqual('', ExecutableOfCommandLine('  '));
+end;
+
+procedure TTestWinSysFormat.TestCpuTenths;
+begin
+  Assert.AreEqual(500, CpuTenths(5000, 10000, 1), 'half of one processor');
+  Assert.AreEqual(125, CpuTenths(10000, 10000, 8), 'one of eight processors busy');
+  Assert.AreEqual(0, CpuTenths(10, 0, 4), 'no time passed');
+  Assert.AreEqual(1000, CpuTenths(900000, 10000, 4), 'capped at 100 percent');
+  Assert.AreEqual('12.5', CpuTenthsText(125));
+  Assert.AreEqual('0.0', CpuTenthsText(0));
+end;
+
+procedure TTestWinSysFormat.TestContainingFolderUri;
+begin
+  Assert.AreEqual('file:///C:/Tools', ContainingFolderUri('C:\Tools\app.exe'));
+  Assert.AreEqual('file:///C:/Program%20Files/Svc', ContainingFolderUri('C:\Program Files\Svc\svc.exe'));
+  Assert.AreEqual('file:///usr/bin', ContainingFolderUri('/usr/bin/daemon'));
+  Assert.AreEqual('', ContainingFolderUri('app.exe'));
 end;
 
 initialization

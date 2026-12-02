@@ -81,6 +81,35 @@ function ServiceRowLabel(const ADisplay, AName: string; ARunning: Boolean): stri
 /// (4 Idle, 6 Below, 8 Normal, 10 Above, 13 High, 24 Realtime), else the number.</summary>
 function PriorityBaseName(ABase: Integer): string;
 
+type
+  /// <summary>A process and its parent, as the snapshot of the process list gives them.</summary>
+  TPidLink = record
+    Pid: Cardinal;
+    Parent: Cardinal;
+  end;
+
+/// <summary>ARoot and everything below it in the process tree, children before
+/// their parents and ARoot last. A parent PID that names a process outside the
+/// tree or one already visited (PIDs are reused) ends the walk there.</summary>
+function ProcessTreePids(const ALinks: TArray<TPidLink>; ARoot: Cardinal): TArray<Cardinal>;
+
+/// <summary>The program file in a service command line: the quoted part, or the
+/// text up to the first space after ".exe"; environment variables are left as
+/// they are. '' for an empty command line.</summary>
+function ExecutableOfCommandLine(const ACommandLine: string): string;
+
+/// <summary>The panel address of the folder that holds the file APath
+/// (a file in the folder C:/Tools gives "file:///C:/Tools"); empty for a path without a folder.</summary>
+function ContainingFolderUri(const APath: string): string;
+
+/// <summary>CPU use in tenths of a percent of the whole machine: the process time
+/// used (AProcessTicks) over the wall time elapsed (AWallTicks, same unit) on
+/// ACpuCount processors. 0 when no time has passed.</summary>
+function CpuTenths(AProcessTicks, AWallTicks: UInt64; ACpuCount: Integer): Integer;
+
+/// <summary>Tenths of a percent as text: 125 -> "12.5".</summary>
+function CpuTenthsText(ATenths: Integer): string;
+
 /// <summary>The State cell of a service: running ones start with "* " so they stand
 /// out without the row colors, and sort ahead of the other states.</summary>
 function ServiceStateCell(const AStateName: string; ARunning: Boolean): string;
@@ -190,6 +219,107 @@ begin
   else
     Result := IntToStr(ABase);
   end;
+end;
+
+function ProcessTreePids(const ALinks: TArray<TPidLink>; ARoot: Cardinal): TArray<Cardinal>;
+var
+  Seen: TArray<Cardinal>;
+
+  function IsSeen(APid: Cardinal): Boolean;
+  var
+    P: Cardinal;
+  begin
+    for P in Seen do
+      if P = APid then
+        Exit(True);
+    Result := False;
+  end;
+
+  procedure Walk(APid: Cardinal);
+  var
+    L: TPidLink;
+  begin
+    Seen := Seen + [APid];
+    for L in ALinks do
+      if (L.Parent = APid) and (L.Pid <> APid) and not IsSeen(L.Pid) then
+        Walk(L.Pid);
+    Result := Result + [APid];
+  end;
+
+begin
+  SetLength(Result, 0);
+  SetLength(Seen, 0);
+  Walk(ARoot);
+end;
+
+function ExecutableOfCommandLine(const ACommandLine: string): string;
+var
+  S: string;
+  P: Integer;
+begin
+  S := Trim(ACommandLine);
+  if S = '' then
+    Exit('');
+  if S[1] = '"' then
+  begin
+    P := PosEx('"', S, 2);
+    if P = 0 then
+      Exit(Copy(S, 2, MaxInt));
+    Exit(Copy(S, 2, P - 2));
+  end;
+  P := Pos('.exe', LowerCase(S));
+  if P > 0 then
+    Exit(Copy(S, 1, P + 3));
+  P := Pos(' ', S);
+  if P > 0 then
+    Result := Copy(S, 1, P - 1)
+  else
+    Result := S;
+end;
+
+function ContainingFolderUri(const APath: string): string;
+var
+  Dir, S: string;
+  B: Byte;
+  Raw: TBytes;
+  I: Integer;
+begin
+  Dir := APath;
+  I := LastDelimiter('\/', Dir);
+  if I < 3 then
+    Exit('');
+  Dir := Copy(Dir, 1, I - 1);
+  Dir := StringReplace(Dir, '\', '/', [rfReplaceAll]);
+  Raw := TEncoding.UTF8.GetBytes(Dir);
+  S := '';
+  for B in Raw do
+    if (B < 128) and (Chr(B) in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.', '~', '/', ':', '(', ')']) then
+      S := S + Chr(B)
+    else
+      S := S + '%' + IntToHex(B, 2);
+  if Copy(Dir, 1, 2) = '//' then
+    Result := 'file:' + S
+  else if (Length(Dir) >= 2) and (Dir[2] = ':') then
+    Result := 'file:///' + S
+  else
+    Result := 'file://' + S;
+end;
+
+function CpuTenths(AProcessTicks, AWallTicks: UInt64; ACpuCount: Integer): Integer;
+var
+  V: UInt64;
+begin
+  if (AWallTicks = 0) or (ACpuCount < 1) then
+    Exit(0);
+  V := (AProcessTicks * 1000) div (AWallTicks * UInt64(ACpuCount));
+  if V > 1000 then
+    V := 1000;
+  Result := Integer(V);
+end;
+
+function CpuTenthsText(ATenths: Integer): string;
+begin
+  Result := IntToStr(ATenths div 10) + '.' + IntToStr(ATenths mod 10);
 end;
 
 function ServiceStateCell(const AStateName: string; ARunning: Boolean): string;
@@ -388,7 +518,7 @@ function StringToWideData(const AText: string; AExtraNuls: Integer): TBytes;
 var
   Bytes: Integer;
 begin
-  Bytes := Length(AText) * 2;
+  Bytes := Length(AText) * SizeOf(Char);
   SetLength(Result, Bytes + AExtraNuls * 2);
   if Bytes > 0 then
     Move(PChar(AText)^, Result[0], Bytes);

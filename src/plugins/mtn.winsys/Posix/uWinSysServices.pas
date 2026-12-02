@@ -17,6 +17,9 @@ type
     Pid: Cardinal;
     /// <summary>"Automatic", "Manual", ... ('' when the system does not give one).</summary>
     StartType: string;
+    /// <summary>The account the service runs under and its command line ('' when unknown).</summary>
+    Account: string;
+    BinPath: string;
   end;
   TSvcRows = TArray<TSvcRow>;
 
@@ -158,6 +161,15 @@ begin
     Value := ShowValue(Output, Key);
     if Value <> '' then
       AText := AText + Key + ': ' + Value + #10;
+  end;
+  // The last journal lines of the unit; a system without journalctl or a user
+  // without access to the journal just gets no section.
+  if PlatformRunCaptured('journalctl', ['--no-pager', '-n', '12', '-o', 'short', '-u', AName], '',
+       cInfoTimeoutMs, nil, Output, Code) = srOk then
+  begin
+    Output := Output.Trim;
+    if (Code = 0) and (Output <> '') and (Pos('-- No entries --', Output) = 0) then
+      AText := AText + #10 + 'Journal:' + #10 + Output + #10;
   end;
   Result := 0;
 end;

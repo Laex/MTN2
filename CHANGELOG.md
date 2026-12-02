@@ -11,6 +11,9 @@ This file describes what changes for the user from version to version: new featu
 - Ctrl+Alt+F5, Ctrl+Alt+F9 and Ctrl+Alt+F10 start, stop and restart the service under the cursor in the service list.
 - The process list opens with memory, start time, PID, priority and thread count columns, and the service list with state, start type and PID, instead of the empty size and date columns.
 - Quick View (Ctrl+Q) in the process and service lists shows the details of the item under the cursor.
+- Process list (Windows): CPU % column, optional owner and file columns; commands in the Plugins menu to set the priority, suspend and resume a process, end a process tree, copy the PID, name or file path, show the file in its folder, jump between a process and its service, and refresh the lists automatically.
+- Service list (Windows): optional account and file columns; commands to set the start type (automatic, manual, disabled).
+- F3 on a process also shows its owner, its services and its TCP/UDP endpoints; F3 on a service shows the services that depend on it, and on Linux the last lines of its journal.
 - The function bar names plugin commands bound to letter chords (such as Ctrl+Alt+H for checksums) while their modifiers are held, and no longer offers the Recycle Bin on the process and service lists.
 
 ### Fixed

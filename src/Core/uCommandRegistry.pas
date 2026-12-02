@@ -89,7 +89,7 @@ type
     /// <summary>The function bar label for a bound plain F-key chord, if the
     /// command has a caption.</summary>
     function TryGetFBarLabel(AKey: Word; AShift: TShiftState; out ALabel: string): Boolean;
-    /// <summary>"Key:Caption" hints for the captioned plugin commands bound to a
+    /// <summary>chord hints ("H:Sums" style) for the captioned plugin commands bound to a
     /// non-F-key chord with exactly AShift held.</summary>
     function FBarLetterHints(AShift: TShiftState): TArray<string>;
     /// <summary>Marks APluginId as declarative: its commands and chords come from its
@@ -151,7 +151,7 @@ function TryRunBoundCommand(AKey: Word; AShift: TShiftState): Boolean;
 /// (vkF1..vkF10) with AMods held, '' when none or it has no caption.</summary>
 function PluginFBarLabel(AKey: Word; AMods: TShiftState): string;
 
-/// <summary>"Key:Caption" hints of the captioned plugin commands on letter
+/// <summary>chord hints ("H:Sums" style) of the captioned plugin commands on letter
 /// chords with exactly AMods held.</summary>
 function PluginFBarLetterHints(AMods: TShiftState): TArray<string>;
 

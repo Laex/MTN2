@@ -34,4 +34,21 @@ The keys are named in the F-key bar while Ctrl and Alt are held. The **Plugins**
 
 Starting, stopping and many registry keys need an administrator: start MTN2 elevated when the program answers "access denied".
 
-Columns: in the Custom column mode (**Columns...**) processes show PID (also PPID and thread count) and services show State, PID and Display name; click a header or press Ctrl+F12 to sort by one.
+## More commands (Windows)
+
+The **Plugins** menu has these commands for the item under the cursor:
+
+| Command | Action |
+|---|---|
+| Processes: priority | set the priority class (low ... high) |
+| Processes: suspend / resume | freeze or thaw every thread of the process |
+| Processes: end process tree | end the process and everything it started (asks first; Ctrl+Shift+F8) |
+| Services: start automatically / manually / disable | change the start type |
+| Copy PID / name / file path | put it on the clipboard |
+| Show file in folder | open the folder of the program file in the panel (Ctrl+Alt+F3) |
+| Go to the linked service or process | from a process to the service it hosts, from a service to its process (Ctrl+Alt+F4) |
+| Auto-refresh | refresh the process and service lists every 3 seconds |
+
+F3 on a process also shows the owner, the services that run in it and its TCP/UDP endpoints; F3 on a service shows the services that depend on it ("Required by"). On Linux F3 on a service ends with the last lines of its journal.
+
+Columns: in the Custom column mode (**Columns...**) processes show PID, priority, thread count and CPU % (and PPID, owner and file on request); services show State, start type and PID (and display name, account and file on request); click a header or press Ctrl+F12 to sort by one. CPU % is the share of all processors since the previous refresh of the list.

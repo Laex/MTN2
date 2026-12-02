@@ -31,7 +31,8 @@ function WinSysVfsCallbacks: TVfsCallbacksCdeclV2;
 implementation
 
 uses
-  System.SysUtils, System.JSON,
+  System.SysUtils, System.JSON, System.Classes, System.SyncObjs, System.Diagnostics,
+  System.Generics.Collections,
 {$IFDEF MSWINDOWS}
   Winapi.Windows,
 {$ELSE}
@@ -161,24 +162,92 @@ begin
     AArr.AddElement(EntryJson(R.Name, R.IsKey, R.Size, R.Modified));
 end;
 
+type
+  TCpuSample = record
+    Ticks: UInt64;
+    Started: Int64;
+    Wall: UInt64;
+  end;
+
+var
+  GCpuLock: TCriticalSection;
+  GCpu: TDictionary<Cardinal, TCpuSample>;
+
+// The CPU use of a process since the previous listing, in tenths of a percent; -1
+// when there is no earlier sample (the first listing, or a new process).
+function CpuSince(const ARow: TProcRow; AWall: UInt64): Integer;
+var
+  Old, Cur: TCpuSample;
+begin
+  Result := -1;
+  if ARow.CpuTicks = 0 then
+    Exit;
+  Cur.Ticks := ARow.CpuTicks;
+  Cur.Started := ARow.Started;
+  Cur.Wall := AWall;
+  if GCpu.TryGetValue(ARow.Pid, Old) and (Old.Started = Cur.Started) and
+     (Cur.Wall > Old.Wall) and (Cur.Ticks >= Old.Ticks) then
+    Result := CpuTenths(Cur.Ticks - Old.Ticks, Cur.Wall - Old.Wall, TThread.ProcessorCount);
+  GCpu.AddOrSetValue(ARow.Pid, Cur);
+end;
+
+procedure ForgetGoneProcesses(const ARows: TProcRows);
+var
+  Alive: TDictionary<Cardinal, Boolean>;
+  R: TProcRow;
+  Pid: Cardinal;
+  Gone: TArray<Cardinal>;
+begin
+  Alive := TDictionary<Cardinal, Boolean>.Create;
+  try
+    for R in ARows do
+      Alive.AddOrSetValue(R.Pid, True);
+    SetLength(Gone, 0);
+    for Pid in GCpu.Keys do
+      if not Alive.ContainsKey(Pid) then
+        Gone := Gone + [Pid];
+    for Pid in Gone do
+      GCpu.Remove(Pid);
+  finally
+    Alive.Free;
+  end;
+end;
+
 function ListProcessRows(const AArr: TJSONArray): Cardinal;
 var
   Rows: TProcRows;
   R: TProcRow;
   Entry: TJSONObject;
+  Cpu: Integer;
+  Wall: UInt64;
 begin
   Result := ListProcesses(Rows);
   if Result <> 0 then
     Exit;
-  for R in Rows do
-  begin
-    Entry := EntryJson(MakeProcessName(R.Exe, R.Pid), False, R.WorkingSet, R.Started);
-    AddNumberCell(Entry, 'pid', R.Pid);
-    AddNumberCell(Entry, 'ppid', R.ParentPid);
-    AddNumberCell(Entry, 'threads', R.Threads);
-    if R.Priority > 0 then
-      AddNumberCell(Entry, 'prio', R.Priority, PriorityBaseName(R.Priority));
-    AArr.AddElement(Entry);
+  // 100 ns ticks, the unit of the process times.
+  Wall := UInt64(TStopwatch.GetTimeStamp) * 10000000 div UInt64(TStopwatch.Frequency);
+  GCpuLock.Enter;
+  try
+    ForgetGoneProcesses(Rows);
+    for R in Rows do
+    begin
+      Entry := EntryJson(MakeProcessName(R.Exe, R.Pid), False, R.WorkingSet, R.Started);
+      Cpu := CpuSince(R, Wall);
+      if Cpu >= 0 then
+        AddNumberCell(Entry, 'cpu', Cpu, CpuTenthsText(Cpu));
+      if R.Owner <> '' then
+        AddCell(Entry, 'user', R.Owner);
+      if R.ImagePath <> '' then
+        AddCell(Entry, 'path', R.ImagePath);
+      AddNumberCell(Entry, 'pid', R.Pid);
+      AddNumberCell(Entry, 'ppid', R.ParentPid);
+      AddNumberCell(Entry, 'threads', R.Threads);
+      if R.Priority > 0 then
+        AddNumberCell(Entry, 'prio', R.Priority, PriorityBaseName(R.Priority));
+      AArr.AddElement(Entry);
+    end;
+  finally
+    GCpuLock.Leave;
   end;
 end;
 
@@ -206,6 +275,10 @@ begin
       AddCell(Entry, 'display', R.Display);
       if R.StartType <> '' then
         AddCell(Entry, 'start', R.StartType);
+      if R.Account <> '' then
+        AddCell(Entry, 'account', R.Account);
+      if R.BinPath <> '' then
+        AddCell(Entry, 'path', R.BinPath);
       if R.Pid <> 0 then
         AddNumberCell(Entry, 'pid', R.Pid);
       AArr.AddElement(Entry);
@@ -526,5 +599,13 @@ begin
   Result.Exists := VfsExists;
   Result.GetFreeSpace := VfsGetFreeSpace;
 end;
+
+initialization
+  GCpuLock := TCriticalSection.Create;
+  GCpu := TDictionary<Cardinal, TCpuSample>.Create;
+
+finalization
+  GCpu.Free;
+  GCpuLock.Free;
 
 end.

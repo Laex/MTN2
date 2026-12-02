@@ -16,12 +16,22 @@ type
     Pid: Cardinal;
     /// <summary>"Automatic", "Manual", ... ('' when the system does not give one).</summary>
     StartType: string;
+    /// <summary>The account the service runs under and its command line ('' when unknown).</summary>
+    Account: string;
+    BinPath: string;
   end;
   TSvcRows = TArray<TSvcRow>;
 
   TSvcAction = (saStart, saStop, saRestart, saPause, saResume);
 
 function ListServices(out ARows: TSvcRows): Cardinal;
+
+/// <summary>Sets how the service starts: 0 Automatic, 1 Manual, 2 Disabled.</summary>
+function SetServiceStartType(const AName: string; AKind: Integer): Cardinal;
+
+/// <summary>The program file of the service (environment variables expanded), ''
+/// when its settings cannot be read.</summary>
+function ServiceBinaryPath(const AName: string): string;
 
 /// <summary>The settings and the state of one service as text.</summary>
 function ServiceInfoText(const AName: string; out AText: string): Cardinal;
@@ -40,7 +50,7 @@ function ServiceStateRole(AState: Cardinal): string;
 implementation
 
 uses
-  Winapi.Windows, Winapi.WinSvc;
+  Winapi.Windows, Winapi.WinSvc, uWinSysFormat;
 
 function ServiceStateName(AState: Cardinal): string;
 begin
@@ -80,22 +90,93 @@ begin
   end;
 end;
 
-// The start type of a service, '' when its settings cannot be read.
-function QueryStartType(ASCM: SC_HANDLE; const AName: string): string;
+// The start type, account and command line of a service; they stay empty when its
+// settings cannot be read.
+procedure QueryConfigInto(ASCM: SC_HANDLE; var ARow: TSvcRow);
 var
   Service: SC_HANDLE;
   Buf: array[0..8191] of Byte;
   Needed: DWORD;
+  Cfg: LPQUERY_SERVICE_CONFIGW;
 begin
-  Result := '';
-  Service := OpenService(ASCM, PChar(AName), SERVICE_QUERY_CONFIG);
+  Service := OpenService(ASCM, PChar(ARow.Name), SERVICE_QUERY_CONFIG);
   if Service = 0 then
     Exit;
   try
     if QueryServiceConfig(Service, LPQUERY_SERVICE_CONFIGW(@Buf[0]), SizeOf(Buf), Needed) then
-      Result := StartTypeName(LPQUERY_SERVICE_CONFIGW(@Buf[0])^.dwStartType);
+    begin
+      Cfg := LPQUERY_SERVICE_CONFIGW(@Buf[0]);
+      ARow.StartType := StartTypeName(Cfg^.dwStartType);
+      ARow.BinPath := Cfg^.lpBinaryPathName;
+      ARow.Account := Cfg^.lpServiceStartName;
+    end;
   finally
     CloseServiceHandle(Service);
+  end;
+end;
+
+function ExpandVariables(const AText: string): string;
+var
+  Buf: array[0..4095] of WideChar;
+  Len: DWORD;
+begin
+  Len := ExpandEnvironmentStrings(PChar(AText), @Buf[0], Length(Buf));
+  if (Len > 0) and (Len <= DWORD(Length(Buf))) then
+    Result := PWideChar(@Buf[0])
+  else
+    Result := AText;
+end;
+
+function ServiceBinaryPath(const AName: string): string;
+var
+  SCM: SC_HANDLE;
+  Row: TSvcRow;
+begin
+  Result := '';
+  SCM := OpenSCManager(nil, nil, SC_MANAGER_CONNECT);
+  if SCM = 0 then
+    Exit;
+  try
+    Row := Default(TSvcRow);
+    Row.Name := AName;
+    QueryConfigInto(SCM, Row);
+    if Row.BinPath <> '' then
+      Result := ExpandVariables(ExecutableOfCommandLine(Row.BinPath));
+  finally
+    CloseServiceHandle(SCM);
+  end;
+end;
+
+function SetServiceStartType(const AName: string; AKind: Integer): Cardinal;
+var
+  SCM, Svc: SC_HANDLE;
+  StartType: DWORD;
+begin
+  case AKind of
+    0: StartType := SERVICE_AUTO_START;
+    1: StartType := SERVICE_DEMAND_START;
+    2: StartType := SERVICE_DISABLED;
+  else
+    Exit(ERROR_INVALID_PARAMETER);
+  end;
+  SCM := OpenSCManager(nil, nil, SC_MANAGER_CONNECT);
+  if SCM = 0 then
+    Exit(GetLastError);
+  try
+    Svc := OpenService(SCM, PChar(AName), SERVICE_CHANGE_CONFIG);
+    if Svc = 0 then
+      Exit(GetLastError);
+    try
+      if ChangeServiceConfig(Svc, SERVICE_NO_CHANGE, StartType, SERVICE_NO_CHANGE,
+        nil, nil, nil, nil, nil, nil, nil) then
+        Result := 0
+      else
+        Result := GetLastError;
+    finally
+      CloseServiceHandle(Svc);
+    end;
+  finally
+    CloseServiceHandle(SCM);
   end;
 end;
 
@@ -131,7 +212,7 @@ begin
         ARows[Count].Display := Item^.lpDisplayName;
         ARows[Count].State := Item^.ServiceStatus.dwCurrentState;
         ARows[Count].Pid := Item^.ServiceStatus.dwProcessId;
-        ARows[Count].StartType := QueryStartType(SCM, ARows[Count].Name);
+        QueryConfigInto(SCM, ARows[Count]);
         Inc(Count);
         Inc(Item);
       end;
@@ -155,6 +236,34 @@ begin
     SizeOf(AStatus), Needed);
 end;
 
+// The names of the services that depend on the service, comma separated.
+function DependentServicesText(AService: SC_HANDLE): string;
+var
+  Buf: TBytes;
+  Needed, Returned: DWORD;
+  Item: LPENUM_SERVICE_STATUSW;
+  I: Integer;
+begin
+  Result := '';
+  Needed := 0;
+  Returned := 0;
+  EnumDependentServices(AService, SERVICE_STATE_ALL, nil, 0, Needed, Returned);
+  if Needed = 0 then
+    Exit;
+  SetLength(Buf, Needed);
+  if not EnumDependentServices(AService, SERVICE_STATE_ALL, LPENUM_SERVICE_STATUSW(@Buf[0]),
+    Needed, Needed, Returned) then
+    Exit;
+  Item := LPENUM_SERVICE_STATUSW(@Buf[0]);
+  for I := 0 to Integer(Returned) - 1 do
+  begin
+    if Result <> '' then
+      Result := Result + ', ';
+    Result := Result + Item^.lpServiceName;
+    Inc(Item);
+  end;
+end;
+
 function ServiceInfoText(const AName: string; out AText: string): Cardinal;
 var
   SCM: SC_HANDLE;
@@ -165,6 +274,7 @@ var
   Desc: LPSERVICE_DESCRIPTIONW;
   Status: SERVICE_STATUS_PROCESS;
   Lines: TStringBuilder;
+  Dependents: string;
 begin
   AText := '';
   SCM := OpenSCManager(nil, nil, SC_MANAGER_CONNECT);
@@ -201,6 +311,9 @@ begin
           if Status.dwProcessId <> 0 then
             Lines.Append('Process ID:   ').Append(UIntToStr(Status.dwProcessId)).Append(#10);
         end;
+        Dependents := DependentServicesText(Svc);
+        if Dependents <> '' then
+          Lines.Append('Required by:  ').Append(Dependents).Append(#10);
         Needed := 0;
         QueryServiceConfig2(Svc, SERVICE_CONFIG_DESCRIPTION, nil, 0, @Needed);
         if Needed > 0 then

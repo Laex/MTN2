@@ -13,14 +13,34 @@
   "commands": [
     {"id": "svc.start", "key": "Ctrl+Alt+F5", "label": {"en": "Start", "ru": "Запуск"}},
     {"id": "svc.stop", "key": "Ctrl+Alt+F9", "label": {"en": "Stop", "ru": "Стоп"}},
-    {"id": "svc.restart", "key": "Ctrl+Alt+F10", "label": {"en": "Restart", "ru": "Рестарт"}}
+    {"id": "svc.restart", "key": "Ctrl+Alt+F10", "label": {"en": "Restart", "ru": "Рестарт"}},
+    {"id": "item.reveal", "key": "Ctrl+Alt+F3", "label": {"en": "Folder", "ru": "Папка"}},
+    {"id": "item.goLinked", "key": "Ctrl+Alt+F4", "label": {"en": "Linked", "ru": "Связь"}},
+    {"id": "item.killTree", "key": "Ctrl+Shift+F8", "label": {"en": "KillTree", "ru": "Дерево"}}
   ],
   "menuItems": [
     {"id": "svc_start", "caption": {"en": "Services: start", "ru": "Службы: запустить"}, "priority": 70},
     {"id": "svc_stop", "caption": {"en": "Services: stop", "ru": "Службы: остановить"}, "priority": 71},
     {"id": "svc_restart", "caption": {"en": "Services: restart", "ru": "Службы: перезапустить"}, "priority": 72},
     {"id": "svc_pause", "caption": {"en": "Services: pause", "ru": "Службы: приостановить"}, "priority": 73, "when": {"os": "windows"}},
-    {"id": "svc_resume", "caption": {"en": "Services: resume", "ru": "Службы: возобновить"}, "priority": 74, "when": {"os": "windows"}}
+    {"id": "svc_resume", "caption": {"en": "Services: resume", "ru": "Службы: возобновить"}, "priority": 74, "when": {"os": "windows"}},
+    {"id": "svc_startAuto", "caption": {"en": "Services: start automatically", "ru": "Службы: запуск автоматически"}, "priority": 75, "when": {"os": "windows"}},
+    {"id": "svc_startManual", "caption": {"en": "Services: start manually", "ru": "Службы: запуск вручную"}, "priority": 76, "when": {"os": "windows"}},
+    {"id": "svc_startDisabled", "caption": {"en": "Services: disable", "ru": "Службы: отключить"}, "priority": 77, "when": {"os": "windows"}},
+    {"id": "proc_prioIdle", "caption": {"en": "Processes: priority - low", "ru": "Процессы: приоритет – низкий"}, "priority": 80, "when": {"os": "windows"}},
+    {"id": "proc_prioBelow", "caption": {"en": "Processes: priority - below normal", "ru": "Процессы: приоритет – ниже обычного"}, "priority": 81, "when": {"os": "windows"}},
+    {"id": "proc_prioNormal", "caption": {"en": "Processes: priority - normal", "ru": "Процессы: приоритет – обычный"}, "priority": 82, "when": {"os": "windows"}},
+    {"id": "proc_prioAbove", "caption": {"en": "Processes: priority - above normal", "ru": "Процессы: приоритет – выше обычного"}, "priority": 83, "when": {"os": "windows"}},
+    {"id": "proc_prioHigh", "caption": {"en": "Processes: priority - high", "ru": "Процессы: приоритет – высокий"}, "priority": 84, "when": {"os": "windows"}},
+    {"id": "proc_suspend", "caption": {"en": "Processes: suspend", "ru": "Процессы: приостановить"}, "priority": 85, "when": {"os": "windows"}},
+    {"id": "proc_resume", "caption": {"en": "Processes: resume", "ru": "Процессы: возобновить"}, "priority": 86, "when": {"os": "windows"}},
+    {"id": "proc_killTree", "caption": {"en": "Processes: end process tree", "ru": "Процессы: завершить дерево"}, "priority": 87, "when": {"os": "windows"}},
+    {"id": "item_copyPid", "caption": {"en": "Processes and services: copy PID", "ru": "Процессы и службы: копировать PID"}, "priority": 90, "when": {"os": "windows"}},
+    {"id": "item_copyName", "caption": {"en": "Processes and services: copy name", "ru": "Процессы и службы: копировать имя"}, "priority": 91, "when": {"os": "windows"}},
+    {"id": "item_copyPath", "caption": {"en": "Processes and services: copy file path", "ru": "Процессы и службы: копировать путь к файлу"}, "priority": 92, "when": {"os": "windows"}},
+    {"id": "item_reveal", "caption": {"en": "Processes and services: show file in folder", "ru": "Процессы и службы: показать файл в папке"}, "priority": 93, "when": {"os": "windows"}},
+    {"id": "item_goLinked", "caption": {"en": "Processes and services: go to the linked service or process", "ru": "Процессы и службы: перейти к связанной службе или процессу"}, "priority": 94, "when": {"os": "windows"}},
+    {"id": "item_autoRefresh", "caption": {"en": "Processes and services: auto-refresh", "ru": "Процессы и службы: автообновление"}, "priority": 95, "when": {"os": "windows"}}
   ],
   "resources": 1,
   "schemes": ["reg", "proc", "svc"],
