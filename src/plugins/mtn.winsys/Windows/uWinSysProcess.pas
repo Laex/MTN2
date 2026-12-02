@@ -210,6 +210,7 @@ function ProcessInfoText(APid: Cardinal; out AText: string): Cardinal;
 var
   Rows: TProcRows;
   Modules: string;
+  MinWs, MaxWs: SIZE_T;
   Row, R: TProcRow;
   Found: Boolean;
   H: THandle;
@@ -275,7 +276,12 @@ begin
           Lines.Append('Working set:     ').Append(Megabytes(Mem.WorkingSetSize)).Append(#10);
           Lines.Append('Peak working set:').Append(' ').Append(Megabytes(Mem.PeakWorkingSetSize)).Append(#10);
           Lines.Append('Private bytes:   ').Append(Megabytes(Mem.PrivateUsage)).Append(#10);
+          Lines.Append('Page file usage: ').Append(Megabytes(Mem.PagefileUsage)).Append(#10);
+          Lines.Append('Page faults:     ').Append(FormatFloat('#,##0', Mem.PageFaultCount)).Append(#10);
         end;
+        if GetProcessWorkingSetSize(H, MinWs, MaxWs) then
+          Lines.Append('Working set limits: min ').Append(Megabytes(MinWs))
+            .Append(', max ').Append(Megabytes(MaxWs)).Append(#10);
         if GetProcessTimes(H, Create, Exit_, Kernel, User) then
         begin
           Lines.Append('Started:         ').Append(FormatDateTime('yyyy-mm-dd hh:nn:ss',

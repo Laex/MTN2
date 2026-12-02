@@ -11,7 +11,8 @@ This file describes what changes for the user from version to version: new featu
 - `..` in the Temporary panel, a plugin's root or Workspace, opened one from another, leads back to the folder the chain started in instead of bouncing between those panels.
 - Alt+F7 in a list that is not a folder on disk (processes, services) filters the rows shown instead of failing with "No search path".
 - The process list names PID 0 "System Idle Process" instead of "[System Process]".
-- F3 on a process also shows its GDI and USER object counts and the list of loaded modules.
+- F3 works again in the process and service lists (the keys were disabled in the list root), and F8 ends the selected process.
+- F3 on a process also shows page file usage, page faults, working set limits, its GDI and USER object counts and the list of loaded modules.
 - The user menu (F2) no longer passes the names of rows from such lists, archives or search results to programs as file names.
 
 ## Dev v0.5.14.1 – 2026-12-01

@@ -213,8 +213,17 @@ begin
   Root := TJSONObject.Create;
   try
     Root1 := TJSONObject.Create;
-    for K in ['F3', 'F4', 'F5', 'F6', 'F7', 'F8'] do
-      Root1.AddPair(K, '');
+    // Processes and services are listed in the scheme's root: F3 shows the
+    // item, and F8 ends a process. The registry root only lists the hives.
+    if AScheme = 'proc' then
+      for K in ['F4', 'F5', 'F6', 'F7'] do
+        Root1.AddPair(K, '')
+    else if AScheme = 'svc' then
+      for K in ['F4', 'F5', 'F6', 'F7', 'F8'] do
+        Root1.AddPair(K, '')
+    else
+      for K in ['F3', 'F4', 'F5', 'F6', 'F7', 'F8'] do
+        Root1.AddPair(K, '');
     Root.AddPair('root', Root1);
     if AScheme <> 'reg' then
     begin

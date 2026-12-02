@@ -169,6 +169,8 @@ begin
   Assert.AreEqual(Cardinal(0), ProcessInfoText(GetCurrentProcessId, Text));
   Assert.IsTrue(Pos('PID:             ' + UIntToStr(GetCurrentProcessId), Text) > 0);
   Assert.IsTrue(Pos('Working set:', Text) > 0);
+  Assert.IsTrue(Pos('Page faults:', Text) > 0, 'page faults');
+  Assert.IsTrue(Pos('Page file usage:', Text) > 0, 'page file usage');
   Assert.IsTrue(Pos('GDI objects:', Text) > 0, 'GDI count');
   Assert.IsTrue(Pos('USER objects:', Text) > 0, 'USER count');
   Assert.IsTrue(Pos('Loaded modules:', Text) > 0, 'module list');
