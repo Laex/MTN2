@@ -21,6 +21,7 @@ type
     [Test] procedure TestDecideNavigatePendingSelect;
     [Test] procedure TestShouldRememberWorkspaceOrigin;
     [Test] procedure TestApplyNavigateTabBackMarkers;
+    [Test] procedure TestPluginPanelChainReturnsToStartFolder;
     [Test] procedure TestAppendTabHistoryNavigate;
     [Test] procedure PanelSidesAndModelInvalidateGates;
     [Test] procedure PluginListCommandClassification;
@@ -349,6 +350,42 @@ begin
   Assert.AreEqual('', Tab.JunctionBackName, 'virtual skips junction name');
 end;
 
+procedure TestPluginPanelChainReturnsToStartFolder;
+const
+  CStart = 'file:///C:/Work';
+var
+  Tab: TTab;
+
+  procedure Go(const AToUri: string);
+  var
+    FromUri: string;
+  begin
+    FromUri := Tab.CurrentURI;
+    if ShouldRememberWorkspaceOrigin(AToUri, FromUri, Tab.WorkspaceBackUri) then
+    begin
+      Tab.WorkspaceOriginUri := CarriedPanelOrigin(Tab, FromUri);
+      if Tab.WorkspaceOriginUri = '' then
+        Tab.WorkspaceOriginUri := FromUri;
+    end;
+    ApplyNavigateTabBackMarkers(Tab, AToUri, AToUri, FromUri, True);
+    Tab.CurrentURI := AToUri;
+  end;
+
+begin
+  Tab := Default(TTab);
+  Tab.CurrentURI := CStart;
+  Go('sftp://host/');
+  Go('tmp:///');
+  Assert.AreEqual(CStart, Tab.WorkspaceBackUri, 'tmp after sftp returns to start');
+  Assert.AreEqual('tmp:///', Tab.WorkspaceBackTarget, 'tmp after sftp target');
+  Go('ws:///');
+  Go('tmp:///');
+  Assert.AreEqual(CStart, Tab.WorkspaceBackUri, 'tmp after workspace returns to start');
+  Go('sftp://host/');
+  Assert.AreEqual(CStart, Tab.WorkspaceBackUri, 'sftp after tmp returns to start');
+  Assert.AreEqual('sftp://host/', Tab.WorkspaceBackTarget, 'sftp after tmp target');
+end;
+
 procedure TestAppendTabHistoryNavigate;
 var
   Tab: TTab;
@@ -436,6 +473,11 @@ end;
 procedure TTestDualPanelOperations.TestApplyNavigateTabBackMarkers;
 begin
   TestDualPanelOperations.TestApplyNavigateTabBackMarkers;
+end;
+
+procedure TTestDualPanelOperations.TestPluginPanelChainReturnsToStartFolder;
+begin
+  TestDualPanelOperations.TestPluginPanelChainReturnsToStartFolder;
 end;
 
 procedure TTestDualPanelOperations.TestAppendTabHistoryNavigate;

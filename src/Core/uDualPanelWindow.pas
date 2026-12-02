@@ -5547,7 +5547,7 @@ var
   Ws: TDualPanelWorkspaceTab;
   Panel: TPanelState;
   Tab: TTab;
-  Canon, FindParent, LinkName: string;
+  Canon, FindParent, LinkName, OriginUri: string;
   NewIsArch, EitherSideIsVirtualView: Boolean;
   StoredViewPos: Integer;
   HasStoredViewPos: Boolean;
@@ -5617,7 +5617,12 @@ begin
   // Entering the top of Workspace from a folder (not by `..` out of a link
   // target, whose back marker points into Workspace) remembers that folder.
   if ShouldRememberWorkspaceOrigin(Canon, Tab.CurrentURI, Tab.WorkspaceBackUri) then
-    Tab.WorkspaceOriginUri := Tab.CurrentURI;
+  begin
+    OriginUri := CarriedPanelOrigin(Tab, Tab.CurrentURI);
+    if OriginUri = '' then
+      OriginUri := Tab.CurrentURI;
+    Tab.WorkspaceOriginUri := OriginUri;
+  end;
   ApplyNavigateTabBackMarkers(Tab, AURI, Canon, Tab.CurrentURI,
     EitherSideIsVirtualView);
   Tab.CurrentURI := Canon;

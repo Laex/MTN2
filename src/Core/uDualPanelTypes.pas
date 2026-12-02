@@ -891,7 +891,8 @@ begin
   Last := Min(ATab.HistoryIndex, High(ATab.History));
   for I := Last downto 0 do
     if (ATab.History[I] <> '') and not IsGenericVfsUri(ATab.History[I]) and
-       not IsFindUri(ATab.History[I]) and not IsWorkspaceUri(ATab.History[I]) then
+       not IsFindUri(ATab.History[I]) and not IsWorkspaceUri(ATab.History[I]) and
+       not IsTmpPanelUri(ATab.History[I]) then
       Exit(ATab.History[I]);
 end;
 

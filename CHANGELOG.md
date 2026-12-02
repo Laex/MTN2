@@ -6,6 +6,10 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### Fixed
+
+- `..` in the Temporary panel, a plugin's root or Workspace, opened one from another, leads back to the folder the chain started in instead of bouncing between those panels.
+
 ## Dev v0.5.14.1 – 2026-12-01
 
 ### Fixed

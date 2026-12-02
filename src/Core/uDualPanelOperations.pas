@@ -57,6 +57,10 @@ function DecideNavigatePendingSelect(const AFromUri, AToCanon: string;
 /// WorkspaceOriginUri, unless `..` already points back into Workspace.</summary>
 function ShouldRememberWorkspaceOrigin(const AToCanon, AFromUri,
   AWorkspaceBackUri: string): Boolean;
+/// <summary>The place a panel of a plugin scheme, the Temporary panel or
+/// Workspace was first opened from, as seen from AFromUri. '' when AFromUri is
+/// an ordinary folder or the origin is not known.</summary>
+function CarriedPanelOrigin(const ATab: TTab; const AFromUri: string): string;
 /// <summary>Updates WorkspaceBackUri / BackTarget / JunctionBackName for the
 /// navigate from AFromUri to AToCanon. ARawNavigateUri is the URI before
 /// ResolveVfsUri (junction detection compares the raw link path to Canon).</summary>
@@ -374,12 +378,32 @@ begin
     not IsWorkspaceUri(AWorkspaceBackUri);
 end;
 
+function IsPluginPanelUri(const AURI: string): Boolean;
+begin
+  Result := IsSftpUri(AURI) or IsGenericVfsUri(AURI) or IsTmpPanelUri(AURI);
+end;
+
+function CarriedPanelOrigin(const ATab: TTab; const AFromUri: string): string;
+begin
+  Result := '';
+  if IsWorkspaceUri(AFromUri) then
+    Exit(ATab.WorkspaceOriginUri);
+  if not IsPluginPanelUri(AFromUri) then
+    Exit;
+  if (ATab.WorkspaceBackUri <> '') and not IsPluginPanelUri(ATab.WorkspaceBackUri) and
+     not IsWorkspaceUri(ATab.WorkspaceBackUri) then
+    Result := ATab.WorkspaceBackUri
+  else
+    Result := ATab.WorkspaceOriginUri;
+end;
+
 procedure ApplyNavigateTabBackMarkers(var ATab: TTab;
   const ARawNavigateUri, AToCanon, AFromUri: string;
   AEitherSideVirtual: Boolean);
 var
-  OldBackUri, LinkUri, LinkParent: string;
+  OldBackUri, LinkUri, LinkParent, Carried: string;
 begin
+  Carried := CarriedPanelOrigin(ATab, AFromUri);
   OldBackUri := ATab.WorkspaceBackUri;
   UpdateWorkspaceBackMarker(ATab.WorkspaceBackUri, ATab.WorkspaceBackTarget,
     AFromUri, AToCanon);
@@ -392,7 +416,7 @@ begin
       IsGenericVfsUri(AToCanon)) and
      not IsSftpUri(AFromUri) and not IsGenericVfsUri(AFromUri) and
      (AFromUri <> '') and not IsFindUri(AFromUri) and
-     not IsWorkspaceUri(AFromUri) then
+     not IsWorkspaceUri(AFromUri) and not IsTmpPanelUri(AFromUri) then
   begin
     ATab.WorkspaceBackUri := AFromUri;
     ATab.WorkspaceBackTarget := AToCanon;
@@ -418,11 +442,26 @@ begin
     end;
   end;
   // The Temporary panel has no parent of its own; `..` there leads back to the
-  // place the panel was opened from.
+  // place the panel was opened from. Coming from another plugin panel or
+  // Workspace that is the folder the chain started in, so `..` never bounces
+  // between the panels.
   if IsTmpPanelUri(AToCanon) and not IsTmpPanelUri(AFromUri) and
      (AFromUri <> '') then
   begin
-    ATab.WorkspaceBackUri := AFromUri;
+    if Carried <> '' then
+      ATab.WorkspaceBackUri := Carried
+    else
+      ATab.WorkspaceBackUri := AFromUri;
+    ATab.WorkspaceBackTarget := AToCanon;
+    ATab.JunctionBackName := '';
+  end;
+  // The root of a plugin scheme entered from another plugin panel (not a
+  // folder of the same scheme) also returns to the chain's starting folder.
+  if (Carried <> '') and (IsGenericVfsUri(AToCanon) or IsSftpUri(AToCanon)) and
+     IsVfsUriNavigationRoot(AToCanon) and IsPluginPanelUri(AFromUri) and
+     not IsGenericVfsUri(AFromUri) and not IsSftpUri(AFromUri) then
+  begin
+    ATab.WorkspaceBackUri := Carried;
     ATab.WorkspaceBackTarget := AToCanon;
     ATab.JunctionBackName := '';
   end;
