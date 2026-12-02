@@ -8992,7 +8992,22 @@ begin
 end;
 
 procedure TDualPanelWindow.OpenSearchDialog;
+var
+  Ws: TDualPanelWorkspaceTab;
+  Uri: string;
 begin
+  // A listing that has no folder on disk to walk (a plugin's process or
+  // service list, say) is searched by filtering the rows already shown.
+  Ws := ActiveWorkspace;
+  if Ws.Kind = wkPanels then
+  begin
+    Uri := ActiveTab(ActivePanel(Ws)).CurrentURI;
+    if (Uri <> '') and (ResolveSearchRootPath(Uri) = '') and not IsFindUri(Uri) then
+    begin
+      OpenPanelFilter;
+      Exit;
+    end;
+  end;
   if Assigned(FSearchDlg) then
     FSearchDlg.Open;
 end;
@@ -10854,6 +10869,10 @@ function TDualPanelWindow.HostUserMenuContext: TUserMenuContext;
     else
       Tab := ActiveTab(Ws.State.RightPanel);
     Result.Path := FileUriToPath(Tab.CurrentURI);
+    // Rows of a listing that is not a disk folder (plugin lists, archives, find
+    // results) are not files: a macro must not hand their names to a program.
+    if Result.Path = '' then
+      Exit;
     Rows := RowsForSide(ASide);
     if Length(Rows) > 0 then
     begin
