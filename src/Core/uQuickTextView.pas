@@ -112,6 +112,8 @@ begin
   try
     FUri := AUri;
     FViewer.Open(AUri, True);
+    // Lists of a plugin (processes, services) have long lines of details.
+    FViewer.SetWordWrap(IsQuickViewScheme(AUri));
   finally
     Dec(FSilent);
   end;

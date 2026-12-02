@@ -586,6 +586,8 @@ type
     /// <summary>The view follows the end of a growing file.</summary>
     property Following: Boolean read FFollow;
     property MarkdownMode: Boolean read FMarkdownMode;
+    /// <summary>Turns word wrap of a view-only document on or off.</summary>
+    procedure SetWordWrap(AOn: Boolean);
     property Embedded: Boolean read FEmbedded write FEmbedded;
     property OnCloseRequest: TNotifyEvent read FOnCloseRequest write FOnCloseRequest;
     property OnContentChanged: TNotifyEvent read FOnContentChanged write FOnContentChanged;
@@ -1826,6 +1828,12 @@ begin
   FCursorCol := 0;
   ClampCursor;
   EnsureCursorVisible;
+end;
+
+procedure TEditorWindow.SetWordWrap(AOn: Boolean);
+begin
+  if FWordWrap <> AOn then
+    ToggleWordWrap;
 end;
 
 procedure TEditorWindow.ToggleWordWrap;

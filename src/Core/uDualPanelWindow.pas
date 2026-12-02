@@ -15148,6 +15148,16 @@ begin
      ColMode, ColCustom, ALocalCol, ALocalRow, ADoubleClick, ColScheme) then
     Exit(True);
 
+  // A click in a Quick View that shows text hands it the keyboard, like Tab; the
+  // active side stays, so the previewed item does not change.
+  if (Side = OppositeSide(Ws.State.ActiveSide)) and (PanelViewKind(Side) = pvkQuickView) and
+     QuickViewTextShown then
+  begin
+    FQuickViewFocused := True;
+    Invalidate;
+    Exit(True);
+  end;
+
   Ws.State.ActiveSide := Side;
   Panel := ActivePanel(Ws);
   Tab := ActiveTab(Panel);
