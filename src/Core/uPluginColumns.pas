@@ -48,6 +48,10 @@ procedure SetSchemePluginColumns(const APluginId, AScheme, AJson: string);
 procedure RemovePluginColumns(const APluginId: string);
 /// <summary>The columns declared for AScheme, in declaration order.</summary>
 function SchemePluginColumns(const AScheme: string): TPluginColumns;
+/// <summary>True when the scheme declared "ownView": its folders show the declared
+/// columns (and the built-in ones it allows) in any file-column mode of the panel
+/// (all but Brief and Custom).</summary>
+function SchemeOwnsColumnView(const AScheme: string): Boolean;
 /// <summary>False when the plugin that declared AScheme excluded the built-in
 /// column AId (ext, size, modified, created, accessed, type, attr); True for
 /// every column of a scheme with no declaration.</summary>
@@ -103,6 +107,8 @@ type
     /// <summary>False: only the ids in Builtin are available.</summary>
     BuiltinAll: Boolean;
     Builtin: TArray<string>;
+    /// <summary>The scheme lists with its own columns in the default view.</summary>
+    OwnView: Boolean;
   end;
 
 var
@@ -208,6 +214,8 @@ begin
     else if Root is TJSONObject then
     begin
       AEntry.Columns := ParseColumns(TJSONObject(Root).GetValue('columns'));
+      V := TJSONObject(Root).GetValue('ownView');
+      AEntry.OwnView := (V is TJSONBool) and TJSONBool(V).AsBoolean;
       V := TJSONObject(Root).GetValue('builtin');
       if V is TJSONArray then
       begin
@@ -273,6 +281,20 @@ begin
   for I := 0 to GSchemes.Count - 1 do
     if GSchemes[I].Scheme = Scheme then
       Exit(GSchemes[I].Columns);
+end;
+
+function SchemeOwnsColumnView(const AScheme: string): Boolean;
+var
+  I: Integer;
+  Scheme: string;
+begin
+  Result := False;
+  if GSchemes = nil then
+    Exit;
+  Scheme := LowerCase(Trim(AScheme));
+  for I := 0 to GSchemes.Count - 1 do
+    if GSchemes[I].Scheme = Scheme then
+      Exit(GSchemes[I].OwnView);
 end;
 
 function BuiltinColumnAvailable(const AScheme, AId: string): Boolean;

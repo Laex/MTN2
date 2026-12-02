@@ -10,6 +10,11 @@
     {"id": "proc", "caption": {"en": "Processes", "ru": "Процессы"}, "uri": "proc:///", "priority": 111},
     {"id": "svc", "caption": {"en": "Services", "ru": "Службы"}, "uri": "svc:///", "priority": 112}
   ],
+  "commands": [
+    {"id": "svc.start", "key": "Ctrl+Alt+F5", "label": {"en": "Start", "ru": "Запуск"}},
+    {"id": "svc.stop", "key": "Ctrl+Alt+F9", "label": {"en": "Stop", "ru": "Стоп"}},
+    {"id": "svc.restart", "key": "Ctrl+Alt+F10", "label": {"en": "Restart", "ru": "Рестарт"}}
+  ],
   "menuItems": [
     {"id": "svc_start", "caption": {"en": "Services: start", "ru": "Службы: запустить"}, "priority": 70},
     {"id": "svc_stop", "caption": {"en": "Services: stop", "ru": "Службы: остановить"}, "priority": 71},
@@ -19,9 +24,10 @@
   ],
   "resources": 1,
   "schemes": ["reg", "proc", "svc"],
+  "quickViewSchemes": ["proc", "svc"],
   "description": {
-    "en": "The running processes and the services as folders of the panels (proc://, svc://), and on Windows the registry (reg://). Registry keys are folders and values are files: F3 shows a value, F4 edits it, F7 makes a key, F8 deletes. A process is a file: F3 shows its details, F8 ends it. A service is a file colored by its state: F3 shows its settings; the Plugins menu starts, stops and restarts it (on Windows also pauses and resumes it). On Linux processes come from /proc and services from systemd (systemctl). Adds Registry (Windows), Processes and Services to the Change Drive list (Alt+F1 / Alt+F2).",
-    "ru": "Запущенные процессы и службы как папки панелей (proc://, svc://), а в Windows ещё и реестр (reg://). Разделы реестра – папки, значения – файлы: F3 показывает значение, F4 правит, F7 создаёт раздел, F8 удаляет. Процесс – файл: F3 показывает сведения, F8 завершает его. Служба – файл, окрашенный по состоянию: F3 показывает настройки; меню «Плагины» запускает, останавливает и перезапускает её (в Windows ещё приостанавливает и возобновляет). В Linux процессы берутся из /proc, службы – из systemd (systemctl). Добавляет Реестр (Windows), Процессы и Службы в список дисков (Alt+F1 / Alt+F2)."
+    "en": "The running processes and the services as folders of the panels (proc://, svc://), and on Windows the registry (reg://). Registry keys are folders and values are files: F3 shows a value, F4 edits it, F7 makes a key, F8 deletes. A process is a file: F3 shows its details, F8 ends it. A service is a file colored by its state: F3 shows its settings; Ctrl+Alt+F5, Ctrl+Alt+F9 and Ctrl+Alt+F10 start, stop and restart it, as do the Plugins menu items (on Windows the menu also pauses and resumes it). On Linux processes come from /proc and services from systemd (systemctl). Adds Registry (Windows), Processes and Services to the Change Drive list (Alt+F1 / Alt+F2).",
+    "ru": "Запущенные процессы и службы как папки панелей (proc://, svc://), а в Windows ещё и реестр (reg://). Разделы реестра – папки, значения – файлы: F3 показывает значение, F4 правит, F7 создаёт раздел, F8 удаляет. Процесс – файл: F3 показывает сведения, F8 завершает его. Служба – файл, окрашенный по состоянию: F3 показывает настройки; Ctrl+Alt+F5, Ctrl+Alt+F9 и Ctrl+Alt+F10 запускают, останавливают и перезапускают её, как и пункты меню «Плагины» (в Windows меню ещё приостанавливает и возобновляет). В Linux процессы берутся из /proc, службы – из systemd (systemctl). Добавляет Реестр (Windows), Процессы и Службы в список дисков (Alt+F1 / Alt+F2)."
   },
   "author": "MTN2",
   "help": "help.md"

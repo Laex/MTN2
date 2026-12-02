@@ -63,7 +63,7 @@ const
 implementation
 
 uses
-  uVfsTypes;
+  uVfsTypes, uVfsRegistry;
 
 constructor TQuickTextView.Create(const ATheme: IThemeRenderer);
 begin
@@ -92,7 +92,7 @@ begin
       Exit(qtpText);
     Exit(qtpAskF3);
   end;
-  if FileUriToPath(ARow.URI) <> '' then
+  if (FileUriToPath(ARow.URI) <> '') or IsQuickViewScheme(ARow.URI) then
     Result := qtpText
   else
     Result := qtpAskF3;

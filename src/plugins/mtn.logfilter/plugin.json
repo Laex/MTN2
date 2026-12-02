@@ -5,7 +5,7 @@
   "abi": 6,
   "declarative": true,
   "commands": [
-    {"id": "logfilter.filter", "key": "Ctrl+Alt+J"}
+    {"id": "logfilter.filter", "key": "Ctrl+Alt+J", "label": {"en": "Filter", "ru": "Фильтр"}}
   ],
   "menuItems": [
     {"id": "logfilter.filter", "caption": {"en": "Filter lines...", "ru": "Фильтр строк..."}, "priority": 50}

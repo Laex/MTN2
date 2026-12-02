@@ -31,14 +31,33 @@ const
 {$ENDIF}
   cRowDecorationsAbi = 6;
   cPanelColumnsAbi = 9;
+  // "ownView": the lists open with these columns (size = memory, modified =
+  // start time for processes) instead of the file columns.
+{$IFDEF MSWINDOWS}
   cProcColumnsJson =
-    '{"builtin":[],"columns":[{"id":"pid","title":"PID","width":7,"align":"right","default":true,"sortable":true},' +
-    '{"id":"ppid","title":"PPID","width":7,"align":"right","default":false,"sortable":true},' +
-    '{"id":"threads","title":"Thr","title_key":"ui.col.threads","width":5,"align":"right","default":false,"sortable":true}]}';
+    '{"builtin":["size","modified"],"ownView":true,"columns":[' +
+    '{"id":"pid","title":"PID","width":7,"align":"right","default":true,"sortable":true},' +
+    '{"id":"prio","title":"Prio","title_key":"ui.col.priority","width":8,"default":true,"sortable":true},' +
+    '{"id":"threads","title":"Thr","title_key":"ui.col.threads","width":5,"align":"right","default":true,"sortable":true},' +
+    '{"id":"ppid","title":"PPID","width":7,"align":"right","default":false,"sortable":true}]}';
   cSvcColumnsJson =
-    '{"builtin":[],"columns":[{"id":"state","title":"State","title_key":"ui.col.state","width":10,"default":true,"sortable":true},' +
-    '{"id":"pid","title":"PID","width":7,"align":"right","default":false,"sortable":true},' +
-    '{"id":"display","title":"Display name","title_key":"ui.col.display","width":30,"default":true,"sortable":true}]}';
+    '{"builtin":[],"ownView":true,"columns":[' +
+    '{"id":"state","title":"State","title_key":"ui.col.state","width":11,"default":true,"sortable":true},' +
+    '{"id":"start","title":"Start","title_key":"ui.col.start","width":9,"default":true,"sortable":true},' +
+    '{"id":"pid","title":"PID","width":7,"align":"right","default":true,"sortable":true},' +
+    '{"id":"display","title":"Display name","title_key":"ui.col.display","width":30,"default":false,"sortable":true}]}';
+{$ELSE}
+  cProcColumnsJson =
+    '{"builtin":["size","modified"],"ownView":true,"columns":[' +
+    '{"id":"pid","title":"PID","width":7,"align":"right","default":true,"sortable":true},' +
+    '{"id":"threads","title":"Thr","title_key":"ui.col.threads","width":5,"align":"right","default":true,"sortable":true},' +
+    '{"id":"ppid","title":"PPID","width":7,"align":"right","default":false,"sortable":true}]}';
+  cSvcColumnsJson =
+    '{"builtin":[],"ownView":true,"columns":[' +
+    '{"id":"state","title":"State","title_key":"ui.col.state","width":11,"default":true,"sortable":true},' +
+    '{"id":"pid","title":"PID","width":7,"align":"right","default":true,"sortable":true},' +
+    '{"id":"display","title":"Display name","title_key":"ui.col.display","width":30,"default":false,"sortable":true}]}';
+{$ENDIF}
   cControlTimeoutMs = 30000;
   cDrivePriority = 110;
 
@@ -191,6 +210,19 @@ begin
     @CmdService, Pointer(NativeInt(Ord(AAction))), APriority);
 end;
 
+// The same action as the menu item, as a command a key chord can run.
+procedure AddCommand(const ACommandId: string; AAction: TSvcAction);
+var
+  Id, Command: UTF8String;
+begin
+  if not Assigned(GHostApi.RegisterCommand) then
+    Exit;
+  Id := UTF8String(cPluginId);
+  Command := UTF8String(ACommandId);
+  GHostApi.RegisterCommand(PAnsiChar(Id), PAnsiChar(Command), @CmdService,
+    Pointer(NativeInt(Ord(AAction))));
+end;
+
 procedure AddDrive(const AId, AKey, ADefault, AUri: string; APriority: Int64);
 var
   Id, Item, Caption, Uri: UTF8String;
@@ -224,6 +256,9 @@ begin
     else
       for K in ['F3', 'F4', 'F5', 'F6', 'F7', 'F8'] do
         Root1.AddPair(K, '');
+    // Nothing in these lists can be moved to the Recycle Bin.
+    if AScheme <> 'reg' then
+      Root1.AddPair('Ctrl+Alt+F8', '');
     Root.AddPair('root', Root1);
     if AScheme <> 'reg' then
     begin
@@ -294,6 +329,9 @@ begin
       AddMenu('svc_start', 'ui.menu.start', 'Services: start', saStart, 70);
       AddMenu('svc_stop', 'ui.menu.stop', 'Services: stop', saStop, 71);
       AddMenu('svc_restart', 'ui.menu.restart', 'Services: restart', saRestart, 72);
+      AddCommand('svc.start', saStart);
+      AddCommand('svc.stop', saStop);
+      AddCommand('svc.restart', saRestart);
 {$IFDEF MSWINDOWS}
       AddMenu('svc_pause', 'ui.menu.pause', 'Services: pause', saPause, 73);
       AddMenu('svc_resume', 'ui.menu.resume', 'Services: resume', saResume, 74);

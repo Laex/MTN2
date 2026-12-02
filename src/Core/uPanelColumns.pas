@@ -30,6 +30,12 @@ const
   cMinPanelNameWidth = 12;
 
 function DefaultCustomColumnsConfig: TCustomColumnsConfig;
+/// <summary>A panel in a file-column mode (anything but Brief and Custom) shows a
+/// scheme that declared its own view as pcmCustom with the default column set (the
+/// built-in columns the scheme allows, then its own); Brief, Custom and other
+/// schemes are left as they are.</summary>
+procedure ResolveSchemeColumnMode(var AMode: TPanelColumnMode;
+  var ACustom: TCustomColumnsConfig; const AScheme: string);
 /// <summary>Ordered list of AConfig's enabled columns (Ext, Size, Modified,
 /// Created, Accessed, Type, Attr), then the plugin columns shown for AScheme -
 /// the single source of truth for pcmCustom's width/header/format/hit-test, so
@@ -89,7 +95,7 @@ procedure CycleMenuSort(var ACol: TPanelSortColumn; var APluginId: string;
   const ARequestedPluginId: string); overload;
 
 /// <summary>ACustom is the column set of a panel in pcmCustom; other modes ignore it.</summary>
-procedure PanelColumnWidths(AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig;
+procedure PanelColumnWidths(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   AListWidth: Integer; out ANameW, AMetaW: Integer; const AScheme: string = '');
 
 procedure PanelColumnHeaders(AMode: TPanelColumnMode;
@@ -108,7 +114,7 @@ function HitPanelSortColumn(AMode: TPanelColumnMode; const ACustom: TCustomColum
   AListWidth, ARelCol: Integer; out ACol: TPanelSortColumn): Boolean; overload;
 /// <summary>As above for the folder of AScheme: a hit on a plugin column gives
 /// pscPlugin and its id; a hit on a column that cannot be sorted gives False.</summary>
-function HitPanelSortColumn(AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig;
+function HitPanelSortColumn(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   AListWidth, ARelCol: Integer; const AScheme: string; out ACol: TPanelSortColumn;
   out APluginId: string): Boolean; overload;
 
@@ -126,7 +132,7 @@ function PanelGroupTitle(AKey: Integer): string;
 /// <summary>AScheme selects the plugin columns of pcmCustom; AFolderUri is the
 /// folder the row is in, where plugin cells set with SetFolderCells fill the
 /// columns the listing gave no value for.</summary>
-function FormatPanelRowMeta(AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig;
+function FormatPanelRowMeta(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   const ARow: TPanelRow; AMetaW: Integer; const AScheme: string = '';
   const AFolderUri: string = ''): string;
 
@@ -469,6 +475,17 @@ begin
   Result.ShowAttr := True;
 end;
 
+procedure ResolveSchemeColumnMode(var AMode: TPanelColumnMode;
+  var ACustom: TCustomColumnsConfig; const AScheme: string);
+begin
+  if (AMode in [pcmFull, pcmSize, pcmDate, pcmCreated, pcmTypes]) and (AScheme <> '') and
+     SchemeOwnsColumnView(AScheme) then
+  begin
+    AMode := pcmCustom;
+    ACustom := DefaultCustomColumnsConfig;
+  end;
+end;
+
 function BuildCustomColumnDefs(const AConfig: TCustomColumnsConfig;
   const AScheme: string; AMaxMetaWidth: Integer): TCustomColumnDefs;
 var
@@ -561,12 +578,13 @@ begin
   Result := Default(TVfsExtraCell);
 end;
 
-procedure PanelColumnWidths(AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig;
+procedure PanelColumnWidths(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   AListWidth: Integer; out ANameW, AMetaW: Integer; const AScheme: string);
 var
   IconRes, I: Integer;
   Defs: TCustomColumnDefs;
 begin
+  ResolveSchemeColumnMode(AMode, ACustom, AScheme);
   case AMode of
     pcmBrief:
       AMetaW := 0;
@@ -656,7 +674,7 @@ begin
   Result := HitPanelSortColumn(AMode, ACustom, AListWidth, ARelCol, '', ACol, PluginId);
 end;
 
-function HitPanelSortColumn(AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig;
+function HitPanelSortColumn(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   AListWidth, ARelCol: Integer; const AScheme: string; out ACol: TPanelSortColumn;
   out APluginId: string): Boolean;
 var
@@ -670,6 +688,7 @@ begin
   APluginId := '';
   if (ARelCol < 0) or (AListWidth <= 0) then
     Exit;
+  ResolveSchemeColumnMode(AMode, ACustom, AScheme);
   PanelColumnWidths(AMode, ACustom, AListWidth, NameW, MetaW, AScheme);
   IconRes := PanelIconReserve;
   // Icon + Name share the name sort key.
@@ -990,7 +1009,7 @@ begin
     Result := PadRight(Copy(ADateText, 1, cDateW), cDateW);
 end;
 
-function FormatPanelRowMeta(AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig;
+function FormatPanelRowMeta(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   const ARow: TPanelRow; AMetaW: Integer; const AScheme: string;
   const AFolderUri: string): string;
 var
@@ -1002,6 +1021,7 @@ begin
   Result := '';
   if AMetaW <= 0 then
     Exit;
+  ResolveSchemeColumnMode(AMode, ACustom, AScheme);
 
   SizePart := PadLeft(ARow.SizeText, cSizeW);
   AttrPart := ARow.AttrText;

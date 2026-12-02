@@ -2442,7 +2442,7 @@ end;
 
 procedure TPluginLoader.CatalogPlugins(const ADir: string);
 var
-  PluginDir, PluginId: string;
+  PluginDir, PluginId, Scheme: string;
   I: Integer;
   E: TCatalogedPlugin;
   Manifest: TPluginManifest;
@@ -2477,6 +2477,9 @@ begin
       E.Declarative := Manifest.Declarative;
       E.Manifest := Manifest;
       E.Schemes := Manifest.Schemes;
+      if not E.Disabled then
+        for Scheme in Manifest.QuickViewSchemes do
+          RegisterQuickViewScheme(Scheme);
       E.ArchiveExtensions := Manifest.ArchiveExtensions;
       E.HighlightExtensions := Manifest.HighlightExtensions;
       E.Overrides := Manifest.Overrides;

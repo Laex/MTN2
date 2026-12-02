@@ -309,6 +309,9 @@ begin
         ALetters := ALetters + [Palette];
     end;
   end;
+  // Captioned plugin commands on letter chords.
+  for PluginLbl in PluginFBarLetterHints(Mods) do
+    ALetters := ALetters + [Copy(PluginLbl, 1, Pos(':', PluginLbl) + 8)];
 end;
 
 procedure FunctionBarItemsForConsole(Mods: TShiftState; var AItems, ALetters: TArray<string>);

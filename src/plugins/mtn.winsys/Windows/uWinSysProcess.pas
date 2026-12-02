@@ -16,6 +16,8 @@ type
     Exe: string;
     WorkingSet: Int64;
     Started: Int64;
+    /// <summary>Base priority (Windows); 0 when the system does not give one.</summary>
+    Priority: Integer;
   end;
   TProcRows = TArray<TProcRow>;
 
@@ -105,6 +107,7 @@ begin
       Row.Pid := Entry.th32ProcessID;
       Row.ParentPid := Entry.th32ParentProcessID;
       Row.Threads := Entry.cntThreads;
+      Row.Priority := Entry.pcPriClassBase;
       Row.Exe := Entry.szExeFile;
       // Toolhelp reports PID 0 as "[System Process]"; it is the idle thread
       // accounting, and PID 4 is the real System process.

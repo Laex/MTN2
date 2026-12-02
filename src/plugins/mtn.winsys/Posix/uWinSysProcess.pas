@@ -17,6 +17,8 @@ type
     Exe: string;
     WorkingSet: Int64;
     Started: Int64;
+    /// <summary>Base priority (Windows); 0 when the system does not give one.</summary>
+    Priority: Integer;
   end;
   TProcRows = TArray<TProcRow>;
 

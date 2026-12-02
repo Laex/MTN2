@@ -5,7 +5,7 @@
   "abi": 13,
   "declarative": true,
   "commands": [
-    {"id": "describe.run", "key": "Ctrl+Alt+Z"}
+    {"id": "describe.run", "key": "Ctrl+Alt+Z", "label": {"en": "Describe", "ru": "Описание"}}
   ],
   "menuItems": [
     {"id": "describe.run", "parent": "Files", "caption": {"en": "Describe...", "ru": "Описание..."}, "priority": 55}

@@ -60,6 +60,10 @@ begin
   Assert.IsTrue(Length(M.Schemes) = 2, 'schemes count');
   Assert.IsTrue(M.Schemes[0] = 'tmp', 'schemes[0]');
   Assert.IsTrue(M.Schemes[1] = 'tmp', 'schemes lowercased');
+  Assert.IsTrue(Length(M.QuickViewSchemes) = 0, 'quickViewSchemes optional');
+  Assert.IsTrue(TryParsePluginManifestJson(
+    '{"id":"mtn.p","quickViewSchemes":["Proc"]}', M), 'quickViewSchemes json');
+  Assert.IsTrue((Length(M.QuickViewSchemes) = 1) and (M.QuickViewSchemes[0] = 'proc'), 'quickViewSchemes lowercased');
   Assert.IsTrue(Length(M.Services) = 0, 'services optional');
   Assert.IsTrue(TryParsePluginManifestJson(
     '{"id":"mtn.x","services":["Search.Files","text.extract"]}', M), 'services json');

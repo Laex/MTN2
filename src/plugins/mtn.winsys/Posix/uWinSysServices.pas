@@ -15,6 +15,8 @@ type
     Display: string;
     State: Cardinal;
     Pid: Cardinal;
+    /// <summary>"Automatic", "Manual", ... ('' when the system does not give one).</summary>
+    StartType: string;
   end;
   TSvcRows = TArray<TSvcRow>;
 

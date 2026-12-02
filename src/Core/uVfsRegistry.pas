@@ -250,6 +250,11 @@ type
 
 procedure SetVfsLazyLoad(AEnsureScheme, AEnsureArchiveExt: TVfsLazyLoadFunc);
 
+/// <summary>Makes Quick View read files of AScheme on a cursor move like local
+/// ones (a plugin scheme whose reads are local and cheap).</summary>
+procedure RegisterQuickViewScheme(const AScheme: string);
+function IsQuickViewScheme(const AUri: string): Boolean;
+
 implementation
 
 uses
@@ -1868,5 +1873,30 @@ begin
   GlobalVfsRegistry; // ensures GGlobalFileVfs/GGlobalZipVfs are populated
   Result := TVfsRegistryRoot.Create(GGlobalVfsRegistry, GGlobalFileVfs, GGlobalZipVfs);
 end;
+
+var
+  GQuickSchemes: TStringList;
+
+procedure RegisterQuickViewScheme(const AScheme: string);
+begin
+  if GQuickSchemes = nil then
+    GQuickSchemes := TStringList.Create;
+  if (AScheme <> '') and (GQuickSchemes.IndexOf(LowerCase(AScheme)) < 0) then
+    GQuickSchemes.Add(LowerCase(AScheme));
+end;
+
+function IsQuickViewScheme(const AUri: string): Boolean;
+var
+  P: Integer;
+begin
+  P := Pos('://', AUri);
+  Result := (GQuickSchemes <> nil) and (P > 1) and
+    (GQuickSchemes.IndexOf(LowerCase(Copy(AUri, 1, P - 1))) >= 0);
+end;
+
+initialization
+
+finalization
+  FreeAndNil(GQuickSchemes);
 
 end.

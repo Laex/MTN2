@@ -5,7 +5,7 @@
   "abi": 13,
   "declarative": true,
   "commands": [
-    {"id": "multirename.run", "key": "Ctrl+Alt+N"}
+    {"id": "multirename.run", "key": "Ctrl+Alt+N", "label": {"en": "Rename", "ru": "Переимен"}}
   ],
   "menuItems": [
     {"id": "multirename.run", "parent": "Files", "caption": {"en": "Multi-rename...", "ru": "Групповое переименование..."}, "priority": 45}

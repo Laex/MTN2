@@ -18,11 +18,19 @@ The text of a value starts with `Type: REG_X` and an empty line. Changing the ty
 
 ## Processes
 
-Every process is a file `name.exe (pid)`; its size is the working set and its date the start time. F3 shows the path, parent, memory, handles and times. F8 ends the process at once (the program asks first).
+Every process is a file `name.exe (pid)`; its size is the working set and its date the start time. F3 shows the path, parent, priority, memory, page faults, working set limits, handles, GDI and USER objects, times and the loaded modules. F8 (or Del) ends the process (the program asks first). Alt+F7 filters the list by a mask. Quick View (Ctrl+Q) shows the same details as F3, for services too.
 
 ## Services
 
-Every service is a file named by its short name, colored by state: green running, grey stopped, yellow starting or stopping. F3 shows the display name, start type, command line, account and description. The **Plugins** menu starts, stops, restarts, pauses and resumes the service under the cursor.
+Every service is a file named "Display name [id]", colored by state: green running, grey stopped, yellow starting or stopping; a running service also has `*` in front of its name. F3 shows the display name, start type, command line, account and description. Alt+F7 filters the list by a mask.
+
+| Key | Action |
+|---|---|
+| Ctrl+Alt+F5 | start the service under the cursor |
+| Ctrl+Alt+F9 | stop it |
+| Ctrl+Alt+F10 | restart it |
+
+The keys are named in the F-key bar while Ctrl and Alt are held. The **Plugins** menu does the same and also pauses and resumes the service.
 
 Starting, stopping and many registry keys need an administrator: start MTN2 elevated when the program answers "access denied".
 

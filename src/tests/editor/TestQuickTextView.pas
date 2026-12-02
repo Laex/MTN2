@@ -21,7 +21,7 @@ type
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.IOUtils, System.UITypes,
+  System.SysUtils, System.Classes, System.IOUtils, System.UITypes, uVfsRegistry,
   uTerminalTypes, uThemeTypes, uDualPanelTypes, uVfsTypes, uThemeRegistry, uQuickTextView;
 
 var
@@ -133,6 +133,9 @@ begin
   Assert.IsTrue(TQuickTextView.PreviewKind(True, MkRow('file:///C:/a.zip!/b.txt', False, 1000)) = qtpText, 'small archive member -> text');
   Assert.IsTrue(TQuickTextView.PreviewKind(True, MkRow('file:///C:/a.zip!/b.iso', False, 100 * 1024 * 1024)) = qtpAskF3, 'big archive member -> F3');
   Assert.IsTrue(TQuickTextView.PreviewKind(True, MkRow('sftp://host/home/a.txt', False, 10)) = qtpAskF3, 'SFTP -> F3');
+  RegisterQuickViewScheme('qvtest');
+  Assert.IsTrue(TQuickTextView.PreviewKind(True, MkRow('qvtest:///a (1)', False, 0)) = qtpText, 'opted-in plugin scheme -> text');
+  Assert.IsTrue(TQuickTextView.PreviewKind(True, MkRow('qvtest:///d', True, 0)) = qtpNone, 'opted-in folder -> none');
 
   Dir := TPath.Combine(TPath.GetTempPath, 'mtn2-qv-' + TPath.GetGUIDFileName(False));
   ForceDirectories(Dir);

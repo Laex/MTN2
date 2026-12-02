@@ -23,6 +23,7 @@ type
     [Test] procedure TestTextWithoutTypeLineUsesTheDefaultType;
     [Test] procedure TestFileTimeConvertsToUnixSeconds;
     [Test] procedure TestServiceRowLabelAndStateCell;
+    [Test] procedure TestPriorityBaseNames;
   end;
 
 implementation
@@ -217,6 +218,15 @@ begin
   Assert.AreEqual('Stopped', ServiceStateCell('Stopped', False));
   Assert.IsTrue(CompareStr(ServiceStateCell('Running', True), 'Paused') < 0,
     'running sorts ahead of the other states');
+end;
+
+procedure TTestWinSysFormat.TestPriorityBaseNames;
+begin
+  Assert.AreEqual('Normal', PriorityBaseName(8));
+  Assert.AreEqual('Idle', PriorityBaseName(4));
+  Assert.AreEqual('High', PriorityBaseName(13));
+  Assert.AreEqual('Realtime', PriorityBaseName(24));
+  Assert.AreEqual('11', PriorityBaseName(11), 'an unusual base is shown as a number');
 end;
 
 initialization

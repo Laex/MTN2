@@ -14,6 +14,8 @@ type
     Display: string;
     State: Cardinal;
     Pid: Cardinal;
+    /// <summary>"Automatic", "Manual", ... ('' when the system does not give one).</summary>
+    StartType: string;
   end;
   TSvcRows = TArray<TSvcRow>;
 
@@ -78,6 +80,25 @@ begin
   end;
 end;
 
+// The start type of a service, '' when its settings cannot be read.
+function QueryStartType(ASCM: SC_HANDLE; const AName: string): string;
+var
+  Service: SC_HANDLE;
+  Buf: array[0..8191] of Byte;
+  Needed: DWORD;
+begin
+  Result := '';
+  Service := OpenService(ASCM, PChar(AName), SERVICE_QUERY_CONFIG);
+  if Service = 0 then
+    Exit;
+  try
+    if QueryServiceConfig(Service, LPQUERY_SERVICE_CONFIGW(@Buf[0]), SizeOf(Buf), Needed) then
+      Result := StartTypeName(LPQUERY_SERVICE_CONFIGW(@Buf[0])^.dwStartType);
+  finally
+    CloseServiceHandle(Service);
+  end;
+end;
+
 function ListServices(out ARows: TSvcRows): Cardinal;
 var
   SCM: SC_HANDLE;
@@ -88,7 +109,7 @@ var
   Ok: BOOL;
 begin
   SetLength(ARows, 0);
-  SCM := OpenSCManager(nil, nil, SC_MANAGER_ENUMERATE_SERVICE);
+  SCM := OpenSCManager(nil, nil, SC_MANAGER_ENUMERATE_SERVICE or SC_MANAGER_CONNECT);
   if SCM = 0 then
     Exit(GetLastError);
   try
@@ -110,6 +131,7 @@ begin
         ARows[Count].Display := Item^.lpDisplayName;
         ARows[Count].State := Item^.ServiceStatus.dwCurrentState;
         ARows[Count].Pid := Item^.ServiceStatus.dwProcessId;
+        ARows[Count].StartType := QueryStartType(SCM, ARows[Count].Name);
         Inc(Count);
         Inc(Item);
       end;

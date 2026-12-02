@@ -89,6 +89,9 @@ type
     /// <summary>The function bar label for a bound plain F-key chord, if the
     /// command has a caption.</summary>
     function TryGetFBarLabel(AKey: Word; AShift: TShiftState; out ALabel: string): Boolean;
+    /// <summary>"Key:Caption" hints for the captioned plugin commands bound to a
+    /// non-F-key chord with exactly AShift held.</summary>
+    function FBarLetterHints(AShift: TShiftState): TArray<string>;
     /// <summary>Marks APluginId as declarative: its commands and chords come from its
     /// manifest (DeclareCommand), ALoad loads the plugin when one of them is used,
     /// and a command or chord the plugin registers without having declared it is
@@ -147,6 +150,10 @@ function TryRunBoundCommand(AKey: Word; AShift: TShiftState): Boolean;
 /// <summary>The function bar label of the plugin command bound to the F-key
 /// (vkF1..vkF10) with AMods held, '' when none or it has no caption.</summary>
 function PluginFBarLabel(AKey: Word; AMods: TShiftState): string;
+
+/// <summary>"Key:Caption" hints of the captioned plugin commands on letter
+/// chords with exactly AMods held.</summary>
+function PluginFBarLetterHints(AMods: TShiftState): TArray<string>;
 
 implementation
 
@@ -253,6 +260,7 @@ type
     procedure ForgetDeclared(const APluginId: string);
     procedure SetCommandCaption(const APluginId, ACommandId, ACaption: string);
     function TryGetFBarLabel(AKey: Word; AShift: TShiftState; out ALabel: string): Boolean;
+    function FBarLetterHints(AShift: TShiftState): TArray<string>;
     function DescribePlugin(const APluginId: string): TArray<string>;
     function ListCommands: TArray<TPluginCommandInfo>;
     procedure UnregisterPlugin(const APluginId: string);
@@ -838,6 +846,28 @@ begin
   Result := True;
 end;
 
+function TCommandRegistry.FBarLetterHints(AShift: TShiftState): TArray<string>;
+var
+  E: TBindingEntry;
+  I: Integer;
+  Hint: string;
+begin
+  SetLength(Result, 0);
+  for E in FBindings do
+  begin
+    if (E.Binding.Key >= vkF1) and (E.Binding.Key <= vkF10) then
+      Continue;
+    if (E.Binding.Shift <> (ssShift in AShift)) or (E.Binding.Alt <> (ssAlt in AShift)) or
+       (E.Binding.Ctrl <> (ssCtrl in AShift)) then
+      Continue;
+    I := IndexOfCommand(E.CommandId);
+    if (I < 0) or (FCommands[I].Caption = '') then
+      Continue;
+    Hint := VKToShortString(E.Binding.Key) + ':' + FCommands[I].Caption;
+    Result := Result + [Hint];
+  end;
+end;
+
 function TCommandRegistry.DescribePlugin(const APluginId: string): TArray<string>;
 var
   E: TCommandEntry;
@@ -1070,6 +1100,13 @@ begin
   Result := '';
   if (GRegistryObj <> nil) and (GRegistryObj.BindingCount > 0) then
     GRegistryObj.TryGetFBarLabel(AKey, AMods, Result);
+end;
+
+function PluginFBarLetterHints(AMods: TShiftState): TArray<string>;
+begin
+  SetLength(Result, 0);
+  if (GRegistryObj <> nil) and (GRegistryObj.BindingCount > 0) then
+    Result := GRegistryObj.FBarLetterHints(AMods);
 end;
 
 initialization

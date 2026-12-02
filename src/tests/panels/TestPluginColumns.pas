@@ -31,6 +31,7 @@ type
     [Test] procedure TestColumnsDialogOkSwitchesToCustomModeOnlyWhenChanged;
     [Test] procedure TestColumnSetButtonsKeepTheDialogOpen;
     [Test] procedure TestPluginRestrictsBuiltinColumns;
+    [Test] procedure TestOwnViewShowsPluginColumnsInFileColumnModes;
     [Test] procedure TestColumnTitlesFollowTheProgramLanguage;
     [Test] procedure TestSessionKeepsPluginSortAndSelection;
     [Test] procedure TestSessionKeepsCustomColumnsPerPanel;
@@ -519,6 +520,43 @@ begin
   Assert.IsFalse(BuiltinColumnAvailable(cScheme, 'size'), 'an empty list excludes all of them');
   SetSchemePluginColumns('mtn.test', cScheme, '');
   Assert.IsTrue(BuiltinColumnAvailable(cScheme, 'size'), 'an empty declaration lifts the restriction');
+end;
+
+procedure TTestPluginColumns.TestOwnViewShowsPluginColumnsInFileColumnModes;
+var
+  Mode: TPanelColumnMode;
+  Cfg: TCustomColumnsConfig;
+  NameW, MetaW, FullW: Integer;
+  Row: TPanelRow;
+begin
+  Assert.IsFalse(SchemeOwnsColumnView(cScheme), 'a plain declaration keeps the file columns');
+  Mode := pcmFull;
+  Cfg := DefaultCustomColumnsConfig;
+  ResolveSchemeColumnMode(Mode, Cfg, cScheme);
+  Assert.IsTrue(Mode = pcmFull, 'Full stays Full without ownView');
+
+  SetSchemePluginColumns('mtn.test', cScheme,
+    '{"builtin":["size"],"ownView":true,"columns":' + cDeclared + '}');
+  Assert.IsTrue(SchemeOwnsColumnView(cScheme));
+  Mode := pcmFull;
+  ResolveSchemeColumnMode(Mode, Cfg, cScheme);
+  Assert.IsTrue(Mode = pcmCustom, 'Full becomes Custom for the scheme');
+  Mode := pcmDate;
+  ResolveSchemeColumnMode(Mode, Cfg, cScheme);
+  Assert.IsTrue(Mode = pcmCustom, 'the other file-column modes too');
+  Mode := pcmBrief;
+  ResolveSchemeColumnMode(Mode, Cfg, cScheme);
+  Assert.IsTrue(Mode = pcmBrief, 'Brief is kept');
+  Mode := pcmFull;
+  ResolveSchemeColumnMode(Mode, Cfg, 'other');
+  Assert.IsTrue(Mode = pcmFull, 'other schemes are not touched');
+
+  PanelColumnWidths(pcmFull, DefaultCustomColumnsConfig, 100, NameW, MetaW, cScheme);
+  PanelColumnWidths(pcmFull, DefaultCustomColumnsConfig, 100, FullW, MetaW, '');
+  Assert.IsTrue(NameW <> FullW, 'the widths follow the scheme columns');
+  Row := RowWithCells('svc', [TextCell('state', 'Running'), NumberCell('pid', 77)]);
+  Assert.IsTrue(Pos('Running', FormatPanelRowMeta(pcmFull, DefaultCustomColumnsConfig, Row, MetaW, cScheme)) > 0,
+    'the row shows the plugin cells in the Full mode');
 end;
 
 procedure TTestPluginColumns.TestSessionKeepsPluginSortAndSelection;

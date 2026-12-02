@@ -82,6 +82,10 @@ type
     /// plugin registers in mtn_plugin_init. The host uses them to load the
     /// DLL the first time that scheme is resolved, instead of at startup.</summary>
     Schemes: TArray<string>;
+    /// <summary>Optional "quickViewSchemes": ["proc", ...] - the schemes whose files Quick
+    /// shows as text on every cursor move (reading them is local and cheap), instead
+    /// of asking for F3.</summary>
+    QuickViewSchemes: TArray<string>;
     /// <summary>Optional "services": ["search.files", ...] - the service names this
     /// plugin registers (docs/PLUGIN_SERVICES.md). The host loads the plugin the first
     /// time a caller asks for one of them.</summary>
@@ -238,6 +242,7 @@ begin
   AManifest.HasAbi := False;
   SetLength(AManifest.ArchiveExtensions, 0);
   SetLength(AManifest.Schemes, 0);
+  SetLength(AManifest.QuickViewSchemes, 0);
   SetLength(AManifest.Services, 0);
   SetLength(AManifest.ServiceCapabilities, 0);
   SetLength(AManifest.HighlightExtensions, 0);
@@ -623,6 +628,7 @@ procedure ReadManifestContributions(AObj: TJSONObject; var AManifest: TPluginMan
 begin
   AManifest.ArchiveExtensions := ReadStringItems(AObj.Values['archiveExtensions'], False);
   AManifest.Schemes := ReadStringItems(AObj.Values['schemes'], True);
+  AManifest.QuickViewSchemes := ReadStringItems(AObj.Values['quickViewSchemes'], True);
   AManifest.Services := ReadStringItems(AObj.Values['services'], True);
   AManifest.ServiceCapabilities := ReadServiceCapabilities(AObj.Values['serviceCapabilities']);
   AManifest.HighlightExtensions := ReadExtensions(AObj.Values['highlightExtensions']);

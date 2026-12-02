@@ -5,7 +5,7 @@
   "abi": 7,
   "declarative": true,
   "commands": [
-    {"id": "checksums.run", "key": "Ctrl+Alt+H"}
+    {"id": "checksums.run", "key": "Ctrl+Alt+H", "label": {"en": "Checksums", "ru": "Контр.суммы"}}
   ],
   "menuItems": [
     {"id": "checksums.run", "parent": "Files", "caption": {"en": "&Checksums...", "ru": "&Контрольные суммы..."}, "priority": 50}

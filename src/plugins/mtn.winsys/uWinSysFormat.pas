@@ -77,6 +77,10 @@ function WinSysErrorText(AErr: Cardinal): string;
 /// the others with two spaces, so the names stay aligned.</summary>
 function ServiceRowLabel(const ADisplay, AName: string; ARunning: Boolean): string;
 
+/// <summary>The Priority cell of a process: the name of a Windows base priority
+/// (4 Idle, 6 Below, 8 Normal, 10 Above, 13 High, 24 Realtime), else the number.</summary>
+function PriorityBaseName(ABase: Integer): string;
+
 /// <summary>The State cell of a service: running ones start with "* " so they stand
 /// out without the row colors, and sort ahead of the other states.</summary>
 function ServiceStateCell(const AStateName: string; ARunning: Boolean): string;
@@ -172,6 +176,20 @@ begin
     Result := '* ' + Result
   else
     Result := '  ' + Result;
+end;
+
+function PriorityBaseName(ABase: Integer): string;
+begin
+  case ABase of
+    4: Result := 'Idle';
+    6: Result := 'Below';
+    8: Result := 'Normal';
+    10: Result := 'Above';
+    13: Result := 'High';
+    24: Result := 'Realtime';
+  else
+    Result := IntToStr(ABase);
+  end;
 end;
 
 function ServiceStateCell(const AStateName: string; ARunning: Boolean): string;

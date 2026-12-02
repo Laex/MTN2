@@ -129,7 +129,8 @@ begin
 end;
 
 /// <summary>As AddCell for a number: the text is shown, the value sorts.</summary>
-procedure AddNumberCell(const AEntry: TJSONObject; const AColumn: string; AValue: Int64);
+procedure AddNumberCell(const AEntry: TJSONObject; const AColumn: string; AValue: Int64;
+  const AText: string = '');
 var
   Extra, Cell: TJSONObject;
 begin
@@ -140,7 +141,10 @@ begin
     AEntry.AddPair('extra', Extra);
   end;
   Cell := TJSONObject.Create;
-  Cell.AddPair('t', IntToStr(AValue));
+  if AText <> '' then
+    Cell.AddPair('t', AText)
+  else
+    Cell.AddPair('t', IntToStr(AValue));
   Cell.AddPair('n', TJSONNumber.Create(AValue));
   Extra.AddPair(AColumn, Cell);
 end;
@@ -172,6 +176,8 @@ begin
     AddNumberCell(Entry, 'pid', R.Pid);
     AddNumberCell(Entry, 'ppid', R.ParentPid);
     AddNumberCell(Entry, 'threads', R.Threads);
+    if R.Priority > 0 then
+      AddNumberCell(Entry, 'prio', R.Priority, PriorityBaseName(R.Priority));
     AArr.AddElement(Entry);
   end;
 end;
@@ -198,6 +204,8 @@ begin
       AddCell(Entry, 'state', ServiceStateCell(ServiceStateName(R.State),
         ServiceStateRole(R.State) = 'ok'));
       AddCell(Entry, 'display', R.Display);
+      if R.StartType <> '' then
+        AddCell(Entry, 'start', R.StartType);
       if R.Pid <> 0 then
         AddNumberCell(Entry, 'pid', R.Pid);
       AArr.AddElement(Entry);

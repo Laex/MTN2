@@ -23,7 +23,7 @@ procedure DrawPanelScrollBar(const ABuffer: TTerminalGrid; AX, ATop, ABottom, AP
 /// <summary>Draw column name headers inside ABounds (row ABounds.Top+1).
 /// Full FAR-style header with sort arrows; fallback palette when ATheme nil.</summary>
 procedure DrawPanelColumnHeaders(const ABuffer: TTerminalGrid; const ABounds: TRectI;
-  AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig; ASortColumn: TPanelSortColumn; ASortDescending: Boolean;
+  AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig; ASortColumn: TPanelSortColumn; ASortDescending: Boolean;
   const ATheme: IThemeRenderer; const AScheme: string = '';
   const ASortPluginId: string = '');
 
@@ -39,7 +39,7 @@ procedure DrawPanelList(const ABuffer: TTerminalGrid; const ABounds: TRectI;
 /// <summary>Offsets of the one-cell gaps between the columns of the Full and
 /// custom modes, from the left edge of the name column (after the icon).
 /// Empty when the mode has no meta columns.</summary>
-function ColumnGapOffsets(AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig;
+function ColumnGapOffsets(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   AListWidth: Integer; const AScheme: string): TArray<Integer>;
 function ColorCodingItemName(const AText: string): string;
 procedure FallbackFileRowColors(AIsDirectory, AIsParent, AIsHidden,
@@ -140,7 +140,7 @@ end;
 // Offsets of the one-cell gaps between the columns of the Full and custom
 // modes, counted from the left edge of the name column; the header and the
 // rows share the arithmetic.
-function ColumnGapOffsets(AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig;
+function ColumnGapOffsets(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   AListWidth: Integer; const AScheme: string): TArray<Integer>;
 var
   NameW, MetaW, Off, I: Integer;
@@ -158,6 +158,7 @@ var
 begin
   SetLength(Result, 0);
   SetLength(Widths, 0);
+  ResolveSchemeColumnMode(AMode, ACustom, AScheme);
   PanelColumnWidths(AMode, ACustom, AListWidth, NameW, MetaW, AScheme);
   if MetaW <= 0 then
     Exit;
@@ -215,7 +216,7 @@ end;
   DrawPanelColumnHeaders
   ========================================================================= }
 procedure DrawPanelColumnHeaders(const ABuffer: TTerminalGrid; const ABounds: TRectI;
-  AMode: TPanelColumnMode; const ACustom: TCustomColumnsConfig; ASortColumn: TPanelSortColumn; ASortDescending: Boolean;
+  AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig; ASortColumn: TPanelSortColumn; ASortDescending: Boolean;
   const ATheme: IThemeRenderer; const AScheme: string; const ASortPluginId: string);
 var
   NameW, MetaW, ListLeft, ListRight, HeaderY, ColLeft, ColW, IconRes, I: Integer;
@@ -249,6 +250,7 @@ begin
   HeaderY   := ABounds.Top + 1;
   if ListRight < ListLeft then
     Exit;
+  ResolveSchemeColumnMode(AMode, ACustom, AScheme);
   PanelColumnWidths(AMode, ACustom, ListRight - ListLeft + 1, NameW, MetaW, AScheme);
 
   if Assigned(ATheme) then

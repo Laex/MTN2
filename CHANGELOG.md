@@ -6,6 +6,13 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### New
+
+- Ctrl+Alt+F5, Ctrl+Alt+F9 and Ctrl+Alt+F10 start, stop and restart the service under the cursor in the service list.
+- The process list opens with memory, start time, PID, priority and thread count columns, and the service list with state, start type and PID, instead of the empty size and date columns.
+- Quick View (Ctrl+Q) in the process and service lists shows the details of the item under the cursor.
+- The function bar names plugin commands bound to letter chords (such as Ctrl+Alt+H for checksums) while their modifiers are held, and no longer offers the Recycle Bin on the process and service lists.
+
 ### Fixed
 
 - `..` in the Temporary panel, a plugin's root or Workspace, opened one from another, leads back to the folder the chain started in instead of bouncing between those panels.
