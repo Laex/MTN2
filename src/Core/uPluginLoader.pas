@@ -190,6 +190,9 @@ type
     /// is not loaded yet. False when nothing in the catalog owns it, or
     /// a load was already attempted.</summary>
     function EnsureScheme(const AScheme: string): Boolean;
+    /// <summary>Id of the enabled catalogued plugin that declared AScheme
+    /// ('' = none), whether it is loaded or not.</summary>
+    function PluginIdForScheme(const AScheme: string): string;
     /// <summary>Loads the catalogued plugin whose plugin.json lists this
     /// file's extension in archiveExtensions.</summary>
     function EnsureArchiveExtension(const AFileName: string): Boolean;
@@ -2611,6 +2614,22 @@ begin
     for J := 0 to High(FCatalog[I].Schemes) do
       if FCatalog[I].Schemes[J] = Scheme then
         Exit(EnsureIndex(I));
+end;
+
+function TPluginLoader.PluginIdForScheme(const AScheme: string): string;
+var
+  I, J: Integer;
+  Scheme: string;
+begin
+  Result := '';
+  Scheme := LowerCase(Trim(AScheme));
+  if Scheme = '' then
+    Exit;
+  for I := 0 to FCatalog.Count - 1 do
+    if not FCatalog[I].Disabled then
+      for J := 0 to High(FCatalog[I].Schemes) do
+        if FCatalog[I].Schemes[J] = Scheme then
+          Exit(FCatalog[I].PluginId);
 end;
 
 function TPluginLoader.EnsureArchiveExtension(const AFileName: string): Boolean;

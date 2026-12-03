@@ -29,6 +29,9 @@ type
     CmdFocused: Boolean;
     /// <summary>Active panel folder URI (wkPanels only).</summary>
     PanelURI: string;
+    /// <summary>Full path of the help page of the plugin that serves the
+    /// active panel's scheme ('' = none); it wins over the host topic.</summary>
+    PanelPluginHelp: string;
     /// <summary>Topic the open dialog asks for itself ('' = the one its kind
     /// maps to), e.g. the command picked in the command palette.</summary>
     DialogTopic: string;
@@ -309,6 +312,8 @@ begin
     Exit('drives.md');
   if AScreen.CmdFocused then
     Exit('cmdline.md');
+  if AScreen.PanelPluginHelp <> '' then
+    Exit(AScreen.PanelPluginHelp);
   Result := HelpTopicForPanelUri(AScreen.PanelURI);
 end;
 

@@ -68,6 +68,9 @@ function HostRemovePlugin(AIndex: Integer; out ADetail: string): Boolean;
 /// <summary>Load the catalogued plugin that owns AScheme, if any.
 /// No-op when that plugin is already loaded. Used from VFS resolve.</summary>
 function HostEnsurePluginScheme(const AScheme: string): Boolean;
+/// <summary>Help page (full path) of the enabled plugin that declared AScheme;
+/// '' when there is none or it ships no help.</summary>
+function HostPluginHelpForScheme(const AScheme: string): string;
 /// <summary>Load the catalogued plugin whose manifest lists this file's
 /// archive extension. No-op when already loaded.</summary>
 function HostEnsureArchiveExtension(const AFileName: string): Boolean;
@@ -135,6 +138,26 @@ begin
     Result := PluginLoader.IsPluginDisabled(AId);
 end;
 
+/// <summary>Full path of the plugin's help page in the current language
+/// ('' when the manifest names none or the file is missing).</summary>
+function PluginHelpFile(const APluginId: string): string;
+var
+  Dir: string;
+  Manifest: TPluginManifest;
+begin
+  Result := '';
+  if (GPluginsDir = '') or (APluginId = '') then
+    Exit;
+  Dir := TPath.Combine(GPluginsDir, APluginId);
+  if TryReadPluginManifest(Dir, Manifest) then
+    Result := ManifestHelpFile(Manifest, Dir, CurrentLocale);
+end;
+
+function HostPluginHelpForScheme(const AScheme: string): string;
+begin
+  Result := PluginHelpFile(PluginLoader.PluginIdForScheme(AScheme));
+end;
+
 procedure StartPluginHost(const APluginsDir: string);
 var
   Allowed, Disabled, Order: TArray<string>;
@@ -164,16 +187,8 @@ begin
     end);
   SetPluginHelpResolver(
     function(APluginId: string): string
-    var
-      Dir: string;
-      Manifest: TPluginManifest;
     begin
-      Result := '';
-      if GPluginsDir = '' then
-        Exit;
-      Dir := TPath.Combine(GPluginsDir, APluginId);
-      if TryReadPluginManifest(Dir, Manifest) then
-        Result := ManifestHelpFile(Manifest, Dir, CurrentLocale);
+      Result := PluginHelpFile(APluginId);
     end);
   // Plugins the user trusts to replace built-in handlers; must be set
   // before cataloguing, which loads those plugins right away.

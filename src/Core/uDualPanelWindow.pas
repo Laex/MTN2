@@ -10207,7 +10207,10 @@ begin
   Result.WorkspaceKind := Ws.Kind;
   Result.CmdFocused := CmdFocused;
   if Ws.Kind = wkPanels then
-    Result.PanelURI := ActiveTab(ActivePanel(Ws)).CurrentURI
+  begin
+    Result.PanelURI := ActiveTab(ActivePanel(Ws)).CurrentURI;
+    Result.PanelPluginHelp := HostPluginHelpForScheme(UriSchemeOf(Result.PanelURI));
+  end
   else if Ws.Kind = wkDocument then
   begin
     Doc := ActiveDocument;

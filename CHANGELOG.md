@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.14.11 – 2026-12-03
+
+### Changed
+
+- F1 in a panel opened by a plugin (network connections, Temporary panel and others) shows that plugin's own help page with its keys, when the plugin ships one.
+
 ## Dev v0.5.14.10 – 2026-12-02
 
 ### New

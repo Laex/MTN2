@@ -93,6 +93,20 @@ begin
   ExpectTopic(Panels('tmp:///'), 'search.md', 'temporary panel');
   ExpectTopic(Panels('ws:///'), 'workspaces.md', 'workspace library');
 
+  // A plugin panel with its own help page opens that page; overlays and the
+  // command line still take F1 over it.
+  S := Panels('net:///');
+  S.PanelPluginHelp := 'C:\Tools\plugins\mtn.net\resource\en\help\help.md';
+  ExpectTopic(S, S.PanelPluginHelp, 'plugin panel help');
+  S.UserMenu := True;
+  ExpectTopic(S, 'usermenu.md', 'user menu over plugin panel');
+  S.UserMenu := False;
+  S.CmdFocused := True;
+  ExpectTopic(S, 'cmdline.md', 'command line over plugin panel');
+  S := Panels('tmp:///');
+  S.PanelPluginHelp := 'C:\Tools\plugins\mtn.tmp\resource\en\help\help.md';
+  ExpectTopic(S, S.PanelPluginHelp, 'plugin help wins over the host topic');
+
   S := Panels('file:///C:/');
   S.CmdFocused := True;
   ExpectTopic(S, 'cmdline.md', 'command line focused');
