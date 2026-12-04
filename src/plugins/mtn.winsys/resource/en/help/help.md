@@ -22,7 +22,7 @@ Every process is a file `name.exe (pid)`; its size is the working set and its da
 
 ## Services
 
-Every service is a file named "Display name [id]", colored by state: green running, grey stopped, yellow starting or stopping; a running service also has `*` in front of its name. F3 shows the display name, start type, command line, account and description. Alt+F7 filters the list by a mask.
+Every service is a file named "Display name [id]", colored by state: green running, grey stopped, yellow starting or stopping; a running service also has `*` in front of its name. F3 shows the display name, start type, command line, account and description. Alt+F7 filters the list by a mask; a word without * and ? is found anywhere in the row and in the columns, hidden ones included, so it also finds services by their description (Windows).
 
 | Key | Action |
 |---|---|
@@ -51,4 +51,4 @@ The **Plugins** menu has these commands for the item under the cursor:
 
 F3 on a process also shows the owner, the services that run in it and its TCP/UDP endpoints; F3 on a service shows the services that depend on it ("Required by"). On Linux F3 on a service ends with the last lines of its journal.
 
-Columns: in the Custom column mode (**Columns...**) processes show PID, priority, thread count and CPU % (and PPID, owner and file on request); services show State, start type and PID (and display name, account and file on request); click a header or press Ctrl+F12 to sort by one. CPU % is the share of all processors since the previous refresh of the list.
+Columns: in the Custom column mode (**Columns...**) processes show PID, priority, thread count and CPU % (and PPID, owner and file on request); services show State, start type and PID (and display name, account, file and description on request); click a header or press Ctrl+F12 to sort by one. CPU % is the share of all processors since the previous refresh of the list.

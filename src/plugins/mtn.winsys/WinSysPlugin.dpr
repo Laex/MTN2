@@ -50,7 +50,8 @@ const
     '{"id":"pid","title":"PID","width":7,"align":"right","default":true,"sortable":true},' +
     '{"id":"display","title":"Display name","title_key":"ui.col.display","width":30,"default":false,"sortable":true},' +
     '{"id":"account","title":"Account","title_key":"ui.col.account","width":22,"default":false,"sortable":true},' +
-    '{"id":"path","title":"File","title_key":"ui.col.path","width":40,"default":false,"sortable":true}]}';
+    '{"id":"path","title":"File","title_key":"ui.col.path","width":40,"default":false,"sortable":true},' +
+    '{"id":"desc","title":"Description","title_key":"ui.col.desc","width":50,"default":false,"sortable":true}]}';
 {$ELSE}
   cProcColumnsJson =
     '{"builtin":["size","modified"],"ownView":true,"columns":[' +

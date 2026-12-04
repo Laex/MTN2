@@ -6,6 +6,16 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.14.13 – 2026-12-04
+
+### New
+
+- Service list (Windows): an optional Description column.
+
+### Changed
+
+- The panel filter in plugin lists also checks the plugin's columns, hidden ones included: in the service list a word finds services by their description, account or file path.
+
 ## Dev v0.5.14.12 – 2026-12-04
 
 ### New

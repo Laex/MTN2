@@ -279,6 +279,9 @@ begin
         AddCell(Entry, 'account', R.Account);
       if R.BinPath <> '' then
         AddCell(Entry, 'path', R.BinPath);
+      // Sent even while its column is hidden: the panel filter looks at it.
+      if R.Description <> '' then
+        AddCell(Entry, 'desc', R.Description);
       if R.Pid <> 0 then
         AddNumberCell(Entry, 'pid', R.Pid);
       AArr.AddElement(Entry);

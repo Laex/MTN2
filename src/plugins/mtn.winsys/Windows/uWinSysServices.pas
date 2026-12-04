@@ -19,6 +19,8 @@ type
     /// <summary>The account the service runs under and its command line ('' when unknown).</summary>
     Account: string;
     BinPath: string;
+    /// <summary>The description the service declares ('' when it has none).</summary>
+    Description: string;
   end;
   TSvcRows = TArray<TSvcRow>;
 
@@ -92,6 +94,26 @@ end;
 
 // The start type, account and command line of a service; they stay empty when its
 // settings cannot be read.
+// The description of an open service; '' when it has none or it cannot be read.
+function QueryDescription(AService: SC_HANDLE): string;
+var
+  Buf: TBytes;
+  Needed: DWORD;
+  Desc: LPSERVICE_DESCRIPTIONW;
+begin
+  Result := '';
+  Needed := 0;
+  QueryServiceConfig2(AService, SERVICE_CONFIG_DESCRIPTION, nil, 0, @Needed);
+  if Needed = 0 then
+    Exit;
+  SetLength(Buf, Needed);
+  if not QueryServiceConfig2(AService, SERVICE_CONFIG_DESCRIPTION, @Buf[0], Needed, @Needed) then
+    Exit;
+  Desc := LPSERVICE_DESCRIPTIONW(@Buf[0]);
+  if Desc^.lpDescription <> nil then
+    Result := Desc^.lpDescription;
+end;
+
 procedure QueryConfigInto(ASCM: SC_HANDLE; var ARow: TSvcRow);
 var
   Service: SC_HANDLE;
@@ -110,6 +132,7 @@ begin
       ARow.BinPath := Cfg^.lpBinaryPathName;
       ARow.Account := Cfg^.lpServiceStartName;
     end;
+    ARow.Description := QueryDescription(Service);
   finally
     CloseServiceHandle(Service);
   end;

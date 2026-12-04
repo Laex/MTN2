@@ -20,6 +20,8 @@ type
     /// <summary>The account the service runs under and its command line ('' when unknown).</summary>
     Account: string;
     BinPath: string;
+    /// <summary>Left '': the unit description is already the display name.</summary>
+    Description: string;
   end;
   TSvcRows = TArray<TSvcRow>;
 

@@ -59,7 +59,9 @@ type
     /// <summary>Live filter (Ctrl+F): '' clears it. Narrows the rows exposed
     /// via ItemCount/GetRow to those matching the mask (SplitMasks/
     /// NameMatchesAnyMask semantics) - the '..' parent row always survives.
-    /// In a plugin list a mask without * or ? matches anywhere in the row text.
+    /// In a plugin list a mask without * or ? matches anywhere in the row text,
+    /// and a row also stays when a mask matches the text of one of its plugin
+    /// cells (TPanelRow.Extra), shown or not.
     /// The mask stays while the panel moves between folders of one scheme and
     /// is dropped when Open goes to another scheme.</summary>
     procedure SetFilterMask(const AMask: string);
@@ -436,10 +438,11 @@ var
   Masks: TArray<string>;
   MaskSet: TNameMaskSet;
   Kept: TPanelRows;
-  I, N: Integer;
+  I, J, N: Integer;
   Name: string;
   Cell: TVfsExtraCell;
   Moment: TDateTime;
+  InPlugin, Hit: Boolean;
 begin
   FRows := Copy(FRawRows);
   if not FShowHidden then
@@ -485,8 +488,10 @@ begin
   begin
     Masks := SplitMasks(FFilterMask);
     // A plugin list (services, processes) shows labels, not file names: a
-    // plain word there finds the rows that contain it.
-    if IsGenericVfsUri(FURI) then
+    // plain word there finds the rows that contain it, also in the plugin's
+    // columns (a service description, an account, a path).
+    InPlugin := IsGenericVfsUri(FURI);
+    if InPlugin then
       for I := 0 to High(Masks) do
         if (Pos('*', Masks[I]) = 0) and (Pos('?', Masks[I]) = 0) then
           Masks[I] := '*' + Masks[I] + '*';
@@ -505,7 +510,15 @@ begin
       Name := FRows[I].Text;
       if (Length(Name) > 0) and (Name[Length(Name)] = '/') then
         Name := Copy(Name, 1, Length(Name) - 1);
-      if MaskSet.Matches(Name) then
+      Hit := MaskSet.Matches(Name);
+      if InPlugin then
+        for J := 0 to High(FRows[I].Extra) do
+        begin
+          if Hit then
+            Break;
+          Hit := (FRows[I].Extra[J].Text <> '') and MaskSet.Matches(FRows[I].Extra[J].Text);
+        end;
+      if Hit then
       begin
         Kept[N] := FRows[I];
         Inc(N);

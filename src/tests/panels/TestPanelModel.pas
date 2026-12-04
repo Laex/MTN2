@@ -27,6 +27,7 @@ type
     [Test] procedure TestNeedleFilterKeepsMatchingNames;
     [Test] procedure TestFilterMaskDropsOnSchemeChange;
     [Test] procedure TestPluginFilterMaskWithoutWildcardsMatchesSubstring;
+    [Test] procedure TestPluginFilterMaskMatchesPluginCells;
   end;
 
 implementation
@@ -233,6 +234,44 @@ begin
     end).Start;
 end;
 
+type
+  { Lists a.jpg, b.jpg and c.jpg; only b.jpg carries a plugin cell. }
+  TCellFilesVfs = class(TImmediateEmptyVfs)
+    procedure ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
+      AOnDone: TVfsListCallback); override;
+  end;
+
+procedure TCellFilesVfs.ListDirectoryAsync(const AURI: string;
+  ACancel: IJobCancelToken; AOnDone: TVfsListCallback);
+var
+  OnDone: TVfsListCallback;
+  Err: TVfsError;
+  Items: TArray<TVfsEntry>;
+  I: Integer;
+begin
+  OnDone := AOnDone;
+  Err := TVfsError.Ok;
+  Err.URI := AURI;
+  SetLength(Items, 3);
+  for I := 0 to 2 do
+  begin
+    Items[I] := Default(TVfsEntry);
+    Items[I].Name := Chr(Ord('a') + I) + '.jpg';
+  end;
+  SetLength(Items[1].Extra, 1);
+  Items[1].Extra[0].Id := 'desc';
+  Items[1].Extra[0].Text := 'Made by Contoso';
+  TThread.CreateAnonymousThread(
+    procedure
+    begin
+      TThread.Queue(nil,
+        procedure
+        begin
+          OnDone(Items, Err);
+        end);
+    end).Start;
+end;
+
 function WaitUntil(const APredicate: TFunc<Boolean>; ATimeoutMs: Cardinal): Boolean;
 var
   Deadline: UInt64;
@@ -419,6 +458,21 @@ begin
   Assert.AreEqual('', RowInitials(Model), 'on disk a plain word must match the whole name');
 end;
 
+procedure TestPluginFilterMaskMatchesPluginCells;
+var
+  Model: IPanelModel;
+begin
+  Model := TFilePanelModel.Create(TCellFilesVfs.Create);
+  OpenAndWaitModel(Model, 'svc:///');
+  Model.SetFilterMask('contoso');
+  Assert.AreEqual('b', RowInitials(Model), 'a word from a plugin column finds the row');
+  Model.SetFilterMask('*by*');
+  Assert.AreEqual('b', RowInitials(Model), 'a mask with wildcards is tried on the cells too');
+  OpenAndWaitModel(Model, 'file:///C:/pics');
+  Model.SetFilterMask('*contoso*');
+  Assert.AreEqual('', RowInitials(Model), 'on disk the mask looks at the names only');
+end;
+
 procedure TestCalculatedFolderSizeSurvivesReload;
 var
   Model: IPanelModel;
@@ -547,6 +601,11 @@ end;
 procedure TTestPanelModel.TestPluginFilterMaskWithoutWildcardsMatchesSubstring;
 begin
   TestPanelModel.TestPluginFilterMaskWithoutWildcardsMatchesSubstring;
+end;
+
+procedure TTestPanelModel.TestPluginFilterMaskMatchesPluginCells;
+begin
+  TestPanelModel.TestPluginFilterMaskMatchesPluginCells;
 end;
 
 procedure TTestPanelModel.TestCalculatedFolderSizeReturnsAfterNavigatingBack;
