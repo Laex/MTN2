@@ -20,7 +20,7 @@
 - **Strg+K** öffnet die Tastenliste beim gewählten Befehl, um seine Taste zu ändern; nach dem Schließen der Liste öffnet sich die Palette wieder mit derselben Suche und demselben Befehl, die neue Taste ist sichtbar (ein Befehl ohne eigene Taste meldet das). Bei einem Plugin-Befehl öffnet sich stattdessen ein Feld für eine einzelne Taste (ein leeres Feld lässt den Befehl ohne Taste; die Taste des Plugins kommt durch ihre Eingabe oder mit **Zurücksetzen** zurück); die Wahl steht in `plugin-keys.json` im Einstellungsordner.
 - Die Taste der Palette selbst lässt sich in der Tastenbelegung ändern (Befehl `CommandPalette`).
 
-**Was aufgeführt wird.** Nur jetzt verfügbare Einträge; zuletzt ausgeführte stehen oben. Befehle ohne Menüpunkt (Ctrl+Enter, Alt+Shift+Enter und die übrigen Panel-Tasten) stehen mit ihren Tastenkombinationen in der Kategorie „Tasten“.
+**Was aufgeführt wird.** Ohne Suchtext nur jetzt verfügbare Einträge, zuletzt ausgeführte oben. Eine Suche findet auch Einträge, die gerade nicht ausführbar sind (wie im Menü grau): Sie stehen nach den übrigen, Enter bewirkt bei ihnen nichts, und die Zeile unter der Liste meldet, dass der Befehl gerade nicht verfügbar ist. Befehle ohne Menüpunkt (Ctrl+Enter, Alt+Shift+Enter und die übrigen Panel-Tasten) stehen mit ihren Tastenkombinationen in der Kategorie „Tasten“.
 
 **Tastenhinweise.** Wechselt das Programm in einen neuen Zustand, zeigt es einmalig eine kurze Meldung mit den nützlichen Tasten.
 

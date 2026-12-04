@@ -162,7 +162,7 @@ begin
       hdkThemeEditor, hdkThemeItems, hdkThemePicker:
         Exit(fbcDialogList);
       hdkMkDir, hdkNewFile, hdkRename, hdkCopyInPlace, hdkHelp,
-      hdkSelectMask, hdkUnselectMask, hdkDirSync, hdkCreateLink,
+      hdkSelectMask, hdkUnselectMask, hdkDirSync, hdkCreateLink, hdkEditLink,
       hdkSetAttributes,
       hdkCompareResult, hdkArchivePassword, hdkFolderHotlistAdd,
       hdkFolderHotlistRename, hdkWorkspaceSave, hdkWorkspaceRename,
@@ -286,6 +286,8 @@ begin
       Result := TArray<string>.Create(S('Dir sync'), H('Enter', 'Sync', '='), H('Esc', 'Cancel', '='));
     hdkCreateLink:
       Result := TArray<string>.Create(S('Link'), H('Enter', 'Create', '='), H('Esc', 'Cancel', '='));
+    hdkEditLink:
+      Result := TArray<string>.Create(S('Link'), H('Enter', 'Save', '='), H('Esc', 'Cancel', '='));
     hdkSetAttributes:
       Result := TArray<string>.Create(S('Attr'), H('Enter', 'Set', '='), H('Esc', 'Cancel', '='));
     hdkCompareResult:

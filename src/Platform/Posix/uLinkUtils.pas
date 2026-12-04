@@ -35,6 +35,17 @@ function IsRecreatableLink(const APath: string): Boolean;
 function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
   out AError: TVfsError): Boolean;
 
+/// <summary>Reads the target text and kind of the link node at APath (the
+/// target is not opened). False for anything but a symbolic link or junction.</summary>
+function ReadLinkInfo(const APath: string; out ATarget: string;
+  out AKind: TLinkKind): Boolean;
+
+/// <summary>Points the symbolic link or junction at APath to ATarget, keeping
+/// its kind. The link is recreated: the previous node is moved aside and put
+/// back when the new one cannot be created. A junction takes an absolute
+/// target only.</summary>
+function SetLinkTarget(const APath, ATarget: string; out AError: TVfsError): Boolean;
+
 /// <summary>Removes the link node at APath itself, not its target.</summary>
 function DeleteLinkNode(const APath: string; out AError: TVfsError): Boolean;
 
@@ -177,10 +188,23 @@ begin
     Result := APath + '.mtnhold' + IntToStr(AIndex);
 end;
 
-function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
+function ReadLinkInfo(const APath: string; out ATarget: string;
+  out AKind: TLinkKind): Boolean;
+begin
+  Result := ReadLinkTarget(APath, ATarget);
+  // A Posix symlink has one kind; the folder flavour only names what it points at.
+  if Result and TDirectory.Exists(APath) then
+    AKind := lkSymlinkDir
+  else
+    AKind := lkSymlinkFile;
+end;
+
+// Creates at ADst a symbolic link to ATarget; an existing node is replaced
+// only with AOverwrite and comes back when the new link fails.
+function PlaceLinkNode(const ADst, ATarget: string; AOverwrite: Boolean;
   out AError: TVfsError): Boolean;
 var
-  Target, Node, Hold, RemoveMsg: string;
+  Node, Hold, RemoveMsg: string;
   St: _stat;
   I: Integer;
   Parked: Boolean;
@@ -200,11 +224,6 @@ var
 
 begin
   AError := TVfsError.Ok;
-  if not ReadLinkTarget(ASrc, Target) then
-  begin
-    AError := TVfsError.Make(vecIOError, 'Cannot read the link target', PathToFileUri(ASrc));
-    Exit(False);
-  end;
   Node := ExcludeTrailingPathDelimiter(ADst);
   Parked := False;
   Hold := '';
@@ -246,7 +265,7 @@ begin
     end;
   end;
   try
-    Result := CreateFileLink(Node, Target, lkSymlinkFile, AError);
+    Result := CreateFileLink(Node, ATarget, lkSymlinkFile, AError);
   except
     on E: Exception do
     begin
@@ -272,6 +291,36 @@ begin
         RemoveMsg, PathToFileUri(ADst));
     Exit(False);
   end;
+end;
+
+function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
+  out AError: TVfsError): Boolean;
+var
+  Target: string;
+begin
+  if not ReadLinkTarget(ASrc, Target) then
+  begin
+    AError := TVfsError.Make(vecIOError, 'Cannot read the link target', PathToFileUri(ASrc));
+    Exit(False);
+  end;
+  Result := PlaceLinkNode(ADst, Target, AOverwrite, AError);
+end;
+
+function SetLinkTarget(const APath, ATarget: string; out AError: TVfsError): Boolean;
+var
+  Old: string;
+begin
+  if Trim(ATarget) = '' then
+  begin
+    AError := TVfsError.Make(vecNotSupported, 'The target is empty', PathToFileUri(APath));
+    Exit(False);
+  end;
+  if not ReadLinkTarget(APath, Old) then
+  begin
+    AError := TVfsError.Make(vecIOError, 'Not a symbolic link', PathToFileUri(APath));
+    Exit(False);
+  end;
+  Result := PlaceLinkNode(APath, Trim(ATarget), True, AError);
 end;
 
 function DeleteLinkNode(const APath: string; out AError: TVfsError): Boolean;

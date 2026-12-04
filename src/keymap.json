@@ -15,6 +15,7 @@
     "CopyInPlace": { "key": "F5", "shift": true, "description": "Copy File under cursor into the same directory under a new name" },
     "MkDir": { "key": "F7", "description": "Create New Directory" },
     "CreateLink": { "key": "F6", "alt": true, "description": "Create Symlink / Hardlink / Junction" },
+    "EditLink": { "key": "F6", "alt": true, "shift": true, "description": "Change the Target of a Link" },
     "CompareFiles": { "key": "C", "ctrl": true, "alt": true, "description": "Compare files under both panel cursors" },
     "CompareFolders": { "key": "C", "ctrl": true, "shift": true, "description": "Select files that differ between the panels" },
     "ExternalView": { "key": "F3", "alt": true, "description": "View file in the external viewer" },

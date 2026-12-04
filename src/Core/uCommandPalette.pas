@@ -7,7 +7,9 @@ unit uCommandPalette;
   to an item as 'menu.alias.<action name>' (comma separated words in any
   language, so a command is found by the name another program or another
   language gives it). A word of the query may hold ? (one character) and *
-  (any run of characters). Only the commands that can run now are listed. }
+  (any run of characters). A menu command that cannot run now is kept, marked
+  Unavailable: it is listed grey after the others, and only for a query, so
+  the empty palette stays a list of what can run. }
 
 interface
 
@@ -35,6 +37,9 @@ type
     SettingId: string;
     /// <summary>The address a Change Drive entry opens; empty for the others.</summary>
     DriveUri: string;
+    /// <summary>A menu command that the menu shows grey now; Enter does not
+    /// run it.</summary>
+    Unavailable: Boolean;
   end;
 
   /// <summary>The caption of a keymap action in the current language.</summary>
@@ -58,7 +63,8 @@ procedure AppendSettingEntries(const AFields: TArray<TSettingField>;
 /// those of plugins), found by caption or by the scheme of their address.</summary>
 procedure AppendDriveEntries(var AEntries: TArray<TPaletteEntry>);
 
-/// <summary>The commands of AMenu that can run now, in menu order. Their search
+/// <summary>The commands of AMenu, in menu order; those that cannot run now are
+/// marked Unavailable. Their search
 /// words come from menu.json, from the locale file and from the user's
 /// aliases.json (AUserAliasesPath, the config folder's file when blank).</summary>
 function BuildPaletteEntries(AMenu: TTopMenuController;
@@ -76,7 +82,8 @@ function PaletteMatchScore(const AQuery: string; const AEntry: TPaletteEntry): I
 
 /// <summary>Indexes into AEntries that match AQuery, best first. Ties go to
 /// the commands run recently, then to the menu order. With an empty query:
-/// the recent commands, then all the others in menu order.</summary>
+/// the recent commands, then all the others in menu order. Unavailable
+/// entries come after all the others and are left out for an empty query.</summary>
 function PaletteRank(const AEntries: TArray<TPaletteEntry>;
   const AQuery: string): TArray<Integer>;
 
@@ -84,8 +91,9 @@ function PaletteRank(const AEntries: TArray<TPaletteEntry>;
 /// AWidth cells.</summary>
 function PaletteRowText(const AEntry: TPaletteEntry; AWidth: Integer): string;
 
-/// <summary>The line shown under the list for AEntries[AIndex]: its description
-/// when it has one, otherwise its menu with the commands next to it.</summary>
+/// <summary>The line shown under the list for AEntries[AIndex]: a note that it
+/// cannot run now when it is Unavailable, its description when it has one,
+/// otherwise its menu with the commands next to it.</summary>
 function PaletteContextText(const AEntries: TArray<TPaletteEntry>;
   AIndex: Integer): string;
 
@@ -250,8 +258,8 @@ begin
       begin
         if (AItem.Action = tmaNone) and not Assigned(AItem.PluginOnClick) then
           Exit;
-        if not AMenu.CanRunItem(AItem) then
-          Exit;
+        E := Default(TPaletteEntry);
+        E.Unavailable := not AMenu.CanRunItem(AItem);
         E.Item := AItem;
         E.Action := kaNone;
         E.Title := CleanTitle(AItem.Caption);
@@ -602,6 +610,8 @@ begin
   try
     for I := 0 to High(AEntries) do
     begin
+      if Empty and AEntries[I].Unavailable then
+        Continue;
       S := PaletteMatchScore(AQuery, AEntries[I]);
       if S < 0 then
         Continue;
@@ -612,6 +622,9 @@ begin
     List.Sort(TComparer<Integer>.Construct(
       function(const A, B: Integer): Integer
       begin
+        Result := Ord(AEntries[A].Unavailable) - Ord(AEntries[B].Unavailable);
+        if Result <> 0 then
+          Exit;
         if Empty then
           Result := Recents[A] - Recents[B]
         else
@@ -671,6 +684,8 @@ begin
   if (AIndex < 0) or (AIndex > High(AEntries)) then
     Exit;
   E := AEntries[AIndex];
+  if E.Unavailable then
+    Exit(T('ui.palette.unavailable', 'Not available now'));
   if E.Description <> '' then
     Exit(E.Description);
   if (AIndex > 0) and (AEntries[AIndex - 1].Category = E.Category) then

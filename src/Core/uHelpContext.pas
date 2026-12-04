@@ -74,7 +74,7 @@ end;
 function HelpTopicForDialog(AKind: THostDialogKind): string;
 begin
   case AKind of
-    hdkMkDir, hdkNewFile, hdkRename, hdkCopyInPlace, hdkCreateLink:
+    hdkMkDir, hdkNewFile, hdkRename, hdkCopyInPlace, hdkCreateLink, hdkEditLink:
       Result := 'fileops.md';
     hdkJobConfirm, hdkOverwriteAsk, hdkOverwriteRename:
       Result := 'fileops.md#copy';

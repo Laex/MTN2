@@ -55,6 +55,17 @@ function IsRecreatableLink(const APath: string): Boolean;
 function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
   out AError: TVfsError): Boolean;
 
+/// <summary>Reads the target text and kind of the link node at APath (the
+/// target is not opened). False for anything but a symbolic link or junction.</summary>
+function ReadLinkInfo(const APath: string; out ATarget: string;
+  out AKind: TLinkKind): Boolean;
+
+/// <summary>Points the symbolic link or junction at APath to ATarget, keeping
+/// its kind. The link is recreated: the previous node is moved aside and put
+/// back when the new one cannot be created. A junction takes an absolute
+/// target only.</summary>
+function SetLinkTarget(const APath, ATarget: string; out AError: TVfsError): Boolean;
+
 /// <summary>Removes the link node at APath itself, not its target.</summary>
 function DeleteLinkNode(const APath: string; out AError: TVfsError): Boolean;
 
@@ -405,11 +416,12 @@ begin
     Result := APath + '.mtnhold' + IntToStr(AIndex);
 end;
 
-function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
-  out AError: TVfsError): Boolean;
+// Creates at ADst a link of AKind to ATarget; an existing node is replaced
+// only with AOverwrite and comes back when the new link fails.
+function PlaceLinkNode(const ADst, ATarget: string; AKind: TLinkKind;
+  AOverwrite: Boolean; out AError: TVfsError): Boolean;
 var
-  Target, Hold, RemoveMsg: string;
-  Kind: TLinkKind;
+  Hold, RemoveMsg: string;
   Attr: DWORD;
   I: Integer;
   Parked: Boolean;
@@ -430,11 +442,6 @@ var
 
 begin
   AError := TVfsError.Ok;
-  if not ReadLinkInfo(ASrc, Target, Kind) then
-  begin
-    AError := TVfsError.Make(vecIOError, 'Cannot read the link target', PathToFileUri(ASrc));
-    Exit(False);
-  end;
   Attr := GetFileAttributes(PChar(WinApiPath(ADst)));
   Parked := False;
   Hold := '';
@@ -477,7 +484,7 @@ begin
     end;
   end;
   try
-    Result := CreateFileLink(WinApiPath(ADst), Target, Kind, AError);
+    Result := CreateFileLink(WinApiPath(ADst), ATarget, AKind, AError);
   except
     on E: Exception do
     begin
@@ -503,6 +510,45 @@ begin
         RemoveMsg, PathToFileUri(ADst));
     Exit(False);
   end;
+end;
+
+function CopyLinkNode(const ASrc, ADst: string; AOverwrite: Boolean;
+  out AError: TVfsError): Boolean;
+var
+  Target: string;
+  Kind: TLinkKind;
+begin
+  if not ReadLinkInfo(ASrc, Target, Kind) then
+  begin
+    AError := TVfsError.Make(vecIOError, 'Cannot read the link target', PathToFileUri(ASrc));
+    Exit(False);
+  end;
+  Result := PlaceLinkNode(ADst, Target, Kind, AOverwrite, AError);
+end;
+
+function SetLinkTarget(const APath, ATarget: string; out AError: TVfsError): Boolean;
+var
+  Old: string;
+  Kind: TLinkKind;
+begin
+  if Trim(ATarget) = '' then
+  begin
+    AError := TVfsError.Make(vecNotSupported, 'The target is empty', PathToFileUri(APath));
+    Exit(False);
+  end;
+  if not ReadLinkInfo(APath, Old, Kind) then
+  begin
+    AError := TVfsError.Make(vecIOError, 'Not a symbolic link or junction', PathToFileUri(APath));
+    Exit(False);
+  end;
+  // A junction stores a full path; Windows has no relative form for it.
+  if (Kind = lkJunction) and not IsLocalAbsolutePath(ATarget) then
+  begin
+    AError := TVfsError.Make(vecNotSupported, 'A junction needs an absolute target',
+      PathToFileUri(APath));
+    Exit(False);
+  end;
+  Result := PlaceLinkNode(APath, Trim(ATarget), Kind, True, AError);
 end;
 
 function DeleteLinkNode(const APath: string; out AError: TVfsError): Boolean;

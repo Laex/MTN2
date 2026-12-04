@@ -11,6 +11,8 @@
 | Shift+F6 | das Element unter dem Cursor umbenennen |
 | F7 | Ordner erstellen |
 | Alt+F6 | Link erstellen (symbolischer Link, Hardlink, Junction) |
+| Alt+Shift+F6 | das Ziel des symbolischen Links oder der Junction unter dem Cursor ändern; die Schaltflächen Relativ und Absolut schreiben es vom Ordner des Links aus um |
+| Menü Dateien | Links relativ machen / Links absolut machen: die Ziele der markierten Links auf einmal umschreiben; auch der Dialog Link erstellen kann das Ziel relativ zum Ordner des Links schreiben |
 | F8, Del | in den Papierkorb löschen |
 | Shift+F8, Shift+Del | endgültig löschen |
 | Ctrl+A | Attribute, Besitzer und Datumsangaben (erstellt / geändert / Zugriff) |

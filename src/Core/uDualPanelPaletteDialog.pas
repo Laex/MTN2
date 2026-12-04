@@ -152,6 +152,7 @@ end;
 procedure TCommandPaletteDialogController.RefreshList(const ASelectKey: string);
 var
   Rows: TArray<string>;
+  Dimmed: TArray<Boolean>;
   Decl: TDialogDeclaration;
   I, Sel: Integer;
 begin
@@ -164,9 +165,13 @@ begin
       Break;
     end;
   SetLength(Rows, Length(FShown));
+  SetLength(Dimmed, Length(FShown));
   for I := 0 to High(FShown) do
+  begin
     Rows[I] := PaletteRowText(FAll[FShown[I]], cRowWidth);
-  Decl := BuildCommandPaletteDialog(Rows, Sel, FQuery);
+    Dimmed[I] := FAll[FShown[I]].Unavailable;
+  end;
+  Decl := BuildCommandPaletteDialog(Rows, Sel, FQuery, Dimmed);
   FDialog.Open(Decl, FOnCommand);
   FDialog.FocusControlById('commands');
   UpdateContext;
@@ -280,6 +285,11 @@ begin
   Result := True;
   Idx := FDialog.GetListSelectedIndex('commands');
   Accepted := DialogCmdIsListAccept(AControlId, 'commands');
+  // A grey command stays listed and the palette stays open: the line under
+  // the list already says it cannot run now.
+  if Accepted and (Idx >= 0) and (Idx <= High(FShown)) and
+     FAll[FShown[Idx]].Unavailable then
+    Exit;
   FDialog.OnListSelected := nil;
   FDialog.Close;
   Accepted := Accepted and (Idx >= 0) and (Idx <= High(FShown));

@@ -378,6 +378,21 @@ function LocalPathRootOf(const APath: string): string;
 /// <summary>True for a path that starts at a root of the local file system
 /// (drive path or UNC share on Windows, leading "/" elsewhere).</summary>
 function IsLocalAbsolutePath(const APath: string): Boolean;
+/// <summary>The target of the link at ALinkPath as an absolute path: a relative
+/// target is read from the folder that holds the link. "." and ".." are folded
+/// by text, without following links. '' when the target cannot be placed (a
+/// drive-relative "C:name" on Windows).</summary>
+function AbsoluteLinkTarget(const ALinkPath, ATarget: string): string;
+/// <summary>The target of the link at ALinkPath written relative to the folder
+/// that holds the link ("../lib/x"). False when no relative form exists: the
+/// target is on another drive or share.</summary>
+function RelativeLinkTarget(const ALinkPath, ATarget: string; out ARelative: string): Boolean;
+/// <summary>AbsoluteLinkTarget with the path rules given: Posix ("/") or
+/// Windows (drives, UNC shares, "\" and "/" both as delimiters).</summary>
+function AbsoluteLinkTargetFor(const ALinkPath, ATarget: string; APosix: Boolean): string;
+/// <summary>RelativeLinkTarget with the path rules given.</summary>
+function RelativeLinkTargetFor(const ALinkPath, ATarget: string; APosix: Boolean;
+  out ARelative: string): Boolean;
 /// <summary>Absolute, delimiter-normalized local path. Safe on an
 /// unresponsive network drive: a bare drive letter or an already-rooted
 /// drive path ("P:", "P:\") is resolved from pure string logic, never via
@@ -1295,6 +1310,193 @@ begin
   else
     Result := ((Length(APath) >= 3) and (APath[2] = ':') and (APath[3] = '\')) or
       APath.StartsWith('\\');
+end;
+
+type
+  TLinkPathParts = record
+    Root: string;
+    Segments: TArray<string>;
+  end;
+
+// Root and folded segments of an absolute path; False for a relative one.
+// Windows roots are "C:" and "\\server\share"; a path that starts with a single
+// delimiter takes the drive of ADefaultRoot.
+function SplitLinkPath(const APath: string; APosix: Boolean; const ADefaultRoot: string;
+  out AParts: TLinkPathParts): Boolean;
+var
+  P, Rest: string;
+  Names: TArray<string>;
+  Name: string;
+  N, K: Integer;
+begin
+  AParts.Root := '';
+  SetLength(AParts.Segments, 0);
+  if APosix then
+  begin
+    if not APath.StartsWith('/') then
+      Exit(False);
+    AParts.Root := '/';
+    Rest := APath;
+  end
+  else
+  begin
+    P := StringReplace(APath, '/', '\', [rfReplaceAll]);
+    if P.StartsWith('\\') then
+    begin
+      Names := Copy(P, 3, MaxInt).Split(['\']);
+      if (Length(Names) < 2) or (Names[0] = '') or (Names[1] = '') then
+        Exit(False);
+      AParts.Root := '\\' + Names[0] + '\' + Names[1];
+      Rest := '';
+      for K := 2 to High(Names) do
+        Rest := Rest + '\' + Names[K];
+    end
+    else if (Length(P) >= 3) and (P[2] = ':') and (P[3] = '\') then
+    begin
+      AParts.Root := UpperCase(Copy(P, 1, 2));
+      Rest := Copy(P, 3, MaxInt);
+    end
+    else if P.StartsWith('\') and (ADefaultRoot <> '') then
+    begin
+      AParts.Root := ADefaultRoot;
+      Rest := P;
+    end
+    else
+      Exit(False);
+  end;
+  if APosix then
+    Names := Rest.Split(['/'])
+  else
+    Names := Rest.Split(['\']);
+  N := 0;
+  SetLength(AParts.Segments, Length(Names));
+  for Name in Names do
+    if (Name = '') or (Name = '.') then
+      Continue
+    else if Name = '..' then
+    begin
+      if N > 0 then
+        Dec(N);
+    end
+    else
+    begin
+      AParts.Segments[N] := Name;
+      Inc(N);
+    end;
+  SetLength(AParts.Segments, N);
+  Result := True;
+end;
+
+function JoinLinkPath(const AParts: TLinkPathParts; APosix: Boolean): string;
+var
+  Sep: string;
+begin
+  if APosix then
+    Sep := '/'
+  else
+    Sep := '\';
+  if Length(AParts.Segments) = 0 then
+  begin
+    if APosix then
+      Exit('/');
+    Exit(AParts.Root + Sep);
+  end;
+  if APosix then
+    Result := '/' + string.Join(Sep, AParts.Segments)
+  else
+    Result := AParts.Root + Sep + string.Join(Sep, AParts.Segments);
+end;
+
+// The folder of the link, as parts; False when ALinkPath is not absolute.
+function LinkFolderParts(const ALinkPath: string; APosix: Boolean;
+  out AParts: TLinkPathParts): Boolean;
+begin
+  Result := SplitLinkPath(ALinkPath, APosix, '', AParts) and (Length(AParts.Segments) > 0);
+  if Result then
+    SetLength(AParts.Segments, Length(AParts.Segments) - 1);
+end;
+
+function AbsoluteTargetParts(const ALinkPath, ATarget: string; APosix: Boolean;
+  out AParts: TLinkPathParts): Boolean;
+var
+  Folder: TLinkPathParts;
+  Sep, T: string;
+begin
+  T := Trim(ATarget);
+  if (T = '') or not LinkFolderParts(ALinkPath, APosix, Folder) then
+    Exit(False);
+  if SplitLinkPath(T, APosix, Folder.Root, AParts) then
+    Exit(True);
+  // A drive-relative "C:name" has no place without that drive's current folder.
+  if not APosix and (Length(T) >= 2) and (T[2] = ':') then
+    Exit(False);
+  if APosix then
+    Sep := '/'
+  else
+    Sep := '\';
+  Result := SplitLinkPath(JoinLinkPath(Folder, APosix) + Sep + T, APosix, Folder.Root, AParts);
+end;
+
+function AbsoluteLinkTargetFor(const ALinkPath, ATarget: string; APosix: Boolean): string;
+var
+  Parts: TLinkPathParts;
+begin
+  if AbsoluteTargetParts(ALinkPath, ATarget, APosix, Parts) then
+    Result := JoinLinkPath(Parts, APosix)
+  else
+    Result := '';
+end;
+
+function RelativeLinkTargetFor(const ALinkPath, ATarget: string; APosix: Boolean;
+  out ARelative: string): Boolean;
+var
+  Folder, Target: TLinkPathParts;
+  Common, K: Integer;
+  Sep: string;
+  Names: TArray<string>;
+
+  function SameName(const A, B: string): Boolean;
+  begin
+    if APosix then
+      Result := A = B
+    else
+      Result := SameText(A, B);
+  end;
+
+begin
+  ARelative := '';
+  if not LinkFolderParts(ALinkPath, APosix, Folder) or
+     not AbsoluteTargetParts(ALinkPath, ATarget, APosix, Target) or
+     not SameName(Folder.Root, Target.Root) then
+    Exit(False);
+  Common := 0;
+  while (Common < Length(Folder.Segments)) and (Common < Length(Target.Segments)) and
+        SameName(Folder.Segments[Common], Target.Segments[Common]) do
+    Inc(Common);
+  SetLength(Names, 0);
+  for K := Common to High(Folder.Segments) do
+    Names := Names + ['..'];
+  for K := Common to High(Target.Segments) do
+    Names := Names + [Target.Segments[K]];
+  if APosix then
+    Sep := '/'
+  else
+    Sep := '\';
+  if Length(Names) = 0 then
+    ARelative := '.'
+  else
+    ARelative := string.Join(Sep, Names);
+  Result := True;
+end;
+
+function AbsoluteLinkTarget(const ALinkPath, ATarget: string): string;
+begin
+  Result := AbsoluteLinkTargetFor(ALinkPath, ATarget, PlatformPosixPaths);
+end;
+
+function RelativeLinkTarget(const ALinkPath, ATarget: string; out ARelative: string): Boolean;
+begin
+  Result := RelativeLinkTargetFor(ALinkPath, ATarget, PlatformPosixPaths, ARelative);
 end;
 
 function ResolveLocalDirPath(const APath: string): string;

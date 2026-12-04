@@ -57,6 +57,9 @@ type
     ItemSwatches: TArray<TListSwatch>;
     /// <summary>dckList: accent-colored stretches of the rows.</summary>
     ItemAccents: TArray<TListAccent>;
+    /// <summary>dckList: items drawn grey (same index as Items); they can still
+    /// be selected.</summary>
+    ItemDimmed: TArray<Boolean>;
     /// <summary>Optional ids for radio_group items (values use id when set).</summary>
     ItemIds: TArray<string>;
     SelectedIndex: Integer;

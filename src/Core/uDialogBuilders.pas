@@ -97,8 +97,10 @@ function BuildFileHistoryDialog(const AItems: TArray<string>;
   ASelectedIndex: Integer = 0): TDialogDeclaration;
 /// <summary>Shift+F9: AItems are the rows of the matching menu commands, AQuery
 /// the search text shown in the field above them.</summary>
+/// <summary>ADimmed: the rows of commands that cannot run now, drawn grey.</summary>
 function BuildCommandPaletteDialog(const AItems: TArray<string>;
-  ASelectedIndex: Integer = 0; const AQuery: string = ''): TDialogDeclaration;
+  ASelectedIndex: Integer = 0; const AQuery: string = '';
+  const ADimmed: TArray<Boolean> = nil): TDialogDeclaration;
 /// <summary>AItems are pre-formatted rows (on/off mark, id, name, version),
 /// see HostPluginRows in uPluginHost.pas.</summary>
 function BuildPluginListDialog(const AItems: TArray<string>;
@@ -124,6 +126,8 @@ function BuildWorkspaceLibraryDialog(const AItems: TArray<string>;
   const ATitle: string = ''): TDialogDeclaration;
 function BuildCreateLinkDialog(const ALinkName, ATarget: string;
   ALinkTypeIndex: Integer = 0): TDialogDeclaration;
+/// <summary>The Edit link dialog: the link, its kind and its target text.</summary>
+function BuildEditLinkDialog(const ALinkPath, ATarget, AKindText: string): TDialogDeclaration;
 /// <summary>ACreated / AModified / AAccessed: date text for the three time
 /// fields ('' = differs between the items / unknown).</summary>
 function BuildSetAttributesDialog(const ASummary, AOwnerNow, AOwnerEdit: string;
@@ -786,11 +790,13 @@ begin
 end;
 
 function BuildCommandPaletteDialog(const AItems: TArray<string>;
-  ASelectedIndex: Integer; const AQuery: string): TDialogDeclaration;
+  ASelectedIndex: Integer; const AQuery: string;
+  const ADimmed: TArray<Boolean>): TDialogDeclaration;
 begin
   RequireDialogResource(cResDialogCommandPalette, Result);
   DialogFillList(Result, 'commands', AItems, ASelectedIndex,
     T('ui.palette.empty', '(no matches)'));
+  DialogSetListDimmed(Result, 'commands', ADimmed);
   DialogSetInputValue(Result, 'query', AQuery);
 end;
 
@@ -891,6 +897,15 @@ begin
     T('ui.userMenu.returnDefault', 'As in the console options'),
     T('ui.userMenu.returnPanels', 'Return to the panels'),
     T('ui.userMenu.returnStay', 'Stay in the console')], AReturnModeIndex);
+end;
+
+function BuildEditLinkDialog(const ALinkPath, ATarget, AKindText: string): TDialogDeclaration;
+begin
+  RequireDialogResource(cResDialogEditLink, Result);
+  DialogSetLabelText(Result, 'link_path', ALinkPath);
+  DialogSetLabelText(Result, 'link_kind', AKindText);
+  DialogSetInputValue(Result, 'target', ATarget);
+  DialogSetLabelText(Result, 'error', '');
 end;
 
 function BuildCreateLinkDialog(const ALinkName, ATarget: string;

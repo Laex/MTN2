@@ -24,6 +24,9 @@ type
     kaCopyInPlace,          // Shift+F5 - copy file into the same directory under a new name
     kaMkDir,
     kaCreateLink,
+    kaEditLink,             // Alt+Shift+F6 - change the target of a link
+    kaLinksRelative,        // marked links get targets relative to their folder
+    kaLinksAbsolute,        // marked links get absolute targets
     kaCompareFiles,
     kaRecycleBin,
     kaRestore,
@@ -577,6 +580,7 @@ begin
   AddBinding(Result, kaCopyInPlace, KeyBinding(vkF5, True, False, False));
   AddBinding(Result, kaMkDir, KeyBinding(vkF7, False, False, False));
   AddBinding(Result, kaCreateLink, KeyBinding(vkF6, False, True, False));
+  AddBinding(Result, kaEditLink, KeyBinding(vkF6, True, True, False));
   AddBinding(Result, kaCompareFiles, KeyBinding(Ord('C'), False, True, True));
   AddBinding(Result, kaCompareFolders, KeyBinding(Ord('C'), True, False, True));
   AddBinding(Result, kaExternalView, KeyBinding(vkF3, False, True, False));
@@ -953,6 +957,9 @@ const
     'CopyInPlace',           // kaCopyInPlace
     'MkDir',                 // kaMkDir
     'CreateLink',            // kaCreateLink
+    'EditLink',              // kaEditLink
+    'LinksRelative',         // kaLinksRelative
+    'LinksAbsolute',         // kaLinksAbsolute
     'CompareFiles',          // kaCompareFiles
     'RecycleBin',            // kaRecycleBin
     'Restore',               // kaRestore

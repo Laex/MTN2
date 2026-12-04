@@ -46,6 +46,9 @@ type
     tmaFileRename,
     tmaFileMkDir,
     tmaFileCreateLink,
+    tmaFileEditLink,
+    tmaFileLinksRelative,
+    tmaFileLinksAbsolute,
     tmaFileSetAttributes,
     tmaFileProperties,
     tmaFileShellMenu,
@@ -528,6 +531,12 @@ begin
       Result := kaMkDir;
     tmaFileCreateLink:
       Result := kaCreateLink;
+    tmaFileEditLink:
+      Result := kaEditLink;
+    tmaFileLinksRelative:
+      Result := kaLinksRelative;
+    tmaFileLinksAbsolute:
+      Result := kaLinksAbsolute;
     tmaFileSetAttributes:
       Result := kaSetAttributes;
     tmaFileProperties:

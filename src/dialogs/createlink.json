@@ -3,7 +3,7 @@
   "version": "2.0",
   "title": "Create link",
   "width": 70,
-  "height": 13,
+  "height": 14,
   "children": [
     {
       "type": "label",
@@ -67,9 +67,19 @@
       "height": 1
     },
     {
+      "type": "checkbox",
+      "id": "relative",
+      "text": "&Relative path from the link folder (symbolic links)",
+      "checked": false,
+      "col": 1,
+      "row": 7,
+      "width": 66,
+      "height": 1
+    },
+    {
       "type": "separator",
       "col": 0,
-      "row": 7,
+      "row": 8,
       "width": 68,
       "height": 1
     },
@@ -79,7 +89,7 @@
       "text": "Create",
       "default": true,
       "col": 19,
-      "row": 9,
+      "row": 10,
       "width": 14,
       "height": 1
     },
@@ -89,7 +99,7 @@
       "text": "Cancel",
       "cancel": true,
       "col": 35,
-      "row": 9,
+      "row": 10,
       "width": 14,
       "height": 1
     }

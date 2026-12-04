@@ -27,7 +27,8 @@ type
   TFileOpConfirmSelect = reference to procedure(const AMask: string; AUnselect,
     ASelectFolders: Boolean);
   TFileOpConfirmLink = reference to procedure(const AName, ATarget: string;
-    AKind: TLinkKind);
+    AKind: TLinkKind; ARelative: Boolean);
+  TFileOpConfirmEditLink = reference to procedure(const APath, ATarget: string);
   TFileOpApplySetAttr = reference to procedure(const APaths: TArray<string>;
     const APlan: TFileAttrPlan);
 
@@ -54,6 +55,10 @@ type
     FOnConfirmLink: TFileOpConfirmLink;
     FOnApplySetAttr: TFileOpApplySetAttr;
     FOnGetLinkFolderUri: TFileOpGetActiveUri;
+    FOnConfirmEditLink: TFileOpConfirmEditLink;
+    // The link the Edit link dialog works on, and its kind.
+    FEditLinkPath: string;
+    FEditLinkKind: TLinkKind;
     FAttrPaths: TArray<string>;
     FOnSystemProperties: TProc<TArray<string>>;
     // Date text the dialog opened with (date_created / _modified / _accessed):
@@ -69,6 +74,7 @@ type
     function AttrChoiceOf(AIndex: Integer): TFileAttrChoice;
     function ReadAttrDateFields(var APlan: TFileAttrPlan; out ABadText: string): Boolean;
     procedure KeepSetAttributesOpen;
+    procedure KeepEditLinkOpen;
     procedure SetKind(AKind: THostDialogKind);
     procedure Notify;
     procedure UnfocusCmd;
@@ -93,12 +99,19 @@ type
     /// the dialog uses it to pick a link type that works across drives.</summary>
     property OnGetLinkFolderUri: TFileOpGetActiveUri read FOnGetLinkFolderUri
       write FOnGetLinkFolderUri;
+    /// <summary>Called with the link path and the new target when the Edit
+    /// link dialog is accepted.</summary>
+    property OnConfirmEditLink: TFileOpConfirmEditLink read FOnConfirmEditLink
+      write FOnConfirmEditLink;
     procedure BeginMkDir;
     procedure BeginNewFile;
     procedure BeginSelectByMask(AUnselect: Boolean);
     procedure BeginRename;
     procedure BeginCopyInPlace;
     procedure BeginCreateLink;
+    /// <summary>Opens the target of the symbolic link or junction under the
+    /// cursor for editing.</summary>
+    procedure BeginEditLink;
     procedure BeginSetAttributes(const APaths: TArray<string>);
     /// <summary>The System properties button of the attributes dialog.</summary>
     property OnSystemProperties: TProc<TArray<string>> read FOnSystemProperties
@@ -108,6 +121,7 @@ type
     procedure DispatchSelectMaskCommand(AKind: THostDialogKind;
       const AControlId: string);
     procedure DispatchCreateLinkCommand(const AControlId: string);
+    procedure DispatchEditLinkCommand(const AControlId: string);
     function DispatchSetAttributesCommand(const AControlId: string): Boolean;
     function DispatchSetModeCommand(const AControlId: string): Boolean;
     function DispatchCommand(AKind: THostDialogKind;
@@ -529,16 +543,19 @@ var
   NameVal, TargetVal: string;
   LinkTypeIdx: Integer;
   LinkKind: TLinkKind;
+  Relative: Boolean;
 begin
   Accepted := not DialogCmdIsReject(AControlId);
   LinkTypeIdx := 0;
   NameVal := '';
   TargetVal := '';
+  Relative := False;
   if Accepted then
   begin
     NameVal := FDialog.GetInputValue('link_name');
     TargetVal := FDialog.GetInputValue('target');
     LinkTypeIdx := FDialog.GetListSelectedIndex('link_type');
+    Relative := FDialog.GetCheckbox('relative');
   end;
   FDialog.Close;
   if Accepted and Assigned(FOnConfirmLink) then
@@ -550,8 +567,110 @@ begin
     else
       LinkKind := lkSymlinkFile;
     end;
-    FOnConfirmLink(NameVal, TargetVal, LinkKind);
+    FOnConfirmLink(NameVal, TargetVal, LinkKind, Relative);
   end;
+end;
+
+function LinkKindCaption(AKind: TLinkKind): string;
+begin
+  case AKind of
+    lkSymlinkDir: Result := T('ui.editLink.kindSymlinkDir', 'Symbolic link (directory)');
+    lkHardlink: Result := T('ui.editLink.kindHardlink', 'Hard link');
+    lkJunction: Result := T('ui.editLink.kindJunction', 'Junction (directory)');
+  else
+    Result := T('ui.editLink.kindSymlinkFile', 'Symbolic link (file)');
+  end;
+end;
+
+procedure TFileOpDialogController.BeginEditLink;
+var
+  Name, Uri, TargetUri, Path, Target: string;
+  IsParent: Boolean;
+  Kind: TLinkKind;
+begin
+  if Assigned(FOnCanStart) and not FOnCanStart() then
+    Exit;
+  if not Assigned(FOnTryGetItem) or not FOnTryGetItem(Name, Uri, TargetUri, IsParent) or
+     IsParent then
+    Exit;
+  Path := '';
+  if not HasArchiveChain(Uri) then
+    Path := FileUriToPath(Uri);
+  if (Path = '') or not ReadLinkInfo(Path, Target, Kind) then
+  begin
+    if Assigned(FOnShowStub) then
+      FOnShowStub(T('ui.editLink.title', 'Edit link'),
+        T('ui.editLink.notLink', 'Not a symbolic link or junction'));
+    Exit;
+  end;
+  FEditLinkPath := Path;
+  FEditLinkKind := Kind;
+  UnfocusCmd;
+  SetKind(hdkEditLink);
+  FDialog.Open(BuildEditLinkDialog(Path, Target, LinkKindCaption(Kind)), FOnCommand);
+  Notify;
+end;
+
+procedure TFileOpDialogController.KeepEditLinkOpen;
+begin
+  SetKind(hdkEditLink);
+  Notify;
+end;
+
+procedure TFileOpDialogController.DispatchEditLinkCommand(const AControlId: string);
+var
+  Target, Converted: string;
+
+  procedure ShowError(const AText: string);
+  begin
+    FDialog.SetLabelText('error', AText);
+    KeepEditLinkOpen;
+  end;
+
+begin
+  if DialogCmdIs(AControlId, 'make_relative') then
+  begin
+    if FEditLinkKind = lkJunction then
+      ShowError(T('ui.editLink.junctionAbsolute', 'A junction takes an absolute target only'))
+    else if RelativeLinkTarget(FEditLinkPath, FDialog.GetInputValue('target'), Converted) then
+    begin
+      FDialog.SetInputValue('target', Converted);
+      ShowError('');
+    end
+    else
+      ShowError(T('ui.editLink.noRelative', 'No relative path: the target is on another drive'));
+    Exit;
+  end;
+  if DialogCmdIs(AControlId, 'make_absolute') then
+  begin
+    Converted := AbsoluteLinkTarget(FEditLinkPath, FDialog.GetInputValue('target'));
+    if Converted <> '' then
+    begin
+      FDialog.SetInputValue('target', Converted);
+      ShowError('');
+    end
+    else
+      ShowError(T('ui.editLink.noAbsolute', 'The target is not a path that can be placed'));
+    Exit;
+  end;
+  Target := '';
+  if not DialogCmdIsReject(AControlId) then
+  begin
+    Target := Trim(FDialog.GetInputValue('target'));
+    if Target = '' then
+    begin
+      ShowError(T('ui.editLink.empty', 'The target is empty'));
+      Exit;
+    end;
+    if (FEditLinkKind = lkJunction) and not IsLocalAbsolutePath(Target) then
+    begin
+      ShowError(T('ui.editLink.junctionAbsolute', 'A junction takes an absolute target only'));
+      Exit;
+    end;
+  end;
+  FDialog.Close;
+  if (Target <> '') and Assigned(FOnConfirmEditLink) then
+    FOnConfirmEditLink(FEditLinkPath, Target);
 end;
 
 const
@@ -757,6 +876,7 @@ begin
     hdkCopyInPlace: DispatchSimpleNameCommand(AControlId, FOnConfirmCopyInPlace);
     hdkSelectMask, hdkUnselectMask: DispatchSelectMaskCommand(AKind, AControlId);
     hdkCreateLink: DispatchCreateLinkCommand(AControlId);
+    hdkEditLink: DispatchEditLinkCommand(AControlId);
     hdkSetAttributes:
       if FAttrModeDialog then
         Result := DispatchSetModeCommand(AControlId)

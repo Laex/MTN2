@@ -1,0 +1,118 @@
+{
+  "type": "dialog",
+  "version": "2.0",
+  "title": "Edit link",
+  "width": 70,
+  "height": 15,
+  "children": [
+    {
+      "type": "label",
+      "text": "Link:",
+      "id": "lbl_link",
+      "col": 1,
+      "row": 0,
+      "width": 8,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "",
+      "id": "link_path",
+      "col": 10,
+      "row": 0,
+      "width": 57,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "Type:",
+      "id": "lbl_kind",
+      "col": 1,
+      "row": 1,
+      "width": 8,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "",
+      "id": "link_kind",
+      "col": 10,
+      "row": 1,
+      "width": 57,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "Target:",
+      "id": "lbl_target",
+      "col": 1,
+      "row": 3,
+      "width": 20,
+      "height": 1
+    },
+    {
+      "type": "input",
+      "id": "target",
+      "history": "linktarget",
+      "value": "",
+      "col": 1,
+      "row": 4,
+      "width": 66,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "make_relative",
+      "text": "&Relative",
+      "col": 1,
+      "row": 6,
+      "width": 16,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "make_absolute",
+      "text": "&Absolute",
+      "col": 19,
+      "row": 6,
+      "width": 16,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "",
+      "id": "error",
+      "col": 1,
+      "row": 8,
+      "width": 66,
+      "height": 1
+    },
+    {
+      "type": "separator",
+      "col": 0,
+      "row": 9,
+      "width": 68,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "ok",
+      "text": "Save",
+      "default": true,
+      "col": 19,
+      "row": 11,
+      "width": 14,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "cancel",
+      "text": "Cancel",
+      "cancel": true,
+      "col": 35,
+      "row": 11,
+      "width": 14,
+      "height": 1
+    }
+  ]
+}

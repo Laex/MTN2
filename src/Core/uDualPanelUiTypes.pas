@@ -184,7 +184,7 @@ type
     hdkHelp, hdkSelectMask, hdkUnselectMask, hdkOverwriteAsk, hdkOverwriteRename,
     hdkDeleteError, hdkFolderHistory, hdkDirSync, hdkTerminalProfile,
     hdkConsoleProfile, hdkTerminalEnv, hdkCmdHistory, hdkFileHistory, hdkCommandPalette,
-    hdkFolderHotlist, hdkFolderHotlistAdd, hdkFolderHotlistRename, hdkCreateLink,
+    hdkFolderHotlist, hdkFolderHotlistAdd, hdkFolderHotlistRename, hdkCreateLink, hdkEditLink,
     hdkCompareResult, hdkColorCoding, hdkColorCodingEdit, hdkColorPicker, hdkHostColorPicker, hdkTheme,
     hdkThemeNew, hdkThemeName, hdkThemeDelete, hdkThemeEditor, hdkThemeItems,
     hdkThemeColors, hdkThemeText, hdkThemeChoice, hdkThemePicker,

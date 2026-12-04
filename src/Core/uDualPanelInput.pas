@@ -133,6 +133,9 @@ type
     BeginCopyInPlace: TKeymapProc;
     BeginMkDir: TKeymapProc;
     BeginCreateLink: TKeymapProc;
+    BeginEditLink: TKeymapProc;
+    LinksRelative: TKeymapProc;
+    LinksAbsolute: TKeymapProc;
     BeginSetAttributes: TKeymapProc;
     ShowProperties: TKeymapProc;
     ShellContextMenu: TKeymapProc;
@@ -988,6 +991,9 @@ begin
     kaCopyInPlace: AHost.BeginCopyInPlace();
     kaMkDir: AHost.BeginMkDir();
     kaCreateLink: AHost.BeginCreateLink();
+    kaEditLink: AHost.BeginEditLink();
+    kaLinksRelative: AHost.LinksRelative();
+    kaLinksAbsolute: AHost.LinksAbsolute();
     kaSetAttributes: AHost.BeginSetAttributes();
     kaCompareFiles: AHost.BeginCompareFiles();
   else

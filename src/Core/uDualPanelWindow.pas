@@ -811,7 +811,15 @@ type
     procedure BeginMkDir;
     procedure ConfirmMkDir(const AName: string);
     procedure BeginCreateLink;
-    procedure ConfirmCreateLink(const ALinkName, ATarget: string; AKind: TLinkKind);
+    procedure BeginEditLink;
+    procedure ConfirmCreateLink(const ALinkName, ATarget: string; AKind: TLinkKind;
+      ARelative: Boolean);
+    procedure ConfirmEditLink(const APath, ATarget: string);
+    /// <summary>Rewrites the targets of the marked links (or the one under the
+    /// cursor) relative to their folders, or as absolute paths.</summary>
+    procedure ConvertLinks(ARelative: Boolean);
+    procedure LinksRelative;
+    procedure LinksAbsolute;
     procedure BeginSetAttributes;
     /// <summary>F4 in the drive list: attributes of the drive's root folder.</summary>
     procedure HostDriveAttributes(const APath: string);
@@ -2501,6 +2509,9 @@ begin
   FKeymapHost.BeginCopyInPlace := BeginCopyInPlace;
   FKeymapHost.BeginMkDir := BeginMkDir;
   FKeymapHost.BeginCreateLink := BeginCreateLink;
+  FKeymapHost.BeginEditLink := BeginEditLink;
+  FKeymapHost.LinksRelative := LinksRelative;
+  FKeymapHost.LinksAbsolute := LinksAbsolute;
   FKeymapHost.BeginSetAttributes := BeginSetAttributes;
   FKeymapHost.ShowProperties := ShowProperties;
   FKeymapHost.ShellContextMenu := ShowShellContextMenu;
@@ -4021,6 +4032,7 @@ begin
     ConfirmCopyInPlace, ApplySelectMask, ConfirmCreateLink, ApplySetAttributes);
   FFileOps.OnSystemProperties := HostSystemProperties;
   FFileOps.OnGetLinkFolderUri := LinkFolderUri;
+  FFileOps.OnConfirmEditLink := ConfirmEditLink;
 end;
 
 procedure TDualPanelWindow.BindRuntimeControllers;
@@ -7174,7 +7186,7 @@ begin
   Result := True;
   case AKind of
     hdkMkDir, hdkNewFile, hdkRename, hdkCopyInPlace, hdkSelectMask,
-    hdkUnselectMask, hdkCreateLink, hdkSetAttributes:
+    hdkUnselectMask, hdkCreateLink, hdkEditLink, hdkSetAttributes:
       Result := FFileOps.DispatchCommand(AKind, AControlId);
     hdkOverwriteRename, hdkOverwriteAsk, hdkDeleteError, hdkIOError, hdkJobConfirm,
     hdkJobList, hdkJobProgress:
@@ -7402,6 +7414,134 @@ end;
 procedure TDualPanelWindow.BeginCreateLink;
 begin
   FFileOps.BeginCreateLink;
+end;
+
+procedure TDualPanelWindow.BeginEditLink;
+begin
+  if HostInPanelsWorkspace then
+    FFileOps.BeginEditLink;
+end;
+
+procedure TDualPanelWindow.LinksRelative;
+begin
+  ConvertLinks(True);
+end;
+
+procedure TDualPanelWindow.LinksAbsolute;
+begin
+  ConvertLinks(False);
+end;
+
+procedure TDualPanelWindow.ConfirmEditLink(const APath, ATarget: string);
+var
+  Life: ILifeFlag;
+  Ws: TDualPanelWorkspaceTab;
+  FolderUri: string;
+begin
+  Life := FLife;
+  Ws := ActiveWorkspace;
+  FolderUri := ActiveTab(ActivePanel(Ws)).CurrentURI;
+  TThread.CreateAnonymousThread(
+    procedure
+    var
+      Err: TVfsError;
+      Ok: Boolean;
+    begin
+      Ok := SetLinkTarget(APath, ATarget, Err);
+      TThread.Queue(nil,
+        procedure
+        begin
+          if not Life.Alive then
+            Exit;
+          if not Ok then
+            OpenStub(skShellInfo, T('ui.editLink.failedTitle', 'Edit link failed'), Err.Message);
+          ReloadSidesShowing(FolderUri);
+          NotifyChanged;
+        end);
+    end).Start;
+end;
+
+procedure TDualPanelWindow.ConvertLinks(ARelative: Boolean);
+var
+  Life: ILifeFlag;
+  Ws: TDualPanelWorkspaceTab;
+  Uri, Path, FolderUri: string;
+  Paths: TArray<string>;
+begin
+  if not CanStartOperation or not HostInPanelsWorkspace then
+    Exit;
+  SetLength(Paths, 0);
+  for Uri in CollectActiveSources do
+  begin
+    if HasArchiveChain(Uri) then
+      Continue;
+    Path := FileUriToPath(Uri);
+    if Path <> '' then
+      Paths := Paths + [Path];
+  end;
+  if Length(Paths) = 0 then
+    Exit;
+  Life := FLife;
+  Ws := ActiveWorkspace;
+  FolderUri := ActiveTab(ActivePanel(Ws)).CurrentURI;
+  TThread.CreateAnonymousThread(
+    procedure
+    var
+      Err: TVfsError;
+      P, Target, NewTarget, FirstError, Title, Summary: string;
+      Kind: TLinkKind;
+      Changed, Kept, Failed: Integer;
+      Convertible: Boolean;
+    begin
+      Changed := 0;
+      Kept := 0;
+      Failed := 0;
+      FirstError := '';
+      for P in Paths do
+      begin
+        if not ReadLinkInfo(P, Target, Kind) then
+        begin
+          Inc(Kept);
+          Continue;
+        end;
+        if ARelative then
+          Convertible := (Kind <> lkJunction) and RelativeLinkTarget(P, Target, NewTarget)
+        else
+        begin
+          NewTarget := AbsoluteLinkTarget(P, Target);
+          Convertible := NewTarget <> '';
+        end;
+        if not Convertible or (NewTarget = Target) then
+          Inc(Kept)
+        else if SetLinkTarget(P, NewTarget, Err) then
+          Inc(Changed)
+        else
+        begin
+          Inc(Failed);
+          if FirstError = '' then
+            FirstError := Err.Message;
+        end;
+      end;
+      if ARelative then
+        Title := T('ui.convertLinks.relativeTitle', 'Make links relative')
+      else
+        Title := T('ui.convertLinks.absoluteTitle', 'Make links absolute');
+      Summary := T('ui.convertLinks.summary', 'Changed: %d. Left as they are: %d. Failed: %d.',
+        [Changed, Kept, Failed]);
+      if FirstError <> '' then
+        Summary := Summary + sLineBreak + FirstError;
+      TThread.Queue(nil,
+        procedure
+        begin
+          if not Life.Alive then
+            Exit;
+          ReloadSidesShowing(FolderUri);
+          // A clean run is seen in the panel; a stub reports anything else.
+          if (Failed > 0) or (Kept > 0) or (Changed = 0) then
+            OpenStub(skShellInfo, Title, Summary);
+          NotifyChanged;
+        end);
+    end).Start;
 end;
 
 procedure TDualPanelWindow.BeginSetAttributes;
@@ -7651,19 +7791,24 @@ begin
     end).Start;
 end;
 
+function LinkFailedTitle: string;
+begin
+  Result := T('ui.createLink.failedTitle', 'Create link failed');
+end;
+
 procedure TDualPanelWindow.ConfirmCreateLink(const ALinkName, ATarget: string;
-  AKind: TLinkKind);
+  AKind: TLinkKind; ARelative: Boolean);
 var
   Life: ILifeFlag;
   Ws: TDualPanelWorkspaceTab;
   Side: TPanelSide;
-  URI, LinkPath, TargetPath, CleanName, SelectName, ErrorMsg: string;
+  URI, LinkPath, TargetPath, CleanName, SelectName, ErrorMsg, Relative: string;
 begin
   Life := FLife;
   if not TDualPanelOperationsController.ValidateFolderSegments(ALinkName, CleanName,
      SelectName, ErrorMsg) then
   begin
-    OpenStub(skShellInfo, 'Create link failed', ErrorMsg);
+    OpenStub(skShellInfo, LinkFailedTitle, ErrorMsg);
     Exit;
   end;
   Ws := ActiveWorkspace;
@@ -7671,15 +7816,32 @@ begin
   URI := LinkFolderUri;
   if HasArchiveChain(URI) or IsFindUri(URI) then
   begin
-    OpenStub(skShellInfo, 'Create link failed', 'Cannot create a link here');
+    OpenStub(skShellInfo, LinkFailedTitle, T('ui.createLink.notHere', 'Cannot create a link here'));
     Exit;
   end;
   LinkPath := FileUriToPath(JoinFileUri(URI, CleanName));
   TargetPath := Trim(ATarget);
   if (LinkPath = '') or (TargetPath = '') then
   begin
-    OpenStub(skShellInfo, 'Create link failed', 'Name and target are required');
+    OpenStub(skShellInfo, LinkFailedTitle, T('ui.createLink.nameAndTarget', 'Name and target are required'));
     Exit;
+  end;
+  if ARelative then
+  begin
+    // Hard links and junctions store no path text to keep relative.
+    if not (AKind in [lkSymlinkFile, lkSymlinkDir]) then
+    begin
+      OpenStub(skShellInfo, LinkFailedTitle,
+        T('ui.createLink.relativeSymlinkOnly', 'Only a symbolic link can have a relative target'));
+      Exit;
+    end;
+    if not RelativeLinkTarget(LinkPath, TargetPath, Relative) then
+    begin
+      OpenStub(skShellInfo, LinkFailedTitle,
+        T('ui.editLink.noRelative', 'No relative path: the target is on another drive'));
+      Exit;
+    end;
+    TargetPath := Relative;
   end;
   FPendingSelectName := SelectName;
   FPendingSelectSide := Side;
@@ -7703,9 +7865,9 @@ begin
           begin
             FPendingSelectName := '';
             if Err.Message <> '' then
-              OpenStub(skShellInfo, 'Create link failed', Err.Message)
+              OpenStub(skShellInfo, LinkFailedTitle, Err.Message)
             else
-              OpenStub(skShellInfo, 'Create link failed', 'Unknown error');
+              OpenStub(skShellInfo, LinkFailedTitle, T('ui.createLink.unknownError', 'Unknown error'));
           end
           else
           begin

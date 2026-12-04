@@ -62,6 +62,22 @@ begin
   end;
 end;
 
+// Halfway between the row's text and its background: grey on any theme, and
+// still readable on the selection bar.
+function DimmedFg(AFg, ABg: TAlphaColor): TAlphaColor;
+var
+  Shift: Integer;
+begin
+  Result := $FF000000;
+  Shift := 0;
+  while Shift <= 16 do
+  begin
+    Result := Result or ((((AFg shr Shift) and $FF) +
+      ((ABg shr Shift) and $FF)) div 2 shl Shift);
+    Inc(Shift, 8);
+  end;
+end;
+
 procedure DrawDialogListFrame(const AGrid: TTerminalGrid; const R: TRectI;
   AFg, ABg: TAlphaColor);
 var
@@ -124,6 +140,8 @@ begin
       Line := '';
     Line := PadListLine(Line, TextW);
     RowColors(ATheme, Idx = ASelIdx, ALabelFg, ALabelBg, RowFg, RowBg);
+    if (Idx <= High(C.ItemDimmed)) and C.ItemDimmed[Idx] then
+      RowFg := DimmedFg(RowFg, RowBg);
     PutGridText(AGrid, R.Left, R.Top + J, Line, RowFg, RowBg);
     if (Idx <= High(C.ItemSwatches)) and (C.ItemSwatches[Idx].Text <> '') and
        (C.ItemSwatches[Idx].Col + Length(C.ItemSwatches[Idx].Text) <= TextW) then

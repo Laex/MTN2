@@ -123,6 +123,9 @@ begin
     tmaFileRename: CallProc(AHost.BeginRename);
     tmaFileMkDir: CallProc(AHost.BeginMkDir);
     tmaFileCreateLink: CallProc(AHost.BeginCreateLink);
+    tmaFileEditLink: CallProc(AHost.BeginEditLink);
+    tmaFileLinksRelative: CallProc(AHost.LinksRelative);
+    tmaFileLinksAbsolute: CallProc(AHost.LinksAbsolute);
     tmaFileSetAttributes: CallProc(AHost.BeginSetAttributes);
     tmaFileProperties: CallProc(AHost.ShowProperties);
     tmaFileShellMenu: CallProc(AHost.ShellContextMenu);
@@ -354,6 +357,7 @@ begin
     Exit(True);
   // These work on files of a disk; a plugin list has nothing for them.
   Result := not (AAction in [tmaFileExternalView, tmaFileExternalEdit, tmaFileCreateLink,
+    tmaFileEditLink, tmaFileLinksRelative, tmaFileLinksAbsolute,
     tmaFileSetAttributes, tmaFileProperties, tmaFileShellMenu, tmaFileCompare,
     tmaFilePack, tmaFileUnpack, tmaFileRunDetached, tmaFileRunInBackground,
     tmaFileRunInNewTab]);

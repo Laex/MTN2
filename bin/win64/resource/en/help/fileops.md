@@ -11,6 +11,8 @@
 | Shift+F6 | rename the item under the cursor |
 | F7 | create a folder |
 | Alt+F6 | create a link (symbolic link, hard link, junction) |
+| Alt+Shift+F6 | change the target of the symbolic link or junction under the cursor; the Relative and Absolute buttons rewrite it from the folder of the link |
+| Files menu | Make links relative / Make links absolute: rewrite the targets of the marked links at once; the Create link dialog can also write the target relative to the link folder |
 | F8, Del | delete to the Recycle Bin |
 | Shift+F8, Shift+Del | delete permanently |
 | Ctrl+A | attributes, owner and dates (created / modified / accessed) |

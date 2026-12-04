@@ -38,6 +38,7 @@ const
   cResDialogFolderHotlist = 'DIALOG_FOLDERHOTLIST';
   cResDialogWorkspaces = 'DIALOG_WORKSPACES';
   cResDialogCreateLink = 'DIALOG_CREATELINK';
+  cResDialogEditLink = 'DIALOG_EDITLINK';
   cResDialogDirSync = 'DIALOG_DIRSYNC';
   cResDialogDirSyncOpts = 'DIALOG_DIRSYNCOPTS';
   cResDialogFileDiff = 'DIALOG_FILEDIFF';
@@ -147,6 +148,9 @@ procedure DialogSetListSwatches(var ADecl: TDialogDeclaration; const AId: string
 /// DialogSetListItems).</summary>
 procedure DialogSetListAccents(var ADecl: TDialogDeclaration; const AId: string;
   const AAccents: TArray<TListAccent>);
+/// <summary>Marks the items of a list drawn grey (same index as its items).</summary>
+procedure DialogSetListDimmed(var ADecl: TDialogDeclaration; const AId: string;
+  const ADimmed: TArray<Boolean>);
 /// <summary>Sets the ids of a list / drop-down's items (call after DialogSetListItems).</summary>
 procedure DialogSetListItemIds(var ADecl: TDialogDeclaration; const AId: string;
   const AItemIds: TArray<string>);
@@ -593,6 +597,16 @@ begin
   I := FindControl(ADecl, AId);
   if (I >= 0) and (ADecl.Controls[I].Kind = dckList) then
     ADecl.Controls[I].ItemAccents := Copy(AAccents);
+end;
+
+procedure DialogSetListDimmed(var ADecl: TDialogDeclaration; const AId: string;
+  const ADimmed: TArray<Boolean>);
+var
+  I: Integer;
+begin
+  I := FindControl(ADecl, AId);
+  if (I >= 0) and (ADecl.Controls[I].Kind = dckList) then
+    ADecl.Controls[I].ItemDimmed := Copy(ADimmed);
 end;
 
 procedure DialogSetListItems(var ADecl: TDialogDeclaration; const AId: string;

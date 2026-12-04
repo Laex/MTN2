@@ -14,7 +14,11 @@ type
   public
     [Setup] procedure Setup;
     [TearDown] procedure TearDown;
-    [Test] procedure TestListsOnlyTheCommandsThatCanRun;
+    [Test] procedure TestCommandsThatCannotRunAreMarkedUnavailable;
+    [Test] procedure TestUnavailableCommandsComeLastAndOnlyForAQuery;
+    [Test] procedure TestContextLineSaysAnUnavailableCommandCannotRun;
+    [Test] procedure TestEnterOnAnUnavailableCommandKeepsThePalette;
+    [Test] procedure TestDimmedRowIsDrawnInAnotherColor;
     [Test] procedure TestShellFindsBackgroundConsoleInEveryLanguage;
     [Test] procedure TestEveryWordOfTheQueryMustMatch;
     [Test] procedure TestCaptionStartRanksBeforeInnerMatch;
@@ -53,7 +57,8 @@ uses
   System.SysUtils, System.Classes, System.IOUtils, System.UITypes, System.TypInfo,
   uStrings, uKeymap, uCharWidth, uTopMenuBar, uCommandPalette,
   uDialogHost, uDialogTypes, uDialogBuilders, uDialogRenderer, uDualPanelUiTypes, uDualPanelPaletteDialog,
-  uDualPanelKeymapDialog, uCommandRegistry, uSettingsPages, uDriveInfo, uDriveItems;
+  uDualPanelKeymapDialog, uCommandRegistry, uSettingsPages, uDriveInfo, uDriveItems,
+  uTerminalTypes;
 
 const
   cMenuJson =
@@ -141,7 +146,7 @@ begin
   PaletteForgetRecent;
 end;
 
-procedure TTestCommandPalette.TestListsOnlyTheCommandsThatCanRun;
+procedure TTestCommandPalette.TestCommandsThatCannotRunAreMarkedUnavailable;
 var
   M: TTopMenuController;
   E: TArray<TPaletteEntry>;
@@ -153,12 +158,165 @@ begin
     Assert.AreEqual('Copy', E[0].Title);
     Assert.AreEqual('Files', E[0].Category);
     Assert.AreEqual('F5', E[0].Shortcut);
+    Assert.IsFalse(E[0].Unavailable);
     GDisabled := tmaFileMove;
     E := BuildPaletteEntries(M);
-    Assert.AreEqual<Integer>(3, Length(E), 'a command that cannot run now is left out');
-    Assert.AreEqual<Integer>(-1, IndexOfKey(E, 'tmaFileMove'));
+    Assert.AreEqual<Integer>(4, Length(E), 'a command that cannot run now is kept');
+    Assert.IsTrue(E[IndexOfKey(E, 'tmaFileMove')].Unavailable);
+    Assert.IsFalse(E[IndexOfKey(E, 'tmaFileDelete')].Unavailable);
   finally
     M.Free;
+  end;
+end;
+
+procedure TTestCommandPalette.TestUnavailableCommandsComeLastAndOnlyForAQuery;
+var
+  M: TTopMenuController;
+  E: TArray<TPaletteEntry>;
+  Keys: TArray<string>;
+begin
+  M := MakeMenu(cMenuJson);
+  try
+    GDisabled := tmaFileCopy;
+    E := BuildPaletteEntries(M);
+    Keys := RankedKeys(E, '');
+    Assert.AreEqual<Integer>(3, Length(Keys), 'the empty query lists only what can run');
+    Assert.IsFalse(Contains(Keys, 'tmaFileCopy'));
+    PaletteNoteRun('tmaFileCopy');
+    Assert.IsFalse(Contains(RankedKeys(E, ''), 'tmaFileCopy'),
+      'a recent command that cannot run is not listed either');
+    Keys := RankedKeys(E, 'copy');
+    Assert.AreEqual<Integer>(2, Length(Keys));
+    Assert.AreEqual('tmaFileCopyPath', Keys[0],
+      'a command that can run goes first, though Copy matches better');
+    Assert.AreEqual('tmaFileCopy', Keys[1]);
+  finally
+    M.Free;
+  end;
+end;
+
+procedure TTestCommandPalette.TestContextLineSaysAnUnavailableCommandCannotRun;
+var
+  M: TTopMenuController;
+  E: TArray<TPaletteEntry>;
+begin
+  M := MakeMenu(cMenuJson);
+  try
+    GDisabled := tmaFileMove;
+    E := BuildPaletteEntries(M);
+    Assert.AreEqual('Not available now', PaletteContextText(E, IndexOfKey(E, 'tmaFileMove')));
+    Assert.AreNotEqual('Not available now', PaletteContextText(E, IndexOfKey(E, 'tmaFileCopy')));
+  finally
+    M.Free;
+  end;
+end;
+
+function MakePalette(ADialog: TDialogHost; AMenu: TTopMenuController): TCommandPaletteDialogController; forward;
+
+function LabelText(ADialog: TDialogHost; const AId: string): string;
+var
+  I: Integer;
+begin
+  Result := '<none>';
+  for I := 0 to ADialog.ControlCount - 1 do
+    if ADialog.GetControl(I).Id = AId then
+      Exit(ADialog.GetControl(I).Text);
+end;
+
+procedure TTestCommandPalette.TestEnterOnAnUnavailableCommandKeepsThePalette;
+var
+  M: TTopMenuController;
+  D: TDialogHost;
+  C: TCommandPaletteDialogController;
+  Key: Word;
+  Ch: Char;
+  I: Integer;
+begin
+  M := MakeMenu(cMenuJson);
+  D := TDialogHost.Create(nil);
+  try
+    C := MakePalette(D, M);
+    try
+      GDisabled := tmaFileMove;
+      C.OpenList;
+      Assert.AreEqual<Integer>(3, C.RowCount);
+      for I := 1 to 4 do
+      begin
+        Key := 0;
+        Ch := 'move'[I];
+        C.HandleFilterInput(Key, [], Ch);
+      end;
+      Assert.AreEqual<Integer>(1, C.RowCount, 'the grey command is found by a query');
+      C.DispatchCommand('commands');
+      Assert.AreEqual<Integer>(0, GExecutedCount, 'Enter does not run it');
+      Assert.IsTrue(D.Visible, 'the palette stays open');
+      Assert.AreEqual<Integer>(1, C.RowCount);
+      Assert.AreEqual('Not available now', LabelText(D, 'context'));
+      C.DispatchCommand('cancel');
+      Assert.IsFalse(D.Visible, 'Esc still closes it');
+    finally
+      C.Free;
+    end;
+  finally
+    D.Free;
+    M.Free;
+  end;
+end;
+
+function GridRowText(const AGrid: TTerminalGrid; AY: Integer): string;
+var
+  X: Integer;
+begin
+  Result := '';
+  for X := 0 to High(AGrid[AY]) do
+    Result := Result + AGrid[AY][X].CharValue;
+end;
+
+function FindGridText(const AGrid: TTerminalGrid; const AText: string): TCharCell;
+var
+  Y, X: Integer;
+begin
+  for Y := 0 to High(AGrid) do
+  begin
+    X := Pos(AText, GridRowText(AGrid, Y));
+    if X > 0 then
+      Exit(AGrid[Y][X - 1]);
+  end;
+  Assert.Fail(AText + ' is drawn');
+  Result := Default(TCharCell);
+end;
+
+procedure TTestCommandPalette.TestDimmedRowIsDrawnInAnotherColor;
+const
+  W = 100;
+  H = 30;
+var
+  Grid: TTerminalGrid;
+  D: TDialogHost;
+  Y, X: Integer;
+  Normal, Dimmed: TCharCell;
+begin
+  SetLength(Grid, H);
+  for Y := 0 to H - 1 do
+  begin
+    SetLength(Grid[Y], W);
+    for X := 0 to W - 1 do
+      Grid[Y][X] := TCharCell.Make(' ', TAlphaColor($FFAAAAAA), TAlphaColor($FF000000));
+  end;
+  D := TDialogHost.Create(nil);
+  try
+    D.Open(BuildCommandPaletteDialog(['Alpha', 'Gamma', 'Beta'], 0, '',
+      [False, False, True]),
+      procedure(const AControlId, AValuesJson: string)
+      begin
+      end);
+    D.Draw(Grid, W, H);
+    Normal := FindGridText(Grid, 'Gamma');
+    Dimmed := FindGridText(Grid, 'Beta');
+    Assert.AreEqual(Normal.BgColor, Dimmed.BgColor, 'the background is the list''s own');
+    Assert.AreNotEqual(Normal.FgColor, Dimmed.FgColor, 'the text of a dimmed row is grey');
+  finally
+    D.Free;
   end;
 end;
 

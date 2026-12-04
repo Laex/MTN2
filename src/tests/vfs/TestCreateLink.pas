@@ -23,6 +23,7 @@ type
     [Test] procedure TestJunction;
     [Test] procedure TestSuggestedLinkType;
     [Test] procedure TestCopyLinkNode;
+    [Test] procedure LinkTargetIsChangedInPlace;
     [Test] procedure TestOverwriteKeepsTheFile;
     [Test] procedure TestOverwriteReplacesAnEmptyDirectory;
   end;
@@ -168,6 +169,78 @@ begin
   Assert.IsTrue(DeleteLinkNode(NotLink, Err), 'the link is removed');
 end;
 
+procedure TestLinkTargetIsChangedInPlace;
+var
+  OldDir, NewDir, Link, Target, Rel: string;
+  Err: TVfsError;
+  Kind, ReadKind: TLinkKind;
+begin
+  if PlatformPosixPaths then
+    Kind := lkSymlinkDir
+  else
+    Kind := lkJunction;
+  OldDir := TPath.Combine(GRoot, 'retarget_old');
+  NewDir := TPath.Combine(GRoot, 'retarget_new');
+  Link := TPath.Combine(GRoot, 'retarget_link');
+  TDirectory.CreateDirectory(OldDir);
+  TDirectory.CreateDirectory(NewDir);
+  TFile.WriteAllText(TPath.Combine(NewDir, 'new.txt'), 'x');
+  Assert.IsTrue(CreateFileLink(Link, OldDir, Kind, Err), 'link is created');
+
+  Assert.IsTrue(SetLinkTarget(Link, NewDir, Err), 'the target is changed: ' + Err.Message);
+  Assert.IsTrue(ReadLinkInfo(Link, Target, ReadKind), 'still a link');
+  Assert.IsTrue(SameLocalPath(NewDir, Target), 'it points at the new folder');
+  Assert.AreEqual(Ord(Kind), Ord(ReadKind), 'and keeps its kind');
+  Assert.IsTrue(TFile.Exists(TPath.Combine(Link, 'new.txt')), 'the new folder shows through it');
+  Assert.IsFalse(TDirectory.Exists(Link + '.mtnhold'), 'nothing is left beside it');
+
+  Assert.IsFalse(SetLinkTarget(Link, '', Err), 'an empty target is refused');
+  Assert.IsFalse(SetLinkTarget(OldDir, NewDir, Err), 'a plain folder is not a link');
+  Assert.IsTrue(TDirectory.Exists(OldDir), 'and stays as it is');
+
+  Assert.IsTrue(RelativeLinkTarget(Link, NewDir, Rel), 'a relative form exists');
+  if Kind = lkJunction then
+  begin
+    Assert.IsFalse(SetLinkTarget(Link, Rel, Err), 'a junction takes no relative target');
+    Assert.IsTrue(ReadLinkInfo(Link, Target, ReadKind) and SameLocalPath(NewDir, Target),
+      'the junction keeps its target');
+  end
+  else
+  begin
+    Assert.IsTrue(SetLinkTarget(Link, Rel, Err), 'a symlink takes a relative target');
+    Assert.IsTrue(ReadLinkInfo(Link, Target, ReadKind), 'still a link');
+    Assert.AreEqual(Rel, Target, 'the relative text is stored as it is');
+    Assert.IsTrue(TFile.Exists(TPath.Combine(Link, 'new.txt')), 'and resolves from the link folder');
+  end;
+  Assert.IsTrue(DeleteLinkNode(Link, Err), 'the link is removed');
+end;
+
+procedure TestRelativeSymlinkResolvesFromItsFolder;
+var
+  Dir, Link, Target, Rel: string;
+  Err: TVfsError;
+  Kind: TLinkKind;
+begin
+  // Windows creates symbolic links only in Developer Mode or elevated.
+  if not CanCreateSymlinks then
+    Exit;
+  Dir := TPath.Combine(GRoot, 'relsym');
+  TDirectory.CreateDirectory(TPath.Combine(Dir, 'lib'));
+  TDirectory.CreateDirectory(TPath.Combine(Dir, 'bin'));
+  TFile.WriteAllText(TPath.Combine(TPath.Combine(Dir, 'lib'), 'x.txt'), 'x');
+  Link := TPath.Combine(TPath.Combine(Dir, 'bin'), 'x.txt');
+  Assert.IsTrue(CreateFileLink(Link, TPath.Combine(TPath.Combine(Dir, 'lib'), 'x.txt'),
+    lkSymlinkFile, Err), 'an absolute file symlink is created: ' + Err.Message);
+  Assert.IsTrue(ReadLinkInfo(Link, Target, Kind), 'it is a link');
+  Assert.IsTrue(RelativeLinkTarget(Link, Target, Rel), 'its target has a relative form');
+  Assert.IsTrue(SetLinkTarget(Link, Rel, Err), 'made relative: ' + Err.Message);
+  Assert.IsTrue(ReadLinkInfo(Link, Target, Kind), 'still a link');
+  Assert.AreEqual('..' + PathDelim + 'lib' + PathDelim + 'x.txt', Target, 'relative text');
+  Assert.AreEqual(Ord(lkSymlinkFile), Ord(Kind), 'a file link stays one');
+  Assert.AreEqual('x', TFile.ReadAllText(Link), 'read through the relative link');
+  Assert.IsTrue(DeleteLinkNode(Link, Err), 'the link is removed');
+end;
+
 procedure PrepareLink(const ALink, ATarget: string; out AErr: TVfsError);
 var
   Kind: TLinkKind;
@@ -287,6 +360,12 @@ end;
 procedure TTestCreateLink.TestSuggestedLinkType;
 begin
   TestCreateLink.TestSuggestedLinkType;
+end;
+
+procedure TTestCreateLink.LinkTargetIsChangedInPlace;
+begin
+  TestLinkTargetIsChangedInPlace;
+  TestRelativeSymlinkResolvesFromItsFolder;
 end;
 
 procedure TTestCreateLink.TestCopyLinkNode;
