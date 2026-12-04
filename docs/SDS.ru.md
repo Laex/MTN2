@@ -351,7 +351,7 @@ UI-поток **не вызывает** блокирующие методы пр
 - `zip://` и `!/` – прозрачные ZIP-архивы (`uZipVfs.pas`) с кэшированием структуры через `uZipArchiveCache.pas`.
 - `find://` – виртуальные панели результатов поиска (`uFindVfs.pas`).
 - `recycle://` – Корзина Windows (`uRecycleBinVfs.pas`, через `IShellFolder2`, канонический корень `recycle:///`). В основном read-only (`ListDirectoryAsync`/`ExistsAsync`); `DeleteAsync` – настоящая безвозвратная очистка (purge, не повторная отправка в Корзину); `MoveAsync`/`CopyAsync`/`WriteTextAsync` → `vecNotSupported` (для возврата файла используйте `RestoreRecycleBinItem`, Ctrl+Alt+R).
-- `ws://` – панель ссылок на файлы и каталоги (`uWorkspaceVfs.pas`, корень `ws:///`). Не копии: F5 записывает reference, F8 снимает его (Unlink). Виртуальные группы – F7. Change Drive **4**. Именованные снимки живого набора – `workspaces.json` + **Commands → Workspaces...** (`Ctrl+Shift+D`); см. `src/plugins/mtn.ws/resource/en/help/readme.md`. Схема в ядре; WASM `mtn.ws` только регистрирует меню.
+- `ws://` – панель ссылок на файлы и каталоги (`uWorkspaceVfs.pas`, корень `ws:///`). Не копии: F5 записывает reference, F8 снимает его (Unlink). Виртуальные группы – F7. Change Drive **4**. Именованные снимки живого набора – `workspaces.json` + **Go → Workspaces...** (`Ctrl+Shift+D`); см. `src/plugins/mtn.ws/resource/en/help/readme.md`. Схема в ядре; WASM `mtn.ws` только регистрирует меню.
 
 **Схемы плагинов (появляются, только если модуль загружен):** `7z://` (`mtn.7z`), `tmp:///` (Temporary, Change Drive **3**). WASM-хост отклоняет `register_vfs_scheme` для ядерных `file` / `recycle` / `sys` / `find` / `ws`, чтобы пустая панель не падала в file VFS с «Invalid path».
 

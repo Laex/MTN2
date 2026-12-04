@@ -225,7 +225,7 @@ Select the files, press **Ctrl+Alt+N**, set the rules and look at the preview be
 ## Program screen
 
 From top to bottom:
-- **Top menu** – the Left / Files / Edit / Commands / Options / Right categories and a clock. Opened with **F9**, **Alt** or a click.
+- **Top menu** – the Left / Files / Edit / Go / Commands / Options / Right categories and a clock. Opened with **F9**, **Alt** or a click.
 - **Workspace tabs** – sets of panels and terminals (see [Tabs and workspaces](#tabs-and-workspaces)).
 - **Two file panels** – the active one is highlighted by its frame; **Tab** switches sides. Drive letters are shown on the bottom edge of a panel.
 - **Command line** – a prompt with the current folder.
@@ -275,6 +275,8 @@ The window title shows **[Administrator]** when MTN2 itself was started as admin
 | Ctrl+Alt+P | paired folders on / off: entering a subfolder (Enter, Ctrl+PgDn) or going up (`..`, Ctrl+PgUp) in one panel does the same in the other, if the other panel has a folder of that name (or a parent); both panels must show plain local folders; the setting belongs to the tab and is turned off when the program restarts; while it is on, the status line shows "Paired" (click it to turn the mode off) |
 | Ctrl+Alt+G | group the rows: by type, by date, none (each press moves to the next) |
 | Ctrl+F1 / Ctrl+F2 | hide / show the left / right panel |
+| Ctrl+Num5 | give both panels the same width again; the border between the panels can be dragged with the mouse, each tab keeps its own widths |
+| Ctrl+Alt+Left / Ctrl+Alt+Right | move the border between the panels one column left or right |
 | Ctrl+P | hide / show the inactive panel |
 | Ctrl+L | information panel (drive, memory) on the other side |
 | Ctrl+H | show / hide hidden and system files |
@@ -786,7 +788,7 @@ A value is added when the dialog is accepted.
 **F9** or **Alt** opens the menu.
 - Arrows move, **Enter** runs, **Esc** closes.
 - The highlighted (accent) letter of an item runs it at once – in any keyboard layout: with a submenu open the letter is looked up among its items, otherwise among the categories.
-- Item keys are shown to the right of the items. Items unavailable in the current mode are gray.
+- Item keys are shown to the right of the items. Items unavailable in the current mode are gray. Items that do not apply to the kind of panel are left out: in a plugin list (processes, services, Docker and so on) the Files menu has no attributes, links, archives, Windows context menu or running programs, and Restore from Recycle Bin is shown only in the Recycle Bin. Where a plugin turned off an F-key, its item (View F3 ... Delete F8) stays in place but is gray.
 - A menu that does not fit in the window scrolls: a bar with ▲ ▼ marks shows on its right border, the selected item always stays in view, and the mouse wheel moves the selection.
 
 **Shift+F9** (or "Find command..." in the ≡ menu) opens the command palette, a search over the menu items.

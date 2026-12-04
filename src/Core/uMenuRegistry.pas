@@ -69,7 +69,7 @@ function MenuRegistry: IMenuRegistry;
 implementation
 
 uses
-  uStrings, uCommandRegistry;
+  uStrings, uCommandRegistry, uPluginContext;
 
 type
   TRegEntry = record
@@ -143,6 +143,13 @@ end;
 procedure TMenuRegistry.AttachController(AController: TTopMenuController);
 begin
   FController := AController;
+  // Items with a panel condition are shown or hidden anew each time the menu opens.
+  if FController <> nil then
+    FController.OnBeforeOpen :=
+      procedure
+      begin
+        Reapply;
+      end;
   Reapply;
 end;
 
@@ -471,6 +478,7 @@ begin
     Items[I].OnClick := Entry.OnClick;
     Items[I].Priority := Entry.Priority;
     Items[I].Disabled := Entry.Disabled;
+    Items[I].Hidden := not PluginEntryAllowed(Entry.PluginId, pekMenuItem, Entry.ItemId);
     Items[I].Shortcut := CommandRegistry.CommandChordText(Entry.ItemId);
     Inc(I);
   end;

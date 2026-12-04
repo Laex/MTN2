@@ -224,7 +224,7 @@ Dateien auswählen, **Ctrl+Alt+N** drücken, Regeln festlegen und vor dem Anwend
 ## Programmoberfläche
 
 Von oben nach unten:
-- **Hauptmenü** – die Kategorien Links / Dateien / Bearbeiten / Befehle / Optionen / Rechts und eine Uhr. Geöffnet mit **F9**, **Alt** oder einem Klick.
+- **Hauptmenü** – die Kategorien Links / Dateien / Bearbeiten / Gehe zu / Befehle / Optionen / Rechts und eine Uhr. Geöffnet mit **F9**, **Alt** oder einem Klick.
 - **Arbeitsbereich-Tabs** – Sätze von Panels und Terminals (siehe [Tabs und Arbeitsbereiche](#tabs-und-arbeitsbereiche)).
 - **Zwei Dateipanels** – das aktive ist durch seinen Rahmen hervorgehoben; **Tab** wechselt die Seite. Laufwerksbuchstaben stehen am unteren Rand eines Panels.
 - **Befehlszeile** – ein Prompt mit dem aktuellen Ordner.
@@ -274,6 +274,8 @@ Der Fenstertitel zeigt **[Administrator]**, wenn MTN2 selbst als Administrator g
 | Ctrl+Alt+P | Paarweise Ordner an / aus: Wechsel in einen Unterordner (Enter, Ctrl+PgDn) oder nach oben (`..`, Ctrl+PgUp) in einem Panel wird im anderen wiederholt, wenn dort ein Ordner gleichen Namens (oder ein übergeordneter) existiert; beide Panels müssen gewöhnliche lokale Ordner zeigen; die Einstellung gehört zum Tab und wird beim Neustart des Programms zurückgesetzt; solange der Modus an ist, zeigt die Statuszeile „Paarweise“ (ein Klick darauf schaltet den Modus aus) |
 | Ctrl+Alt+G | Zeilen gruppieren: nach Typ, nach Datum, aus (jeder Druck schaltet weiter) |
 | Ctrl+F1 / Ctrl+F2 | das linke / rechte Panel aus- / einblenden |
+| Ctrl+Num5 | beiden Panels wieder die gleiche Breite geben; die Grenze zwischen den Panels lässt sich mit der Maus ziehen, jeder Tab behält seine eigenen Breiten |
+| Ctrl+Alt+Left / Ctrl+Alt+Right | die Grenze zwischen den Panels um eine Spalte nach links oder rechts verschieben |
 | Ctrl+P | das inaktive Panel aus- / einblenden |
 | Ctrl+L | Infopanel (Laufwerk, Speicher) auf der anderen Seite |
 | Ctrl+H | versteckte und Systemdateien zeigen / verbergen |

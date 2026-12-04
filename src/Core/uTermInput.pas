@@ -475,6 +475,7 @@ begin
     'B': Key := vkDown;
     'C': Key := vkRight;
     'D': Key := vkLeft;
+    'E': Key := vkClear; // keypad 5 with Num Lock off
     'H': Key := vkHome;
     'F': Key := vkEnd;
     'P': Key := vkF1;
@@ -633,7 +634,7 @@ begin
         E.FocusGained := AFinal = Ord('I');
         Emit(AEvents, E);
       end;
-    'A', 'B', 'C', 'D', 'H', 'F', 'P', 'Q', 'R', 'S':
+    'A', 'B', 'C', 'D', 'E', 'H', 'F', 'P', 'Q', 'R', 'S':
       begin
         Mods := ModsOf(ParamAt(P, 1, 1));
         case Char(AFinal) of
@@ -641,6 +642,7 @@ begin
           'B': Key := vkDown;
           'C': Key := vkRight;
           'D': Key := vkLeft;
+          'E': Key := vkClear; // keypad 5 with Num Lock off
           'H': Key := vkHome;
           'F': Key := vkEnd;
           'P': Key := vkF1;

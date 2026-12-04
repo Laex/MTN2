@@ -3544,6 +3544,8 @@ begin
       ArmContextMenuHold(Path, Round(AScreenPt.X), Round(AScreenPt.Y));
     Exit(True);
   end;
+  if (AButton = TMouseButton.mbLeft) and FDualPanel.BeginSplitDrag(LocalCol, LocalRow) then
+    Exit(True);
   // A click on the menu bar, inside an open menu or on a dialog never starts a file
   // drag (the drop would copy the cursor file).
   MenuClick := FDualPanel.TopMenuOpen or (LocalRow = 0) or FDualPanel.HasOpenDialog;
@@ -3668,6 +3670,11 @@ begin
     Exit;
   LocalCol := Col - FDualPanel.Area.Left;
   LocalRow := Row - FDualPanel.Area.Top;
+  if FDualPanel.UpdateSplitDrag(LocalCol) then
+  begin
+    Recompose;
+    Exit(True);
+  end;
   // Dragging through an open menu moves its selection; no file drag starts.
   if FDualPanel.TopMenuOpen then
   begin
@@ -3909,6 +3916,11 @@ begin
     begin
       Dec(Col, FDualPanel.Area.Left);
       Dec(Row, FDualPanel.Area.Top);
+    end;
+    if FDualPanel.FinishSplitDrag then
+    begin
+      Recompose;
+      Exit;
     end;
     if FDualPanel.HandleMenuMouseUp(Col, Row) then
     begin

@@ -6,6 +6,22 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### New
+
+- The border between the panels can be dragged with the mouse to give one panel more width; Ctrl+Alt+Left and Ctrl+Alt+Right move it one column at a time; Ctrl+Num5 (with Num Lock on or off) or Commands, Equal panel widths gives both the same width again. Each workspace tab keeps its own widths, also after a restart.
+
+### Changed
+
+- The Plugins menu follows the panels: git commands are shown only in a folder of a git repository, service and process commands only in the service and process lists, Docker container commands only in the Docker list, the line filter only in the viewer and the editor; commands for files (checksums, archives, renaming, splitting, list export) only in file panels, and descriptions, folder thumbnails and the duplicate search only in a folder on disk. The line with the plugin's name stays, so a loaded plugin is always visible. The keys of such commands do nothing outside their place, and the command palette leaves them out there too. Plugins mark this in `plugin.json` with the `when` keys `dirHas`, `scheme` and `panel`.
+- The Files menu follows the kind of panel too: in plugin lists it leaves out attributes, links, archives, the Windows context menu and running programs, and Restore from Recycle Bin is shown only in the Recycle Bin. View, Edit, Copy, Move, Make directory and Delete stay in place and turn gray where a plugin turned off their F-key; the menu could run them there before. The rarely changing file actions form a group of their own after Delete.
+- A new Go menu between Edit and Commands holds file search, folder histories, the hotlist, drive root, Recycle Bin, SSH connections and workspaces; the Commands menu keeps folder comparison and synchronization, the user menu, panel view, the command line and console. The Edit, Options and ≡ menus are grouped by purpose. Edit: undo, clipboard, search, display modes, line operations, bookmarks. Options: appearance, then behavior; File associations moves there from the Commands menu. The ≡ menu starts with the help and the command palette. Keys and item letters stay the same.
+- In a window too narrow for the whole menu bar, the menu titles are set closer together so that every menu stays on the bar.
+
+### Fixed
+
+- Deleting inside an archive or in plugin lists (processes, services, remote folders) asks about deleting for good instead of offering to move the item to the Recycle Bin, which does not exist there.
+- The Workspace and Clear workspace commands of the Go menu are hidden in the viewer, the editor and the terminal. There Workspace did nothing, and Clear workspace removed every link without showing the panel.
+
 ## Dev v0.5.14.13 – 2026-12-04
 
 ### New

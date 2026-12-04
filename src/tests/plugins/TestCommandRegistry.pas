@@ -28,6 +28,7 @@ type
     [Test] procedure TestUserBindingReplacesPluginChordAndPersists;
     [Test] procedure TestUserBindingRefusesTakenOrMalformedChord;
     [Test] procedure TestMenuItemGetsABindableCommand;
+    [Test] procedure TestCommandKeyDoesNothingOutsideItsContext;
   end;
 
 implementation
@@ -35,7 +36,7 @@ implementation
 uses
   System.SysUtils, System.Classes, System.UITypes, System.IOUtils,
   uKeymap, uKeymapRegistry,
-  uCommandRegistry, uMenuRegistry;
+  uCommandRegistry, uMenuRegistry, uPluginContext;
 
 procedure TestHookInterceptsBuiltInCommand;
 var
@@ -199,6 +200,45 @@ begin
   finally
     CommandRegistry.UnregisterPlugin('t.a');
     CommandRegistry.UnregisterPlugin('t.b');
+  end;
+end;
+
+procedure TestCommandKeyDoesNothingOutsideItsContext;
+var
+  Ran: Integer;
+  Ctx: TPluginContext;
+  Cond: TPluginContextCondition;
+  Hints: TArray<string>;
+begin
+  Ran := 0;
+  Ctx := Default(TPluginContext);
+  SetPluginContextProvider(
+    function: TPluginContext
+    begin
+      Result := Ctx;
+    end);
+  try
+    Cond := Default(TPluginContextCondition);
+    Cond.Schemes := ['svc'];
+    SetPluginEntryCondition('t.ctx', pekCommand, 't.svcRun', Cond);
+    CommandRegistry.RegisterCommand('t.ctx', 't.svcRun', procedure begin Inc(Ran); end);
+    CommandRegistry.SetCommandCaption('t.ctx', 't.svcRun', 'SvcRun');
+    CommandRegistry.RegisterCommandBinding('t.ctx', 't.svcRun', 'Ctrl+Shift+K');
+
+    Ctx.Uri := 'file:///C:/';
+    Assert.IsFalse(TryRunBoundCommand(Ord('K'), [ssCtrl, ssShift]), 'the key is left to the window');
+    Assert.AreEqual(0, Ran);
+    Hints := CommandRegistry.FBarLetterHints([ssCtrl, ssShift]);
+    Assert.IsFalse(Length(Hints) > 0, 'no hint for a command that cannot run here');
+
+    Ctx.Uri := 'svc:///';
+    Assert.IsTrue(TryRunBoundCommand(Ord('K'), [ssCtrl, ssShift]), 'the key runs the command in its context');
+    Assert.AreEqual(1, Ran);
+    Assert.IsTrue(Length(CommandRegistry.FBarLetterHints([ssCtrl, ssShift])) = 1, 'the hint is back');
+  finally
+    SetPluginContextProvider(nil);
+    ForgetPluginEntryConditions('t.ctx');
+    CommandRegistry.UnregisterPlugin('t.ctx');
   end;
 end;
 
@@ -689,6 +729,11 @@ end;
 procedure TTestCommandRegistry.TestDeclaredMenuItemsAreReconciled;
 begin
   TestCommandRegistry.TestDeclaredMenuItemsAreReconciled;
+end;
+
+procedure TTestCommandRegistry.TestCommandKeyDoesNothingOutsideItsContext;
+begin
+  TestCommandRegistry.TestCommandKeyDoesNothingOutsideItsContext;
 end;
 
 initialization

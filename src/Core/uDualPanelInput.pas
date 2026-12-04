@@ -102,6 +102,9 @@ type
     ToggleAdjacentInfoPanel: TKeymapProc;
     ToggleQuickView: TKeymapProc;
     SwapPanels: TKeymapProc;
+    EqualPanelWidths: TKeymapProc;
+    SplitLeft: TKeymapProc;
+    SplitRight: TKeymapProc;
     EqualizeOtherPanelToActive: TKeymapProc;
     EqualizeActivePanelFromOther: TKeymapProc;
     CursorToSameNameInOtherPanel: TKeymapProc;
@@ -725,6 +728,9 @@ begin
     kaInfoPanel: AHost.ToggleAdjacentInfoPanel();
     kaQuickView: AHost.ToggleQuickView();
     kaSwapPanels: AHost.SwapPanels();
+    kaEqualPanelWidths: AHost.EqualPanelWidths();
+    kaSplitLeft: AHost.SplitLeft();
+    kaSplitRight: AHost.SplitRight();
     kaEqualizeOtherPanel: AHost.EqualizeOtherPanelToActive();
     kaEqualizeActivePanel: AHost.EqualizeActivePanelFromOther();
     kaCursorToSameName: AHost.CursorToSameNameInOtherPanel();

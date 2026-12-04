@@ -5,10 +5,10 @@
   "abi": 7,
   "declarative": true,
   "commands": [
-    {"id": "checksums.run", "key": "Ctrl+Alt+H", "label": {"en": "Checksums", "ru": "Контр.суммы"}}
+    {"id": "checksums.run", "key": "Ctrl+Alt+H", "label": {"en": "Checksums", "ru": "Контр.суммы"}, "when": {"panel": "files"}}
   ],
   "menuItems": [
-    {"id": "checksums.run", "parent": "Files", "caption": {"en": "&Checksums...", "ru": "&Контрольные суммы..."}, "priority": 50}
+    {"id": "checksums.run", "parent": "Files", "caption": {"en": "&Checksums...", "ru": "&Контрольные суммы..."}, "priority": 50, "when": {"panel": "files"}}
   ],
   "description": {
     "en": "Ctrl+Alt+H: MD5, SHA-1, SHA-256 and SHA-512 of the selected files and folders on disk, calculated in the background; the lines can be copied or saved to a checksum file. On a .md5, .sha1, .sha256 or .sha512 file the command checks the files listed in it.",

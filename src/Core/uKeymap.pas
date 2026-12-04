@@ -33,6 +33,9 @@ type
     kaQuit,
     kaFind,
     kaSwapPanels,
+    kaEqualPanelWidths,     // Ctrl+Num5 - both panels the same width
+    kaSplitLeft,            // Ctrl+Alt+Left - the border between the panels one column left
+    kaSplitRight,           // Ctrl+Alt+Right - the border one column right
     kaEqualizeOtherPanel,   // Ctrl+] - other panel := active URI
     kaEqualizeActivePanel,  // Ctrl+[ - active panel := other URI
     kaCursorToSameName,     // Ctrl+Alt+M - other panel cursor := row named like the active cursor row
@@ -592,6 +595,9 @@ begin
   AddBinding(Result, kaColumnMode, KeyBinding(vkOemGrave, False, False, True));
   AddBinding(Result, kaInfoPanel, KeyBinding(Ord('L'), False, False, True));
   AddBinding(Result, kaSwapPanels, KeyBinding(Ord('U'), False, False, True));
+  AddBinding(Result, kaEqualPanelWidths, KeyBinding(vkNumpad5, False, False, True));
+  AddBinding(Result, kaSplitLeft, KeyBinding(vkLeft, False, True, True));
+  AddBinding(Result, kaSplitRight, KeyBinding(vkRight, False, True, True));
   AddBinding(Result, kaEqualizeOtherPanel, KeyBinding(vkOemCloseBrackets, False, False, True));
   AddBinding(Result, kaEqualizeActivePanel, KeyBinding(vkOemOpenBrackets, False, False, True));
   AddBinding(Result, kaCursorToSameName, KeyBinding(Ord('M'), False, True, True));
@@ -867,6 +873,9 @@ begin
   HasShift := ssShift in AShiftState;
   HasAlt := ssAlt in AShiftState;
   HasCtrl := ssCtrl in AShiftState;
+  // Num5 with Num Lock off arrives as Clear; a Num5 binding answers both.
+  if AKey = vkClear then
+    AKey := vkNumpad5;
 
   for Ctx in AChain do
     for Act := Succ(Low(TKeymapAction)) to High(TKeymapAction) do
@@ -953,6 +962,9 @@ const
     'Quit',                  // kaQuit
     'Find',                  // kaFind
     'SwapPanels',            // kaSwapPanels
+    'EqualPanelWidths',      // kaEqualPanelWidths
+    'SplitLeft',             // kaSplitLeft
+    'SplitRight',            // kaSplitRight
     'EqualizeOtherPanel',    // kaEqualizeOtherPanel
     'EqualizeActivePanel',   // kaEqualizeActivePanel
     'CursorToSameName',      // kaCursorToSameName

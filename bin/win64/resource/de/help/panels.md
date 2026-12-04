@@ -20,6 +20,8 @@
 | Ctrl+Alt+P | Paarweise Ordner an / aus: Wechsel in einen Unterordner (Enter, Ctrl+PgDn) oder nach oben (`..`, Ctrl+PgUp) in einem Panel wird im anderen wiederholt, wenn dort ein Ordner gleichen Namens (oder ein übergeordneter) existiert; beide Panels müssen gewöhnliche lokale Ordner zeigen; die Einstellung gehört zum Tab und wird beim Neustart des Programms zurückgesetzt; solange der Modus an ist, zeigt die Statuszeile „Paarweise“ (ein Klick darauf schaltet den Modus aus) |
 | Ctrl+Alt+G | Zeilen gruppieren: nach Typ, nach Datum, aus (jeder Druck schaltet weiter) |
 | Ctrl+F1 / Ctrl+F2 | das linke / rechte Panel aus- / einblenden |
+| Ctrl+Num5 | beiden Panels wieder die gleiche Breite geben; die Grenze zwischen den Panels lässt sich mit der Maus ziehen, jeder Tab behält seine eigenen Breiten |
+| Ctrl+Alt+Left / Ctrl+Alt+Right | die Grenze zwischen den Panels um eine Spalte nach links oder rechts verschieben |
 | Ctrl+P | das inaktive Panel aus- / einblenden |
 | Ctrl+L | Infopanel (Laufwerk, Speicher) auf der anderen Seite |
 | Ctrl+H | versteckte und Systemdateien zeigen / verbergen |

@@ -5,10 +5,10 @@
   "abi": 13,
   "declarative": true,
   "commands": [
-    {"id": "exportlist.run"}
+    {"id": "exportlist.run", "when": {"panel": "files"}}
   ],
   "menuItems": [
-    {"id": "exportlist.run", "parent": "Files", "caption": {"en": "Export list...", "ru": "Сохранить список в файл..."}, "priority": 50}
+    {"id": "exportlist.run", "parent": "Files", "caption": {"en": "Export list...", "ru": "Сохранить список в файл..."}, "priority": 50, "when": {"panel": "files"}}
   ],
   "description": {
     "en": "Saves the selected items of the active panel as a text list: aligned text, a Markdown table or CSV, with the name, path, extension, size, dates, type and attributes of your choice.",

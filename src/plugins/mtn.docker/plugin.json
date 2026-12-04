@@ -8,11 +8,11 @@
     {"id": "docker", "caption": "Docker", "uri": "docker:///", "priority": 120}
   ],
   "menuItems": [
-    {"id": "ctr_start", "caption": {"en": "Docker: start container", "ru": "Docker: запустить контейнер"}, "priority": 80},
-    {"id": "ctr_stop", "caption": {"en": "Docker: stop container", "ru": "Docker: остановить контейнер"}, "priority": 81},
-    {"id": "ctr_restart", "caption": {"en": "Docker: restart container", "ru": "Docker: перезапустить контейнер"}, "priority": 82},
-    {"id": "ctr_pause", "caption": {"en": "Docker: pause container", "ru": "Docker: приостановить контейнер"}, "priority": 83},
-    {"id": "ctr_unpause", "caption": {"en": "Docker: unpause container", "ru": "Docker: возобновить контейнер"}, "priority": 84}
+    {"id": "ctr_start", "caption": {"en": "Docker: start container", "ru": "Docker: запустить контейнер"}, "priority": 80, "when": {"scheme": "docker"}},
+    {"id": "ctr_stop", "caption": {"en": "Docker: stop container", "ru": "Docker: остановить контейнер"}, "priority": 81, "when": {"scheme": "docker"}},
+    {"id": "ctr_restart", "caption": {"en": "Docker: restart container", "ru": "Docker: перезапустить контейнер"}, "priority": 82, "when": {"scheme": "docker"}},
+    {"id": "ctr_pause", "caption": {"en": "Docker: pause container", "ru": "Docker: приостановить контейнер"}, "priority": 83, "when": {"scheme": "docker"}},
+    {"id": "ctr_unpause", "caption": {"en": "Docker: unpause container", "ru": "Docker: возобновить контейнер"}, "priority": 84, "when": {"scheme": "docker"}}
   ],
   "resources": 1,
   "schemes": ["docker"],

@@ -137,12 +137,15 @@ procedure TTestTermInput.TestModifiedKeys;
 var
   E: TArray<TTermEvent>;
 begin
-  E := Decode(#27'[1;5A'#27'[1;2D'#27'[5;3~'#27'[15;6~');
-  Assert.AreEqual(4, Integer(Length(E)));
+  E := Decode(#27'[1;5A'#27'[1;2D'#27'[5;3~'#27'[15;6~'#27'[1;7D'#27'[1;5E'#27'OE');
+  Assert.AreEqual(7, Integer(Length(E)));
   CheckKey(E[0], vkUp, #0, [ssCtrl], 'ctrl+up');
   CheckKey(E[1], vkLeft, #0, [ssShift], 'shift+left');
   CheckKey(E[2], vkPrior, #0, [ssAlt], 'alt+pgup');
   CheckKey(E[3], vkF5, #0, [ssShift, ssCtrl], 'ctrl+shift+F5');
+  CheckKey(E[4], vkLeft, #0, [ssAlt, ssCtrl], 'ctrl+alt+left');
+  CheckKey(E[5], vkClear, #0, [ssCtrl], 'ctrl+keypad 5 without Num Lock');
+  CheckKey(E[6], vkClear, #0, [], 'keypad 5 without Num Lock, SS3 form');
 end;
 
 procedure TTestTermInput.TestAltKey;

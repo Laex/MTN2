@@ -97,7 +97,8 @@ implementation
 
 uses
   System.Classes, System.IOUtils, System.JSON, System.Generics.Defaults,
-  System.TypInfo, uStrings, uCharWidth, uConfigLocation, uCommandRegistry, uDriveInfo;
+  System.TypInfo, uStrings, uCharWidth, uConfigLocation, uCommandRegistry, uDriveInfo,
+  uPluginContext;
 
 var
   GRecent: TArray<string>; // newest first
@@ -195,7 +196,8 @@ begin
       end);
     for Info in CommandRegistry.ListCommands do
     begin
-      if Covered.ContainsKey(LowerCase(Info.PluginId + #0 + Info.CommandId)) then
+      if Covered.ContainsKey(LowerCase(Info.PluginId + #0 + Info.CommandId)) or
+         not PluginCommandAllowed(Info.PluginId, Info.CommandId) then
         Continue;
       CommandId := Info.CommandId;
       E := Default(TPaletteEntry);
@@ -237,6 +239,8 @@ begin
   if Path = '' then
     Path := GetConfigFilePath('aliases.json');
   User := LoadUserAliases(Path);
+  // The items follow the panels the same way as when the menu opens.
+  AMenu.PrepareForOpen;
   List := TList<TPaletteEntry>.Create;
   try
     AMenu.ListItems(

@@ -52,7 +52,7 @@ struct Node {
 }
 
 static SCHEME: [u8; 2] = *b"ws";
-static PARENT: [u8; 8] = *b"Commands";
+static PARENT: [u8; 2] = *b"Go";
 static OPEN_ID: [u8; 7] = *b"ws_open";
 static OPEN_CAP: [u8; 9] = *b"Workspace";
 static CLEAR_ID: [u8; 8] = *b"ws_clear";

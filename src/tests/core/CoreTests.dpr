@@ -43,6 +43,7 @@ uses
   TestCellEdges in 'TestCellEdges.pas',
   TestMenuNavigation in 'TestMenuNavigation.pas',
   TestPluginMenu in 'TestPluginMenu.pas',
+  TestPluginContext in 'TestPluginContext.pas',
   TestSelfCheck in 'TestSelfCheck.pas',
   TestCliInfo in 'TestCliInfo.pas',
   TestSettingsTransfer in 'TestSettingsTransfer.pas',

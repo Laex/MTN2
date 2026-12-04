@@ -44,7 +44,7 @@ uses
   uKeymap, uKeymapRegistry, uMenuRegistry, uCommandRegistry, uPluginInputChord, uDocumentProviders, uPluginUi,
   uPluginChrome, uRowDecorations, uDriveItems, uPluginSettings, uPluginSurface, uPluginServices, uPluginHighlight,
   uPluginManifest, uPluginPermissions, uPluginVfs, uPluginColumns, uPluginSaver, uScreenSaver,
-  uWasmPluginHost, uPlatformInfo, uStrings, uConfigLocation, uPluginServiceHost;
+  uWasmPluginHost, uPlatformInfo, uStrings, uConfigLocation, uPluginServiceHost, uPluginContext;
 
 type
   TPluginLoadKind = (lpkNative, lpkWasm);
@@ -2399,6 +2399,19 @@ begin
         LocalizedText(Drive.CaptionLocales, Drive.CaptionTexts, Locale), Drive.Uri, Drive.Priority);
 end;
 
+// The menu items and commands whose "when" names the panel context are hidden
+// and do not run outside it (uPluginContext).
+procedure DeclareEntryConditions(const APluginId: string; const AManifest: TPluginManifest);
+var
+  Cmd: TManifestCommand;
+  Item: TManifestMenuItem;
+begin
+  for Cmd in AManifest.Commands do
+    SetPluginEntryCondition(APluginId, pekCommand, Cmd.Id, Cmd.When.Context);
+  for Item in AManifest.MenuItems do
+    SetPluginEntryCondition(APluginId, pekMenuItem, Item.Id, Item.When.Context);
+end;
+
 // Plugins named in FOrder come first, in that order; the others keep their
 // folder order after them.
 procedure TPluginLoader.SortCatalogByOrder;
@@ -2459,6 +2472,7 @@ begin
     end;
   FCatalog.Clear;
   FAllEnsured := False;
+  ForgetPluginEntryConditions('');
   if not TDirectory.Exists(ADir) then
     Exit;
   for PluginDir in TDirectory.GetDirectories(ADir, '*', TSearchOption.soTopDirectoryOnly) do
@@ -2486,6 +2500,7 @@ begin
       E.ArchiveExtensions := Manifest.ArchiveExtensions;
       E.HighlightExtensions := Manifest.HighlightExtensions;
       E.Overrides := Manifest.Overrides;
+      DeclareEntryConditions(PluginId, Manifest);
       PluginPermissionsDeclare(PluginId, Manifest.Permissions);
       E.LoadAtStart := (Manifest.Startup and
         (not Manifest.HasStartupWhen or ManifestConditionHolds(Manifest.StartupWhen))) or
@@ -2531,26 +2546,6 @@ begin
       begin
         HandleTriggerEvent(ATopic, APayloadJson);
       end);
-end;
-
-// True when the folder AUri, or one of its parents, holds an entry named AName.
-function FolderChainHas(const AUri, AName: string): Boolean;
-var
-  Dir, Parent: string;
-begin
-  Result := False;
-  if (AName = '') or not AUri.StartsWith('file://', True) then
-    Exit;
-  Dir := ExcludeTrailingPathDelimiter(FileUriToPath(AUri));
-  while Dir <> '' do
-  begin
-    if TDirectory.Exists(TPath.Combine(Dir, AName)) or TFile.Exists(TPath.Combine(Dir, AName)) then
-      Exit(True);
-    Parent := ExcludeTrailingPathDelimiter(ExtractFilePath(Dir));
-    if (Parent = '') or (Parent = Dir) then
-      Break;
-    Dir := Parent;
-  end;
 end;
 
 procedure TPluginLoader.HandleTriggerEvent(const ATopic, APayloadJson: string);

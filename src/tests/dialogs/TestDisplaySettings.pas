@@ -19,6 +19,7 @@ type
     [Test] procedure TestFontEnum;
     [Test] procedure TestSessionRoundTrip;
     [Test] procedure TestSessionMissingKeys;
+    [Test] procedure PanelSplitIsSavedWithTheWorkspace;
     [Test] procedure TestLanguagePicker;
     [Test] procedure TestPanelIconFlag;
     [Test] procedure TestPassiveCursorSwitch;
@@ -732,6 +733,32 @@ end;
 procedure TTestDisplaySettings.TestPassiveCursorSwitch;
 begin
   TestDisplaySettings.TestPassiveCursorSwitch;
+end;
+
+procedure TTestDisplaySettings.PanelSplitIsSavedWithTheWorkspace;
+
+  function RoundTrip(AShift: Integer): Integer;
+  var
+    Path: string;
+    Saved, Loaded: TMtnSession;
+  begin
+    Path := TPath.Combine(TPath.GetTempPath, 'mtn2-split-session-test.json');
+    Saved := MakeUsableSession;
+    Saved.Panels.WorkspaceTabs[0].State.SplitShift := AShift;
+    Assert.IsTrue(SaveSession(Path, Saved), 'save session');
+    try
+      Assert.IsTrue(TryLoadSession(Path, Loaded), 'load session');
+      Result := Loaded.Panels.WorkspaceTabs[0].State.SplitShift;
+    finally
+      TFile.Delete(Path);
+    end;
+  end;
+
+begin
+  Assert.AreEqual(120, RoundTrip(120));
+  Assert.AreEqual(-80, RoundTrip(-80));
+  Assert.AreEqual(0, RoundTrip(0), 'equal widths');
+  Assert.AreEqual(cMaxSplitShift, RoundTrip(900), 'held to the largest shift');
 end;
 
 initialization

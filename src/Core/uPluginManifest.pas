@@ -8,18 +8,21 @@ unit uPluginManifest;
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils, uPluginContext;
 
 type
   /// <summary>"when" of a declared entry: the entry exists only where every given
   /// condition holds. Os: "windows", "linux" or "macos" (any of the listed); Exe: a
   /// program found on PATH; FileName: an existing file or folder; Env: an environment
-  /// variable that is not empty. An empty condition always holds.</summary>
+  /// variable that is not empty. An empty condition always holds. Context holds the
+  /// keys "dirHas", "scheme" and "panel", which follow the panels (uPluginContext);
+  /// ManifestConditionHolds does not look at them.</summary>
   TManifestCondition = record
     Os: TArray<string>;
     Exe: string;
     FileName: string;
     Env: string;
+    Context: TPluginContextCondition;
   end;
 
   /// <summary>The capabilities a service of the plugin offers (manifest field
@@ -374,6 +377,15 @@ begin
   Result := True;
 end;
 
+// A lower-cased string or list of strings; [] for anything else.
+function ReadStringOrList(AValue: TJSONValue): TArray<string>;
+begin
+  if (AValue is TJSONString) and (Trim(TJSONString(AValue).Value) <> '') then
+    Result := [LowerCase(Trim(TJSONString(AValue).Value))]
+  else
+    Result := ReadTrimmedStrings(AValue, True);
+end;
+
 function ReadCondition(AValue: TJSONValue): TManifestCondition;
 var
   N: TJSONValue;
@@ -395,6 +407,11 @@ begin
   N := TJSONObject(AValue).Values['env'];
   if N is TJSONString then
     Result.Env := Trim(TJSONString(N).Value);
+  N := TJSONObject(AValue).Values['dirHas'];
+  if N is TJSONString then
+    Result.Context.DirHas := Trim(TJSONString(N).Value);
+  Result.Context.Schemes := ReadStringOrList(TJSONObject(AValue).Values['scheme']);
+  Result.Context.Panels := ReadStringOrList(TJSONObject(AValue).Values['panel']);
 end;
 
 procedure ReadLocalized(AValue: TJSONValue; out ALocales, ATexts: TArray<string>);

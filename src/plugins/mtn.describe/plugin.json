@@ -5,10 +5,10 @@
   "abi": 13,
   "declarative": true,
   "commands": [
-    {"id": "describe.run", "key": "Ctrl+Alt+Z", "label": {"en": "Describe", "ru": "Описание"}}
+    {"id": "describe.run", "key": "Ctrl+Alt+Z", "label": {"en": "Describe", "ru": "Описание"}, "when": {"panel": "disk"}}
   ],
   "menuItems": [
-    {"id": "describe.run", "parent": "Files", "caption": {"en": "Describe...", "ru": "Описание..."}, "priority": 55}
+    {"id": "describe.run", "parent": "Files", "caption": {"en": "Describe...", "ru": "Описание..."}, "priority": 55, "when": {"panel": "disk"}}
   ],
   "description": {
     "en": "Stores a description of the selected files in Descript.ion next to them (the Far and Total Commander format). The panels show the description of the file under the cursor in the status line.",

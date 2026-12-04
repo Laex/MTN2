@@ -19,14 +19,18 @@ type
     [Test] procedure PluginWithoutNameIsShownById;
     [Test] procedure UnknownParentNameLandsInThePluginsMenu;
     [Test] procedure FilesParentAddsItemsToTheBuiltInMenu;
+    [Test] procedure GoParentAddsItemsToTheGoMenu;
     [Test] procedure PluginsMenuIsTranslated;
+    [Test] procedure HiddenItemsKeepThePluginLine;
+    [Test] procedure ItemsFollowThePanelsWhenTheMenuOpens;
+    [Test] procedure BuiltInItemsLeftOutTakeTheirEmptyGroupLine;
   end;
 
 implementation
 
 uses
   System.SysUtils,
-  uStrings, uTopMenuBar, uMenuRegistry;
+  uStrings, uTopMenuBar, uMenuRegistry, uPluginContext;
 
 const
   cFilesMenuJson =
@@ -43,6 +47,7 @@ const
 
 function Desc(const APlugin, AParent, ACaption: string; APriority: Integer): TPluginMenuItemDesc;
 begin
+  Result := Default(TPluginMenuItemDesc);
   Result.PluginId := APlugin;
   Result.PluginTitle := 'Plugin ' + APlugin;
   Result.ParentTitle := AParent;
@@ -319,6 +324,28 @@ begin
   end;
 end;
 
+procedure TTestPluginMenu.GoParentAddsItemsToTheGoMenu;
+const
+  cGoMenuJson =
+    '{"categories":[' +
+    '{"title":"Go","hotChar":"G","items":[{"caption":"Back","action":"tmaCmdHistoryBack"}]},' +
+    '{"title":"Commands","hotChar":"C","items":[]},' +
+    '{"title":"Options","hotChar":"O","items":[]}]}';
+var
+  C: TTopMenuController;
+begin
+  SetLocale('en');
+  C := TTopMenuController.Create(nil, nil, nil);
+  try
+    Assert.IsTrue(C.LoadMenuFromJson(cGoMenuJson));
+    C.SetPluginMenuItems([Desc('a', 'Go', 'A1', 10)]);
+    Assert.AreEqual('Back|-|A1|', Items(C, 0));
+    Assert.AreEqual('', Items(C, 1), 'nothing in Commands');
+  finally
+    C.Free;
+  end;
+end;
+
 procedure TTestPluginMenu.PluginsMenuIsTranslated;
 var
   C: TTopMenuController;
@@ -333,6 +360,119 @@ begin
   finally
     C.Free;
     SetLocale('en');
+  end;
+end;
+
+procedure TTestPluginMenu.HiddenItemsKeepThePluginLine;
+var
+  C: TTopMenuController;
+  D: TPluginMenuItemDesc;
+begin
+  SetLocale('en');
+  C := TTopMenuController.Create(nil, nil, nil);
+  try
+    Assert.IsTrue(C.LoadMenuFromJson(cFilesMenuJson));
+    D := Desc('a', 'Plugins', 'A1', 10);
+    D.Hidden := True;
+    C.SetPluginMenuItems([D, Desc('a', 'Plugins', 'A2', 20), Desc('b', 'Plugins', 'B1', 10)]);
+    Assert.AreEqual('Plugins...|-|A2|-|B1|', Items(C, 1), 'a hidden item is left out');
+    D := Desc('b', 'Plugins', 'B1', 10);
+    D.Hidden := True;
+    C.SetPluginMenuItems([Desc('a', 'Plugins', 'A1', 10), D]);
+    Assert.AreEqual('Plugins...|-|A1|-|', Items(C, 1),
+      'a plugin with every item hidden keeps the line with its name');
+    Assert.AreEqual('Plugin b', C.CategorySeparatorTitle(1, 3));
+    D := Desc('a', 'Files', 'F1', 10);
+    D.Hidden := True;
+    C.SetPluginMenuItems([D]);
+    Assert.AreEqual('Copy|', Items(C, 0), 'no line and no item in a built-in menu');
+  finally
+    C.Free;
+  end;
+end;
+
+procedure TTestPluginMenu.ItemsFollowThePanelsWhenTheMenuOpens;
+var
+  C: TTopMenuController;
+  Ctx: TPluginContext;
+  Cond: TPluginContextCondition;
+begin
+  SetLocale('en');
+  Ctx := Default(TPluginContext);
+  C := TTopMenuController.Create(nil, nil, nil);
+  try
+    Assert.IsTrue(C.LoadMenuFromJson(cMenuJson));
+    MenuRegistry.AttachController(C);
+    SetPluginContextProvider(
+      function: TPluginContext
+      begin
+        Result := Ctx;
+      end);
+    try
+      Cond := Default(TPluginContextCondition);
+      Cond.Schemes := ['svc'];
+      SetPluginEntryCondition('t.ctx', pekMenuItem, 'svc_start', Cond);
+      Ctx.Uri := 'svc:///';
+      MenuRegistry.RegisterMenuItem('t.ctx', 'Plugins', 'svc_start', 'Start', procedure begin end);
+      MenuRegistry.RegisterMenuItem('t.ctx', 'Plugins', 'always', 'Always', procedure begin end, 200);
+      Assert.AreEqual('Plugins...|-|Start|Always|', Items(C, 1));
+
+      Ctx.Uri := 'file:///C:/';
+      C.ActivateMenu(1, True);
+      Assert.AreEqual('Plugins...|-|Always|', Items(C, 1), 'opening the menu hides the item outside svc://');
+      C.DeactivateMenu;
+
+      Ctx.Uri := 'svc:///';
+      C.ActivateMenu(1, True);
+      Assert.AreEqual('Plugins...|-|Start|Always|', Items(C, 1), 'and shows it again in svc://');
+      C.DeactivateMenu;
+    finally
+      SetPluginContextProvider(nil);
+      ForgetPluginEntryConditions('t.ctx');
+      MenuRegistry.UnregisterPlugin('t.ctx');
+      MenuRegistry.AttachController(nil);
+    end;
+  finally
+    C.Free;
+  end;
+end;
+
+procedure TTestPluginMenu.BuiltInItemsLeftOutTakeTheirEmptyGroupLine;
+const
+  cJson =
+    '{"categories":[' +
+    '{"title":"Files","hotChar":"F","items":[' +
+    '{"caption":"Copy","action":"tmaFileCopy"},{"isSeparator":true},' +
+    '{"caption":"Pack","action":"tmaFilePack"},{"caption":"Unpack","action":"tmaFileUnpack"},' +
+    '{"isSeparator":true},{"caption":"Size","action":"tmaFileCalcSize"},' +
+    '{"caption":"Run","action":"tmaFileRunDetached"}]},' +
+    '{"title":"Right","hotChar":"R","items":[]}]}';
+var
+  C: TTopMenuController;
+  InPlugin: Boolean;
+begin
+  SetLocale('en');
+  C := TTopMenuController.Create(nil, nil, nil);
+  try
+    Assert.IsTrue(C.LoadMenuFromJson(cJson));
+    InPlugin := False;
+    C.OnIsActionVisible :=
+      function(AAction: TTopMenuAction): Boolean
+      begin
+        Result := not InPlugin or not (AAction in [tmaFilePack, tmaFileUnpack, tmaFileRunDetached]);
+      end;
+    C.PrepareForOpen;
+    Assert.AreEqual('Copy|-|Pack|Unpack|-|Size|Run|', Items(C, 0));
+    InPlugin := True;
+    C.ActivateMenu(0, True);
+    Assert.AreEqual('Copy|-|Size|', Items(C, 0), 'an empty group goes with its line');
+    C.DeactivateMenu;
+    InPlugin := False;
+    C.ActivateMenu(0, True);
+    Assert.AreEqual('Copy|-|Pack|Unpack|-|Size|Run|', Items(C, 0), 'and comes back');
+    C.DeactivateMenu;
+  finally
+    C.Free;
   end;
 end;
 

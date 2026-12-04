@@ -18,6 +18,7 @@ type
     [Test] procedure TestProgressTextIsTranslated;
     [Test] procedure TestStatusAndOrigin;
     [Test] procedure TestDeleteOneParts;
+    [Test] procedure TestOnlyDiskFilesGoToRecycleBin;
     [Test] procedure TestTaskbarProgress;
     [Test] procedure TestJobsOnOneDriveRunInTurn;
     [Test] procedure TestJobsOnOneVolumeRunInTurnWithoutDriveLetters;
@@ -406,6 +407,17 @@ begin
   Assert.IsTrue((Prefix <> '') and (Suffix <> ''), 'words around the name');
   Assert.IsTrue(Pos('a b.zip', Prefix + Suffix) = 0, 'name only on its own line');
   Assert.IsFalse(JobDeleteOneParts('', False, Prefix, Name, Suffix), 'no name');
+end;
+
+procedure TTestDualPanelJobRules.TestOnlyDiskFilesGoToRecycleBin;
+begin
+  Assert.IsTrue(JobCanRecycle(['file:///C:/a.txt', 'file:///C:/dir/']), 'files on disk');
+  Assert.IsFalse(JobCanRecycle(['proc:///System%20(4)']), 'a process list row');
+  Assert.IsFalse(JobCanRecycle(['svc:///Spooler']), 'a service list row');
+  Assert.IsFalse(JobCanRecycle(['file:///C:/a.zip!/b.txt']), 'an entry inside an archive');
+  Assert.IsFalse(JobCanRecycle(['file:///C:/a.txt', 'sftp://host/b.txt']),
+    'one item without a Recycle Bin makes the whole delete permanent');
+  Assert.IsFalse(JobCanRecycle([]), 'nothing to delete');
 end;
 
 procedure TTestDualPanelJobRules.TestTaskbarProgress;

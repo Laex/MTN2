@@ -122,6 +122,9 @@ type
     ActiveSide: TPanelSide;
     LeftVisible: Boolean;   // FAR Ctrl+F1 - hide/show left
     RightVisible: Boolean;  // FAR Ctrl+F2 - hide/show right
+    /// <summary>Thousandths of the width the border between the panels is
+    /// moved right of the middle; 0 = equal widths.</summary>
+    SplitShift: Integer;
     /// <summary>Paired folders: a step into a subfolder or up to the parent in
     /// one panel is repeated in the other one. Not saved in the session: the
     /// mode is off after every start.</summary>
@@ -329,6 +332,10 @@ procedure TabInvertSelection(var ATab: TTab; const ARows: TPanelRows;
 /// delta before clamp; AExcludeLanding omits ATo (Brief Left/Right).</summary>
 function ShiftNavInvertRange(AFrom, ATo, ADelta: Integer; AExcludeLanding: Boolean;
   out ALo, AHi: Integer): Boolean;
+
+const
+  /// <summary>Largest TDualPanelState.SplitShift either way.</summary>
+  cMaxSplitShift = 450;
 
 type
   /// <summary>One Shift+navigation selection: the mark (select or deselect) is

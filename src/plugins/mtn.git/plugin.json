@@ -8,20 +8,20 @@
     {"event": "panel.dir", "dirHas": ".git"}
   ],
   "commands": [
-    {"id": "git.diff", "key": "Ctrl+Shift+G", "label": {"en": "Git diff of the file", "ru": "Git diff файла"}},
-    {"id": "git.blame", "label": {"en": "Git blame of the file", "ru": "Git blame файла"}},
-    {"id": "git.stage", "label": {"en": "Git: add to the index", "ru": "Git: добавить в индекс"}},
-    {"id": "git.unstage", "label": {"en": "Git: remove from the index", "ru": "Git: убрать из индекса"}},
-    {"id": "git.commit", "label": {"en": "Git: commit...", "ru": "Git: коммит..."}},
-    {"id": "git.switch", "label": {"en": "Git: switch branch...", "ru": "Git: переключить ветку..."}}
+    {"id": "git.diff", "key": "Ctrl+Shift+G", "label": {"en": "Git diff of the file", "ru": "Git diff файла"}, "when": {"dirHas": ".git"}},
+    {"id": "git.blame", "label": {"en": "Git blame of the file", "ru": "Git blame файла"}, "when": {"dirHas": ".git"}},
+    {"id": "git.stage", "label": {"en": "Git: add to the index", "ru": "Git: добавить в индекс"}, "when": {"dirHas": ".git"}},
+    {"id": "git.unstage", "label": {"en": "Git: remove from the index", "ru": "Git: убрать из индекса"}, "when": {"dirHas": ".git"}},
+    {"id": "git.commit", "label": {"en": "Git: commit...", "ru": "Git: коммит..."}, "when": {"dirHas": ".git"}},
+    {"id": "git.switch", "label": {"en": "Git: switch branch...", "ru": "Git: переключить ветку..."}, "when": {"dirHas": ".git"}}
   ],
   "menuItems": [
-    {"id": "git.diff", "caption": {"en": "Git diff of the file", "ru": "Git diff файла"}, "priority": 70},
-    {"id": "git.blame", "caption": {"en": "Git blame of the file", "ru": "Git blame файла"}, "priority": 71},
-    {"id": "git.stage", "caption": {"en": "Git: add to the index", "ru": "Git: добавить в индекс"}, "priority": 72},
-    {"id": "git.unstage", "caption": {"en": "Git: remove from the index", "ru": "Git: убрать из индекса"}, "priority": 73},
-    {"id": "git.commit", "caption": {"en": "Git: commit...", "ru": "Git: коммит..."}, "priority": 74},
-    {"id": "git.switch", "caption": {"en": "Git: switch branch...", "ru": "Git: переключить ветку..."}, "priority": 75}
+    {"id": "git.diff", "caption": {"en": "Git diff of the file", "ru": "Git diff файла"}, "priority": 70, "when": {"dirHas": ".git"}},
+    {"id": "git.blame", "caption": {"en": "Git blame of the file", "ru": "Git blame файла"}, "priority": 71, "when": {"dirHas": ".git"}},
+    {"id": "git.stage", "caption": {"en": "Git: add to the index", "ru": "Git: добавить в индекс"}, "priority": 72, "when": {"dirHas": ".git"}},
+    {"id": "git.unstage", "caption": {"en": "Git: remove from the index", "ru": "Git: убрать из индекса"}, "priority": 73, "when": {"dirHas": ".git"}},
+    {"id": "git.commit", "caption": {"en": "Git: commit...", "ru": "Git: коммит..."}, "priority": 74, "when": {"dirHas": ".git"}},
+    {"id": "git.switch", "caption": {"en": "Git: switch branch...", "ru": "Git: переключить ветку..."}, "priority": 75, "when": {"dirHas": ".git"}}
   ],
   "description": {
     "en": "Shows the git statistics of the active panel's folder in the status line as colored badges: branch, commits ahead / behind, staged, modified, new and conflicted files, or \"clean\". Colors the file names in the panels by their git state; Ctrl+Shift+G shows the git diff of the file under the cursor in the viewer. The Plugins menu adds files to the index and removes them, commits and switches branches. Needs git in PATH.",

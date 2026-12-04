@@ -3,7 +3,7 @@
 **F9** or **Alt** opens the menu.
 - Arrows move, **Enter** runs, **Esc** closes.
 - The highlighted (accent) letter of an item runs it at once – in any keyboard layout: with a submenu open the letter is looked up among its items, otherwise among the categories.
-- Item keys are shown to the right of the items. Items unavailable in the current mode are gray.
+- Item keys are shown to the right of the items. Items unavailable in the current mode are gray. Items that do not apply to the kind of panel are left out: in a plugin list (processes, services, Docker and so on) the Files menu has no attributes, links, archives, Windows context menu or running programs, and Restore from Recycle Bin is shown only in the Recycle Bin. Where a plugin turned off an F-key, its item (View F3 ... Delete F8) stays in place but is gray.
 - A menu that does not fit in the window scrolls: a bar with ▲ ▼ marks shows on its right border, the selected item always stays in view, and the mouse wheel moves the selection.
 
 **Shift+F9** (or "Find command..." in the ≡ menu) opens the command palette, a search over the menu items.

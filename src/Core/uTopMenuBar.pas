@@ -78,6 +78,9 @@ type
     tmaCmdDriveRoot,
     tmaCmdRefresh,
     tmaCmdSwapPanels,
+    tmaCmdEqualPanelWidths,
+    tmaCmdSplitLeft,
+    tmaCmdSplitRight,
     tmaCmdEqualizeOther,
     tmaCmdEqualizeActive,
     tmaCmdPairedFolders,
@@ -217,6 +220,9 @@ type
     Shortcut: string;
     /// <summary>Greyed out: shown but cannot be chosen.</summary>
     Disabled: Boolean;
+    /// <summary>Left out of the menu; in the Plugins menu the line with the plugin's
+    /// name stays, so a plugin whose items are all hidden still shows it is loaded.</summary>
+    Hidden: Boolean;
   end;
 
   TTopMenuCategory = record
@@ -259,6 +265,23 @@ type
     /// letting go over an item runs it.</summary>
     FBarPressed: Boolean;
     FPluginItems: TArray<TPluginMenuItemDesc>;
+    FOnBeforeOpen: TProc;
+    /// <summary>The built-in menus as loaded; FCategories is built from them with
+    /// the items OnIsActionVisible leaves out dropped and the plugin items added.</summary>
+    FBuiltIn: TArray<TTopMenuCategory>;
+    FOnIsActionVisible: TTopMenuEnabledFn;
+    /// <summary>The plugin items (and the Plugins menu) were added to FCategories.</summary>
+    FPluginsApplied: Boolean;
+    /// <summary>Width of the bar as last drawn or laid out (0 = not known yet);
+    /// clicks are matched against the titles as they were drawn.</summary>
+    FBarWidth: Integer;
+    function VisibleBuiltIn: TArray<TTopMenuCategory>;
+    /// <summary>Columns around a title: a space on each side when every title
+    /// fits in the bar, otherwise one space after it.</summary>
+    function TitlePadding: Integer;
+    /// <summary>Column of the cell of category AIndex and the cell width.</summary>
+    function CategoryLeft(AIndex: Integer): Integer;
+    function CategoryWidth(AIndex: Integer): Integer;
     procedure LayoutSubmenu(AClientWidth, AClientHeight: Integer);
     function FindHotCategory(AChar: Char): Integer;
     function FindHotSubItem(AChar: Char): Integer;
@@ -333,6 +356,17 @@ type
     /// is opened from the keyboard.</summary>
     property OnIsRightPanelActive: TFunc<Boolean> read FOnIsRightPanelActive
       write FOnIsRightPanelActive;
+    /// <summary>Called when the closed menu is about to open, before the items are
+    /// shown: the plugin items can follow the panels there.</summary>
+    property OnBeforeOpen: TProc read FOnBeforeOpen write FOnBeforeOpen;
+    /// <summary>Whether a built-in item belongs in the menu where the user is now;
+    /// read by PrepareForOpen. An item left out takes no room, unlike a greyed one.</summary>
+    property OnIsActionVisible: TTopMenuEnabledFn read FOnIsActionVisible
+      write FOnIsActionVisible;
+    /// <summary>Rebuilds the items for the place the user is in: runs OnBeforeOpen and
+    /// applies OnIsActionVisible. The menu and the command palette call it before
+    /// they show the items.</summary>
+    procedure PrepareForOpen;
 
     procedure DrawTopBar(const AGrid: TTerminalGrid; AWidth: Integer);
     procedure DrawSubmenu(const AGrid: TTerminalGrid; AClientWidth: Integer);
@@ -399,7 +433,7 @@ function SubmenuHotCharCol(AItemX: Integer; const ACaption: string;
 /// <summary>True when a plugin menu item belongs under the Macros category.</summary>
 function IsMacrosMenuParent(const AParentTitle: string): Boolean;
 
-/// <summary>Index of the built-in category (Files, Commands) a plugin item
+/// <summary>Index of the built-in category (Files, Go, Commands) a plugin item
 /// with parent AParentTitle is placed in; -1 when the item goes to the Plugins
 /// menu.</summary>
 function PluginParentCategoryIndex(const ACategories: TArray<TTopMenuCategory>;
@@ -554,6 +588,12 @@ begin
       Result := kaRefresh;
     tmaCmdSwapPanels:
       Result := kaSwapPanels;
+    tmaCmdEqualPanelWidths:
+      Result := kaEqualPanelWidths;
+    tmaCmdSplitLeft:
+      Result := kaSplitLeft;
+    tmaCmdSplitRight:
+      Result := kaSplitRight;
     tmaCmdEqualizeOther:
       Result := kaEqualizeOtherPanel;
     tmaCmdEqualizeActive:
@@ -946,7 +986,8 @@ var
   J: Integer;
 begin
   Result := -1;
-  if not (SameText(AParentTitle, 'Files') or SameText(AParentTitle, 'Commands')) then
+  if not (SameText(AParentTitle, 'Files') or SameText(AParentTitle, 'Go') or
+          SameText(AParentTitle, 'Commands')) then
     Exit;
   for J := 0 to High(ACategories) do
     if not ACategories[J].IsPluginsMenu and
@@ -1130,6 +1171,8 @@ begin
     end;
 
     FCategories := NewCategories;
+    FBuiltIn := NewCategories;
+    FPluginsApplied := False;
     Result := True;
   finally
     Val.Free;
@@ -1382,7 +1425,50 @@ begin
   FCategories[6].Items[6] := SubItem('New panel tab', 'N', 'Ctrl+T', tmaRightNewTab);
   FCategories[6].Items[7] := SubItem('Close panel tab', 'W', 'Ctrl+W', tmaRightCloseTab);
   FCategories[6].Items[8] := SubItem('Toggle Right panel', 'T', 'Ctrl+F2', tmaRightToggle);
+  FBuiltIn := FCategories;
   ApplyPluginItemsToCategories;
+end;
+
+function TTopMenuController.VisibleBuiltIn: TArray<TTopMenuCategory>;
+var
+  I, J, N: Integer;
+  Item: TSubmenuItem;
+begin
+  SetLength(Result, Length(FBuiltIn));
+  for I := 0 to High(FBuiltIn) do
+  begin
+    Result[I] := FBuiltIn[I];
+    SetLength(Result[I].Items, Length(FBuiltIn[I].Items));
+    N := 0;
+    for J := 0 to High(FBuiltIn[I].Items) do
+    begin
+      Item := FBuiltIn[I].Items[J];
+      if Item.IsSeparator then
+      begin
+        // A group whose items are all left out takes its line with it.
+        if (N = 0) or Result[I].Items[N - 1].IsSeparator then
+          Continue;
+      end
+      else if (Item.Action <> tmaNone) and Assigned(FOnIsActionVisible) and
+         not FOnIsActionVisible(Item.Action) then
+        Continue;
+      Result[I].Items[N] := Item;
+      Inc(N);
+    end;
+    if (N > 0) and Result[I].Items[N - 1].IsSeparator then
+      Dec(N);
+    SetLength(Result[I].Items, N);
+  end;
+end;
+
+procedure TTopMenuController.PrepareForOpen;
+begin
+  if Assigned(FOnBeforeOpen) then
+    FOnBeforeOpen();
+  if FPluginsApplied then
+    ApplyPluginItemsToCategories
+  else
+    FCategories := VisibleBuiltIn;
 end;
 
 procedure TTopMenuController.ApplyPluginItemsToCategories;
@@ -1394,32 +1480,16 @@ var
   LastPlugin, Title: string;
   HotC: Char;
   PosIdx: Integer;
-  Removed: Boolean;
 begin
-  // Strip what was added earlier first, so this is safe to call repeatedly
-  // (after every SetPluginMenuItems / menu reload).
-  for I := High(FCategories) downto 0 do
-    if FCategories[I].IsPluginsMenu then
-      Delete(FCategories, I, 1)
-    else
-    begin
-      Removed := False;
-      for J := High(FCategories[I].Items) downto 0 do
-        if FCategories[I].Items[J].IsPluginItem then
-        begin
-          Delete(FCategories[I].Items, J, 1);
-          Removed := True;
-        end;
-      // The line that set the plugin items apart goes with them.
-      if Removed and (Length(FCategories[I].Items) > 0) and
-         FCategories[I].Items[High(FCategories[I].Items)].IsSeparator then
-        SetLength(FCategories[I].Items, Length(FCategories[I].Items) - 1);
-    end;
+  // Start again from the built-in menus, so this is safe to call repeatedly
+  // (after every SetPluginMenuItems / menu reload / PrepareForOpen).
+  FCategories := VisibleBuiltIn;
+  FPluginsApplied := True;
   // Items whose parent is a built-in menu go to the end of that menu, after a line.
   for Desc in FPluginItems do
   begin
     J := PluginParentCategoryIndex(FCategories, Desc.ParentTitle);
-    if J < 0 then
+    if (J < 0) or Desc.Hidden then
       Continue;
     if (Length(FCategories[J].Items) > 0) and
        not FCategories[J].Items[High(FCategories[J].Items)].IsPluginItem and
@@ -1472,6 +1542,8 @@ begin
       Cat.Items[High(Cat.Items)] := MakeSubmenuSeparatorItem(Title, Group);
     end;
     LastPlugin := Desc.PluginId;
+    if Desc.Hidden then
+      Continue;
     SetLength(Cat.Items, Length(Cat.Items) + 1);
     Cat.Items[High(Cat.Items)] := MakePluginActionItem(Desc, Group);
   end;
@@ -1486,7 +1558,7 @@ begin
   MacroCat.Key := 'Macros';
   MacroCat.IsPluginsMenu := True;
   for Desc in FPluginItems do
-    if IsMacrosMenuParent(Desc.ParentTitle) then
+    if IsMacrosMenuParent(Desc.ParentTitle) and not Desc.Hidden then
     begin
       // Commands of the menu (priority below 100) are set apart from the macros.
       if ShouldInsertMacroPrioritySeparator(Desc.Priority, MacroCat.Items) then
@@ -1618,9 +1690,23 @@ begin
 end;
 
 procedure TTopMenuController.ActivateMenu(ACategoryIndex: Integer; AOpenSubmenu: Boolean);
+var
+  Category: Integer;
 begin
+  Category := ACategoryIndex;
+  if not FActive then
+  begin
+    // The Macros menu may come or go here; the Right menu stays the last one.
+    if Category = High(FCategories) then
+    begin
+      PrepareForOpen;
+      Category := High(FCategories);
+    end
+    else
+      PrepareForOpen;
+  end;
   FActive := True;
-  FCategoryIndex := EnsureRange(ACategoryIndex, 0, High(FCategories));
+  FCategoryIndex := EnsureRange(Category, 0, High(FCategories));
   FSubmenuOpen := AOpenSubmenu;
   FSubmenuIndex := 0;
   SnapSubmenuToSelectable;
@@ -1766,10 +1852,7 @@ begin
     Exit;
   Cat := FCategories[FCategoryIndex];
   
-  // Calculate X position of top bar title
-  X := 1;
-  for I := 0 to FCategoryIndex - 1 do
-    Inc(X, TextDisplayWidth(FCategories[I].Title) + 2);
+  X := CategoryLeft(FCategoryIndex);
 
   MaxCapW := 10;
   MaxShortW := 0;
@@ -1815,7 +1898,7 @@ end;
 
 procedure TTopMenuController.DrawTopBar(const AGrid: TTerminalGrid; AWidth: Integer);
 var
-  I, X: Integer;
+  I, X, Pad: Integer;
   Title, Clock: string;
   IsSel: Boolean;
   Fg, Bg: TAlphaColor;
@@ -1843,10 +1926,12 @@ begin
 
   FillGridRect(AGrid, 0, 0, AWidth - 1, 0, ' ', NormalFg, NormalBg);
 
+  FBarWidth := AWidth;
+  Pad := TitlePadding;
   X := 1;
   for I := 0 to High(FCategories) do
   begin
-    Title := ' ' + FCategories[I].Title + ' ';
+    Title := StringOfChar(' ', Pad div 2) + FCategories[I].Title + ' ';
     IsSel := FActive and (I = FCategoryIndex);
 
     if IsSel then
@@ -1867,7 +1952,7 @@ begin
     // "this is a shortcut" colour across the whole menu instead of a
     // per-bar accent.
     if (FCategories[I].HotPos > 0) and (FCategories[I].HotPos <= Length(FCategories[I].Title)) then
-      PutGridText(AGrid, X + 1 + TextDisplayWidth(Copy(FCategories[I].Title, 1, FCategories[I].HotPos - 1)), 0,
+      PutGridText(AGrid, X + Pad div 2 + TextDisplayWidth(Copy(FCategories[I].Title, 1, FCategories[I].HotPos - 1)), 0,
         FCategories[I].Title[FCategories[I].HotPos], cSubmenuHotFg, Bg, [ccaBold]);
 
     Inc(X, TextDisplayWidth(Title));
@@ -2208,14 +2293,12 @@ end;
 function TTopMenuController.HandleTopBarClick(ACol: Integer): Boolean;
 var
   I, X, ItemW: Integer;
-  Title: string;
 begin
   Result := True;
   X := 1;
   for I := 0 to High(FCategories) do
   begin
-    Title := ' ' + FCategories[I].Title + ' ';
-    ItemW := TextDisplayWidth(Title);
+    ItemW := CategoryWidth(I);
     if (ACol >= X) and (ACol < X + ItemW) then
     begin
       if FActive and (FCategoryIndex = I) and FSubmenuOpen then
@@ -2255,13 +2338,37 @@ begin
   end;
 end;
 
-function TTopMenuController.LabelsEndCol: Integer;
+function TTopMenuController.TitlePadding: Integer;
+var
+  I, Full: Integer;
+begin
+  Result := 2;
+  if FBarWidth <= 0 then
+    Exit;
+  Full := 1;
+  for I := 0 to High(FCategories) do
+    Inc(Full, TextDisplayWidth(FCategories[I].Title) + 2);
+  if Full > FBarWidth then
+    Result := 1;
+end;
+
+function TTopMenuController.CategoryWidth(AIndex: Integer): Integer;
+begin
+  Result := TextDisplayWidth(FCategories[AIndex].Title) + TitlePadding;
+end;
+
+function TTopMenuController.CategoryLeft(AIndex: Integer): Integer;
 var
   I: Integer;
 begin
   Result := 1;
-  for I := 0 to High(FCategories) do
-    Inc(Result, TextDisplayWidth(FCategories[I].Title) + 2);
+  for I := 0 to AIndex - 1 do
+    Inc(Result, CategoryWidth(I));
+end;
+
+function TTopMenuController.LabelsEndCol: Integer;
+begin
+  Result := CategoryLeft(Length(FCategories));
 end;
 
 function TTopMenuController.HandleClick(ACol, ARow: Integer): Boolean;

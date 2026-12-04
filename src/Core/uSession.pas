@@ -339,6 +339,8 @@ begin
   Result.AddPair('activeSide', Side);
   Result.AddPair('leftVisible', TJSONBool.Create(AWs.State.LeftVisible));
   Result.AddPair('rightVisible', TJSONBool.Create(AWs.State.RightVisible));
+  if AWs.State.SplitShift <> 0 then
+    Result.AddPair('splitShift', TJSONNumber.Create(AWs.State.SplitShift));
   Result.AddPair('left', PanelToJson(AWs.State.LeftPanel));
   Result.AddPair('right', PanelToJson(AWs.State.RightPanel));
 end;
@@ -500,6 +502,7 @@ begin
     Result.State.ActiveSide := psLeft;
   Result.State.LeftVisible := JsonBool(O, 'leftVisible', True);
   Result.State.RightVisible := JsonBool(O, 'rightVisible', True);
+  Result.State.SplitShift := EnsureRange(JsonInt(O, 'splitShift', 0), -cMaxSplitShift, cMaxSplitShift);
   if not Result.State.LeftVisible and not Result.State.RightVisible then
   begin
     Result.State.LeftVisible := True;

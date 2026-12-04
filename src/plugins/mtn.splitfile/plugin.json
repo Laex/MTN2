@@ -5,10 +5,10 @@
   "abi": 7,
   "declarative": true,
   "commands": [
-    {"id": "splitfile.run"}
+    {"id": "splitfile.run", "when": {"panel": "files"}}
   ],
   "menuItems": [
-    {"id": "splitfile.run", "parent": "Files", "caption": {"en": "Split / combine...", "ru": "Разрезать / склеить..."}, "priority": 60}
+    {"id": "splitfile.run", "parent": "Files", "caption": {"en": "Split / combine...", "ru": "Разрезать / склеить..."}, "priority": 60, "when": {"panel": "files"}}
   ],
   "description": {
     "en": "Cuts the file under the cursor into numbered parts (name.001, name.002, ...) of a chosen size, or joins the parts back into one file when the cursor is on any part. Runs in the background; existing files are never overwritten.",

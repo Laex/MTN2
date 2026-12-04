@@ -36,7 +36,7 @@ Starting, stopping and many registry keys need an administrator: start MTN2 elev
 
 ## More commands (Windows)
 
-The **Plugins** menu has these commands for the item under the cursor:
+The **Plugins** menu has these commands for the item under the cursor. The service items and keys appear only in the service list, the process items only in the process list:
 
 | Command | Action |
 |---|---|

@@ -5,10 +5,10 @@
   "abi": 1,
   "declarative": true,
   "commands": [
-    {"id": "thumbs.open"}
+    {"id": "thumbs.open", "when": {"panel": "disk"}}
   ],
   "menuItems": [
-    {"id": "thumbs.open", "caption": {"en": "Thumbnails of the folder", "ru": "Миниатюры папки"}, "priority": 73}
+    {"id": "thumbs.open", "caption": {"en": "Thumbnails of the folder", "ru": "Миниатюры папки"}, "priority": 73, "when": {"panel": "disk"}}
   ],
   "description": {
     "en": "Shows the pictures of the folder in the active panel as a sheet of thumbnails (Plugins menu). Arrows move, Enter or a double click opens the picture.",

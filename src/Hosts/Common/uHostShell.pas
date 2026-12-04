@@ -1510,6 +1510,9 @@ begin
       FDualPanel.HandleClick(LocalCol, LocalRow, False, AShift, False);
     Exit;
   end;
+  if (AEvent.Button = TMouseButton.mbLeft) and
+     FDualPanel.BeginSplitDrag(LocalCol, LocalRow) then
+    Exit;
   MenuClick := FDualPanel.TopMenuOpen or (LocalRow = 0) or FDualPanel.HasOpenDialog;
   FDualPanel.HandleClick(LocalCol, LocalRow, ADbl, AShift);
   // A press on a file row can turn into a drag to the other panel.
@@ -1550,6 +1553,8 @@ begin
     Exit;
   LocalCol := Col - Active.Area.Left;
   LocalRow := Row - Active.Area.Top;
+  if (Active = FDualPanel) and FDualPanel.UpdateSplitDrag(LocalCol) then
+    Exit;
   if (Active = FDualPanel) and FDualPanel.UpdatePanelDrag(LocalCol, LocalRow) then
     Exit;
   if Active is TDualPanelWindow then
@@ -1571,6 +1576,8 @@ begin
   FButtonsDown := FButtonsDown and not 1;
   Col := AEvent.Col - FDualPanel.Area.Left;
   Row := AEvent.Row - FDualPanel.Area.Top;
+  if FDualPanel.FinishSplitDrag then
+    Exit;
   // Shift moves, as in the Windows drop; without it the items are copied.
   if FDualPanel.FinishPanelDrag(Col, Row, (ssShift in AEvent.Shift) and not (ssCtrl in AEvent.Shift)) then
     Exit;

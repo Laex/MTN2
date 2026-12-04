@@ -975,7 +975,10 @@ begin
     Exit;
 
   FJob.Kind := AKind;
-  FJob.DeleteToRecycleBin := ADeleteToRecycleBin;
+  // The question and the job title must say what happens: outside the disk
+  // there is no Recycle Bin, the items go for good.
+  FJob.DeleteToRecycleBin := ADeleteToRecycleBin and
+    ((AKind <> pjkDelete) or JobCanRecycle(ASources));
   FJob.SkipAllDeleteErrors := False;
   FJob.SkipAllIOErrors := False;
   FJob.Sources := ASources;
@@ -1018,9 +1021,9 @@ begin
   if AKind = pjkDelete then
   begin
     if (Length(ASources) = 1) and
-       JobDeleteOneParts(ASources[0], ADeleteToRecycleBin, Prefix, SrcName, Suffix) then
+       JobDeleteOneParts(ASources[0], FJob.DeleteToRecycleBin, Prefix, SrcName, Suffix) then
       ConfirmMsg := Prefix + ' ' + SrcName + ' ' + Suffix
-    else if ADeleteToRecycleBin then
+    else if FJob.DeleteToRecycleBin then
       ConfirmMsg := T('ui.job.confirmRecycle', 'Move %d item(s) to Recycle Bin?', [Length(ASources)])
     else
       ConfirmMsg := T('ui.job.confirmDeletePermanent', 'Permanently delete %d item(s)?', [Length(ASources)]);

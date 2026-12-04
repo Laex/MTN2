@@ -5,10 +5,10 @@
   "abi": 13,
   "declarative": true,
   "commands": [
-    {"id": "multirename.run", "key": "Ctrl+Alt+N", "label": {"en": "Rename", "ru": "Переимен"}}
+    {"id": "multirename.run", "key": "Ctrl+Alt+N", "label": {"en": "Rename", "ru": "Переимен"}, "when": {"panel": "files"}}
   ],
   "menuItems": [
-    {"id": "multirename.run", "parent": "Files", "caption": {"en": "Multi-rename...", "ru": "Групповое переименование..."}, "priority": 45}
+    {"id": "multirename.run", "parent": "Files", "caption": {"en": "Multi-rename...", "ru": "Групповое переименование..."}, "priority": 45, "when": {"panel": "files"}}
   ],
   "description": {
     "en": "Renames the selected items of a folder in one go: name and extension masks, search and replace (plain or regular expression), a counter and a letter case, with a live preview of every old and new name. The names can also be typed by hand in the editor; the last batch can be undone.",

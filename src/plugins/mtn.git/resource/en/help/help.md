@@ -10,6 +10,8 @@ The file names in the panels are colored by their git state.
 
 ## Plugins menu
 
+The git items and Ctrl+Shift+G work only while the active panel is in a folder of a git repository; elsewhere the menu shows just the plugin's name.
+
 - **Git: add to the index** and **Git: remove from the index** work on the marked files and folders, or on the one under the cursor when nothing is marked. Deletions inside a folder are added with it. Removing from the index leaves the files as they are.
 - **Git: commit...** shows what is in the index and asks for a one-line message. The message of a commit that failed is kept for the next try.
 - **Git: switch branch...** switches to a local branch you pick. git refuses when that would overwrite local changes.

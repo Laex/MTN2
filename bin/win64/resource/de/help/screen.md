@@ -1,7 +1,7 @@
 ## Programmoberfläche
 
 Von oben nach unten:
-- **Hauptmenü** – die Kategorien Links / Dateien / Bearbeiten / Befehle / Optionen / Rechts und eine Uhr. Geöffnet mit **F9**, **Alt** oder einem Klick.
+- **Hauptmenü** – die Kategorien Links / Dateien / Bearbeiten / Gehe zu / Befehle / Optionen / Rechts und eine Uhr. Geöffnet mit **F9**, **Alt** oder einem Klick.
 - **Arbeitsbereich-Tabs** – Sätze von Panels und Terminals (siehe [Tabs und Arbeitsbereiche](workspaces.md)).
 - **Zwei Dateipanels** – das aktive ist durch seinen Rahmen hervorgehoben; **Tab** wechselt die Seite. Laufwerksbuchstaben stehen am unteren Rand eines Panels.
 - **Befehlszeile** – ein Prompt mit dem aktuellen Ordner.

@@ -160,7 +160,7 @@ implementation
 uses
   System.IOUtils, System.JSON,
   uStrings,
-  uKeymapRegistry, uVfsUtils, uPluginOrder;
+  uKeymapRegistry, uVfsUtils, uPluginOrder, uPluginContext;
 
 type
   THookEntry = record
@@ -861,7 +861,8 @@ begin
        (E.Binding.Ctrl <> (ssCtrl in AShift)) then
       Continue;
     I := IndexOfCommand(E.CommandId);
-    if (I < 0) or (FCommands[I].Caption = '') then
+    if (I < 0) or (FCommands[I].Caption = '') or
+       not PluginCommandAllowed(E.PluginId, E.CommandId) then
       Continue;
     Hint := VKToShortString(E.Binding.Key) + ':' + FCommands[I].Caption;
     Result := Result + [Hint];
@@ -1038,9 +1039,11 @@ var
   E: TBindingEntry;
 begin
   ACommandId := '';
+  // A command outside its panel context leaves the key to the window.
   for E in FBindings do
     if (E.Binding.Key = AKey) and (E.Binding.Shift = (ssShift in AShift)) and
-       (E.Binding.Alt = (ssAlt in AShift)) and (E.Binding.Ctrl = (ssCtrl in AShift)) then
+       (E.Binding.Alt = (ssAlt in AShift)) and (E.Binding.Ctrl = (ssCtrl in AShift)) and
+       PluginCommandAllowed(E.PluginId, E.CommandId) then
     begin
       ACommandId := E.CommandId;
       Exit(True);

@@ -18,6 +18,7 @@ type
     [Test] procedure ListSendsKeyCommands;
     [Test] procedure RecentMasksComeFirstWithoutRepeats;
     [Test] procedure HistoryShowsAtMostEightMasks;
+    [Test] procedure ListKeysKeepDialogOpen;
   end;
 
 implementation
@@ -98,6 +99,17 @@ begin
   Masks := PanelFilterMasks(['1', '2', '3', '4', '5', '6', '7', '8', '9'], [], HistoryCount);
   Assert.AreEqual(8, HistoryCount);
   Assert.AreEqual('8', Masks[High(Masks)]);
+end;
+
+procedure TTestPanelFilterDialog.ListKeysKeepDialogOpen;
+begin
+  Assert.IsTrue(PanelFilterListKeyStaysOpen(cDlgCmdDelete), 'Del');
+  Assert.IsTrue(PanelFilterListKeyStaysOpen(cDlgCmdClearList), 'Shift+Del');
+  Assert.IsTrue(PanelFilterListKeyStaysOpen('toggle'), 'Space');
+  Assert.IsTrue(PanelFilterListKeyStaysOpen('f4'), 'F4');
+  Assert.IsFalse(PanelFilterListKeyStaysOpen('ok'), 'OK closes the dialog');
+  Assert.IsFalse(PanelFilterListKeyStaysOpen(cDlgCmdClearFilter), 'Clear closes the dialog');
+  Assert.IsFalse(PanelFilterListKeyStaysOpen('cancel'), 'Cancel closes the dialog');
 end;
 
 procedure TTestPanelFilterDialog.ButtonsAreThere;

@@ -56,8 +56,28 @@ procedure PanelFrameGlyphs(AActive: Boolean;
 function UseDoubleListSeparator(AActive, AHasTheme, AThemeUsesDouble: Boolean): Boolean;
 function PanelInfoStripBounds(const ABounds: TRectI): TRectI;
 function DualPanelChromeFits(AWidth, AHeight: Integer): Boolean;
+const
+  /// <summary>Columns each of two side-by-side panels keeps when the border
+  /// between them is moved.</summary>
+  cMinPanelWidth = 20;
+
+/// <summary>ASplitShift: thousandths of the width the border between two panels
+/// is moved right of the middle (0 = equal halves); each panel keeps at least
+/// cMinPanelWidth columns.</summary>
 procedure ComputePanelLayout(AWidth, AHeight: Integer; ALeftOn, ARightOn: Boolean;
-  out ALeftBounds, ARightBounds: TRectI; out AListTop, AListBottom: Integer);
+  out ALeftBounds, ARightBounds: TRectI; out AListTop, AListBottom: Integer;
+  ASplitShift: Integer = 0);
+/// <summary>The split shift that starts the right panel at column ACol of a
+/// window AWidth columns wide (ACol held to the least panel widths).</summary>
+function SplitShiftForColumn(AWidth, ACol: Integer): Integer;
+/// <summary>The first column of the right panel for a split shift.</summary>
+function SplitColumn(AWidth, AShift: Integer): Integer;
+/// <summary>The split shift with the border ADelta columns to the right
+/// (left for a negative ADelta), kept inside the panel minimum.</summary>
+function SplitShiftMovedBy(AWidth, AShift, ADelta: Integer): Integer;
+/// <summary>True on the two frame columns between side-by-side panels, below
+/// their title row and above their bottom row.</summary>
+function HitSplitBorder(const ALeftBounds, ARightBounds: TRectI; ACol, ARow: Integer): Boolean;
 function EmbeddedDocumentPaintHeight(AClientHeight: Integer): Integer;
 function EmbeddedTerminalPaintHeight(AClientHeight: Integer): Integer;
 function CanPaintEmbeddedContent(AHeight: Integer): Boolean;
@@ -586,8 +606,46 @@ begin
   Result := (AWidth >= 30) and (AHeight >= 12);
 end;
 
+function SplitMinPanelWidth(AWidth: Integer): Integer;
+begin
+  Result := Min(cMinPanelWidth, AWidth div 2);
+end;
+
+function SplitShiftForColumn(AWidth, ACol: Integer): Integer;
+var
+  Col: Integer;
+begin
+  if AWidth <= 0 then
+    Exit(0);
+  Col := EnsureRange(ACol, SplitMinPanelWidth(AWidth), AWidth - SplitMinPanelWidth(AWidth));
+  // Rounded up so that ComputePanelLayout, which rounds down, lands on Col.
+  Result := EnsureRange((Col * 1000 + AWidth - 1) div AWidth - 500,
+    -cMaxSplitShift, cMaxSplitShift);
+end;
+
+function SplitColumn(AWidth, AShift: Integer): Integer;
+begin
+  Result := AWidth * (500 + EnsureRange(AShift, -cMaxSplitShift, cMaxSplitShift)) div 1000;
+  Result := EnsureRange(Result, SplitMinPanelWidth(AWidth), AWidth - SplitMinPanelWidth(AWidth));
+end;
+
+function SplitShiftMovedBy(AWidth, AShift, ADelta: Integer): Integer;
+begin
+  if AWidth <= 0 then
+    Exit(AShift);
+  Result := SplitShiftForColumn(AWidth, SplitColumn(AWidth, AShift) + ADelta);
+end;
+
+function HitSplitBorder(const ALeftBounds, ARightBounds: TRectI; ACol, ARow: Integer): Boolean;
+begin
+  Result := (ALeftBounds.Left >= 0) and (ARightBounds.Left >= 0) and
+    ((ACol = ALeftBounds.Right) or (ACol = ARightBounds.Left)) and
+    (ARow > ALeftBounds.Top) and (ARow < ALeftBounds.Bottom);
+end;
+
 procedure ComputePanelLayout(AWidth, AHeight: Integer; ALeftOn, ARightOn: Boolean;
-  out ALeftBounds, ARightBounds: TRectI; out AListTop, AListBottom: Integer);
+  out ALeftBounds, ARightBounds: TRectI; out AListTop, AListBottom: Integer;
+  ASplitShift: Integer);
 var
   PanelW, PanelH, TopY, BottomY: Integer;
   LeftOn, RightOn: Boolean;
@@ -613,9 +671,7 @@ begin
 
   if LeftOn and RightOn then
   begin
-    PanelW := AWidth div 2;
-    if PanelW < 12 then
-      PanelW := Max(AWidth div 2, 10);
+    PanelW := SplitColumn(AWidth, ASplitShift);
     ALeftBounds := TRectI.Make(0, TopY, PanelW - 1, TopY + PanelH - 1);
     ARightBounds := TRectI.Make(PanelW, TopY, AWidth - 1, TopY + PanelH - 1);
   end

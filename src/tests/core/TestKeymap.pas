@@ -50,6 +50,14 @@ begin
   Assert.IsTrue(MatchAction(Res, vkApps, []) = kaShellContextMenu,
     'resource: Menu key = ShellContextMenu');
   Assert.IsTrue(MatchAction(Res, vkF10, []) = kaQuit, 'resource: plain F10 is still Quit');
+  Assert.IsTrue(MatchAction(Res, vkNumpad5, [ssCtrl]) = kaEqualPanelWidths,
+    'resource: Ctrl+Num5 = EqualPanelWidths');
+  Assert.IsTrue(MatchAction(Code, vkNumpad5, [ssCtrl]) = kaEqualPanelWidths,
+    'code: Ctrl+Num5 = EqualPanelWidths');
+  Assert.IsTrue(MatchAction(Res, vkClear, [ssCtrl]) = kaEqualPanelWidths,
+    'resource: Ctrl+Num5 with Num Lock off (Clear) = EqualPanelWidths');
+  Assert.IsTrue(MatchAction(Res, vkLeft, [ssCtrl, ssAlt]) = kaSplitLeft, 'resource: Ctrl+Alt+Left = SplitLeft');
+  Assert.IsTrue(MatchAction(Res, vkRight, [ssCtrl, ssAlt]) = kaSplitRight, 'resource: Ctrl+Alt+Right = SplitRight');
   Assert.IsTrue(StringToVK('Apps') = vkApps, 'key name Apps');
   Assert.IsTrue(StringToVK('menu') = vkApps, 'key name Menu, any case');
   Assert.IsTrue(VKToDisplayString(vkApps) = 'Menu', 'Menu key shown as Menu');

@@ -330,6 +330,12 @@ type
     // A drag between the panels of this window (hosts without an OS drag): the pointer
     // has left the press cell and the panel under it is highlighted as the target.
     FPanelDragActive: Boolean;
+    /// <summary>The border between the panels is being dragged with the mouse.</summary>
+    FSplitDragActive: Boolean;
+    /// <summary>Columns from the pressed cell to the first column of the right panel.</summary>
+    FSplitGrabOffset: Integer;
+    /// <summary>Width the panels were last laid out in.</summary>
+    FPanelsWidth: Integer;
     FPanelDragSourceSide: TPanelSide;
     /// <summary>Mouse reorder for workspace / panel tabs.</summary>
     FTabDragKind: Integer; // 0=none, 1=workspace, 2=panel left, 3=panel right
@@ -568,6 +574,8 @@ type
     procedure ClipboardCopyFiles(ACut: Boolean);
     procedure ClipboardPasteFiles;
     function FileClipStillOurs: Boolean;
+    /// <summary>Where the user is, for the built-in menu rules.</summary>
+    function TopMenuContext: TTopMenuEnableContext;
     function TopMenuActionIsEnabled(AAction: TTopMenuAction): Boolean;
     /// <summary>Builds a fresh single-tab-per-URI panel with this app's
     /// default view settings (full columns, unsorted, hidden files shown)
@@ -1024,6 +1032,13 @@ type
     procedure MoveCursor(ADelta: Integer);
     procedure SwitchSide;
     procedure SwapPanels;
+    /// <summary>Gives both panels the same width again.</summary>
+    procedure EqualPanelWidths;
+    /// <summary>Moves the border between the panels by ADelta columns.</summary>
+    procedure MoveSplit(ADelta: Integer);
+    procedure SplitLeft;
+    procedure SplitRight;
+    procedure SetSplitShift(AShift: Integer);
     procedure EqualizeSourceOfSide(ASide: TPanelSide; out AUri, ASelectName: string);
     procedure EqualizeOtherPanelToActive;
     /// <summary>The cursor of the other panel moves to the row named like the
@@ -1373,6 +1388,13 @@ type
     /// <summary>The button went up. A drag that was under way copies (or, with AMove,
     /// moves) the items into the folder under the pointer; True when there was one.</summary>
     function FinishPanelDrag(ALocalCol, ALocalRow: Integer; AMove: Boolean): Boolean;
+    /// <summary>A left press on the border between the panels starts moving it;
+    /// True when it did (call before HandleClick).</summary>
+    function BeginSplitDrag(ALocalCol, ALocalRow: Integer): Boolean;
+    /// <summary>The border follows the pointer while it is dragged; True then.</summary>
+    function UpdateSplitDrag(ALocalCol: Integer): Boolean;
+    /// <summary>The button went up; True when the border was being dragged.</summary>
+    function FinishSplitDrag: Boolean;
     /// <summary>Shared first half of HitTestDropTarget/HitTestListItemLocalPath:
     /// resolves which panel a click landed in and its bounds/state, or
     /// returns False (info panels and misses excluded) for the caller to
@@ -1645,7 +1667,7 @@ uses
   uPlatformInfo, uPlatformProcess, uPlatformFolders, uPlatformPaths, uImageInfo, uFileClip, uWinFileDragDrop, uStrings, uFileHistory, uChromeRows,
   uExternalTools, uEnvProfiles, uDialogHistory, uCloudFiles, uKeyChord, uConsoleSettings, uZipVfs,
   uCharWidth, uConfigMode, uPluginChrome, uColorPickerControl, uRenameJournal, uConfigLocation,
-  uDialogLiveUpdate, uDualPanelPluginJson, uPlatformFileOps, uVfsUtils;
+  uDialogLiveUpdate, uDualPanelPluginJson, uPlatformFileOps, uVfsUtils, uPluginContext;
 
 const
   cLiveFilterHistory = 'livefilter';
@@ -2110,6 +2132,7 @@ var
 begin
   FAlive := False;
   FLife.Alive := False;
+  SetPluginContextProvider(nil);
   if Assigned(FOpenTempDirs) then
   begin
     for Dir in FOpenTempDirs do
@@ -2447,6 +2470,9 @@ begin
   FKeymapHost.GoToParent := GoToParent;
   FKeymapHost.ToggleFolderTree := ToggleFolderTree;
   FKeymapHost.SwapPanels := SwapPanels;
+  FKeymapHost.EqualPanelWidths := EqualPanelWidths;
+  FKeymapHost.SplitLeft := SplitLeft;
+  FKeymapHost.SplitRight := SplitRight;
   FKeymapHost.EqualizeOtherPanelToActive := EqualizeOtherPanelToActive;
   FKeymapHost.CursorToSameNameInOtherPanel := CursorToSameNameInOtherPanel;
   FKeymapHost.TogglePairedFolders := TogglePairedFolders;
@@ -4092,6 +4118,25 @@ begin
     begin
       Result := TopMenuActionIsEnabled(AAction);
     end;
+  FTopMenu.OnIsActionVisible :=
+    function(AAction: TTopMenuAction): Boolean
+    begin
+      Result := TopMenuActionVisible(AAction, TopMenuContext);
+    end;
+  SetPluginContextProvider(
+    function: TPluginContext
+    begin
+      Result := Default(TPluginContext);
+      case ActiveWorkspace.Kind of
+        wkDocument:
+          Result.Panel := cPluginPanelEditor;
+        wkTerminal:
+          Result.Panel := cPluginPanelTerminal;
+      else
+        Result.Uri := ActiveFolderUri;
+        Result.Panel := PluginPanelOfUri(Result.Uri);
+      end;
+    end);
   MenuRegistry.AttachController(FTopMenu);
 end;
 
@@ -4621,11 +4666,13 @@ begin
   end;
 end;
 
-function TDualPanelWindow.TopMenuActionIsEnabled(AAction: TTopMenuAction): Boolean;
+function TDualPanelWindow.TopMenuContext: TTopMenuEnableContext;
 var
   Ctx: TTopMenuEnableContext;
   Doc: TEditorWindow;
+  Uri: string;
 begin
+  Ctx := Default(TTopMenuEnableContext);
   Doc := ActiveDocument;
   Ctx.Kind := ActiveWorkspace.Kind;
   Ctx.DocReady := Assigned(Doc) and Doc.MenuDocReady;
@@ -4634,7 +4681,23 @@ begin
   Ctx.CanUndo := Assigned(Doc) and Doc.MenuCanUndo;
   Ctx.CanRedo := Assigned(Doc) and Doc.MenuCanRedo;
   Ctx.CmdFocused := CmdFocused;
-  Result := TopMenuActionEnabled(AAction, Ctx);
+  if Ctx.Kind = wkPanels then
+  begin
+    Uri := ActiveFolderUri;
+    Ctx.Panel := PluginPanelOfUri(Uri);
+    Ctx.InRecycleBin := IsRecycleBinUri(Uri);
+    Ctx.SlotBlanked :=
+      function(AKey: Word; AShift: TShiftState): Boolean
+      begin
+        Result := PluginChrome.IsSchemeKeyDisabled(Uri, AKey, AShift);
+      end;
+  end;
+  Result := Ctx;
+end;
+
+function TDualPanelWindow.TopMenuActionIsEnabled(AAction: TTopMenuAction): Boolean;
+begin
+  Result := TopMenuActionEnabled(AAction, TopMenuContext);
 end;
 
 function TDualPanelWindow.MakePanelState(const AUris: array of string): TPanelState;
@@ -8760,15 +8823,16 @@ begin
   Apply := False;
   Mask := '';
   // Keys of the list: Del and Shift+Del edit it, the others do nothing here
-  // and must not close the dialog.
-  if DialogCmdIs(AControlId, cDlgCmdDelete) or DialogCmdIs(AControlId, cDlgCmdClearList) then
+  // and must not close the dialog. The dialog stays open, so it gets its kind
+  // back: DialogCommand clears it before the dispatch, and without it the next
+  // key would close the dialog and Shift+Del would reach the panel.
+  if PanelFilterListKeyStaysOpen(AControlId) then
   begin
-    RemovePanelFilterHistory(DialogCmdIs(AControlId, cDlgCmdClearList));
+    FDialogKind := hdkPanelFilter;
+    if DialogCmdIs(AControlId, cDlgCmdDelete) or DialogCmdIs(AControlId, cDlgCmdClearList) then
+      RemovePanelFilterHistory(DialogCmdIs(AControlId, cDlgCmdClearList));
     Exit;
   end;
-  if (AControlId = 'toggle') or (AControlId = 'up') or (AControlId = 'down') or
-     (AControlId = 'f2') or (AControlId = 'f4') or (AControlId = 'f5') then
-    Exit;
   if DialogCmdIsListAccept(AControlId, 'presets') and not DialogCmdIsAccept(AControlId) then
   begin
     // Enter or a double click on the list picks that entry as it is.
@@ -10204,6 +10268,13 @@ end;
 
 function TDualPanelWindow.HandlePluginListCommand(const AControlId: string): Boolean;
 begin
+  // A list key the manager ignores leaves the dialog open: it gets its kind
+  // back (DialogCommand clears it), or the next key would close the manager.
+  if ClassifyPluginListCommand(AControlId) = uDualPanelOperations.plcNone then
+  begin
+    FDialogKind := hdkPluginList;
+    Exit(True);
+  end;
   Result := FPluginMgr.HandleList(AControlId);
 end;
 
@@ -13142,8 +13213,68 @@ end;
 
 procedure TDualPanelWindow.LayoutPanels(AWidth, AHeight: Integer);
 begin
+  FPanelsWidth := AWidth;
   ComputePanelLayout(AWidth, AHeight, IsPanelVisible(psLeft),
-    IsPanelVisible(psRight), FLeftBounds, FRightBounds, FListTop, FListBottom);
+    IsPanelVisible(psRight), FLeftBounds, FRightBounds, FListTop, FListBottom,
+    ActiveWorkspace.State.SplitShift);
+end;
+
+procedure TDualPanelWindow.SetSplitShift(AShift: Integer);
+var
+  Ws: TDualPanelWorkspaceTab;
+begin
+  Ws := ActiveWorkspace;
+  AShift := EnsureRange(AShift, -cMaxSplitShift, cMaxSplitShift);
+  if Ws.State.SplitShift = AShift then
+    Exit;
+  Ws.State.SplitShift := AShift;
+  SaveActiveWorkspace(Ws);
+  NotifyChanged;
+end;
+
+procedure TDualPanelWindow.EqualPanelWidths;
+begin
+  SetSplitShift(0);
+end;
+
+procedure TDualPanelWindow.MoveSplit(ADelta: Integer);
+begin
+  // With one panel hidden there is no border to move.
+  if (ActiveWorkspace.Kind = wkPanels) and IsPanelVisible(psLeft) and IsPanelVisible(psRight) then
+    SetSplitShift(SplitShiftMovedBy(FPanelsWidth, ActiveWorkspace.State.SplitShift, ADelta));
+end;
+
+procedure TDualPanelWindow.SplitLeft;
+begin
+  MoveSplit(-1);
+end;
+
+procedure TDualPanelWindow.SplitRight;
+begin
+  MoveSplit(1);
+end;
+
+function TDualPanelWindow.BeginSplitDrag(ALocalCol, ALocalRow: Integer): Boolean;
+begin
+  Result := (ActiveWorkspace.Kind = wkPanels) and not HelpVisible and not TopMenuOpen and
+    not HasOpenDialog and not (Assigned(FJobs) and FJobs.OwnsInput) and
+    HitSplitBorder(FLeftBounds, FRightBounds, ALocalCol, ALocalRow);
+  FSplitDragActive := Result;
+  if Result then
+    FSplitGrabOffset := FRightBounds.Left - ALocalCol;
+end;
+
+function TDualPanelWindow.UpdateSplitDrag(ALocalCol: Integer): Boolean;
+begin
+  Result := FSplitDragActive;
+  if Result then
+    SetSplitShift(SplitShiftForColumn(FPanelsWidth, ALocalCol + FSplitGrabOffset));
+end;
+
+function TDualPanelWindow.FinishSplitDrag: Boolean;
+begin
+  Result := FSplitDragActive;
+  FSplitDragActive := False;
 end;
 
 procedure TDualPanelWindow.ExecuteTopMenuAction(AAction: TTopMenuAction);

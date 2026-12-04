@@ -61,7 +61,7 @@ Source: ARCHITECTURE.md §6 (the "Plugin seams" table, "Rules for the plugin sys
 | Plugin | Scheme/entry point | Status | Role |
 |---|---|---|---|
 | `mtn.7z` | `7z://`, DLL (native ABI v1) | **Done** ("Native plugins: Plugin Manager + DLL/SO") | Native VFS plugin for `.7z` archives via the local `7z.dll` (LGPL, not Far ArcLite) – list/exists/read, F5 extract through the host bridge `vtrPluginExtract`, pack ("Pack into `7z://`") |
-| `mtn.ws` | Commands → Workspace menu, WASM | **Done** ("WASM Host for native plugins") | The `ws:///` scheme itself is in the core (`uWorkspaceVfs.pas`); the WASM plugin only adds menu items on top of it. Without `wasmtime.dll` the menu items do not appear, and the scheme keeps working |
+| `mtn.ws` | Go → Workspace menu, WASM | **Done** ("WASM Host for native plugins") | The `ws:///` scheme itself is in the core (`uWorkspaceVfs.pas`); the WASM plugin only adds menu items on top of it. Without `wasmtime.dll` the menu items do not appear, and the scheme keeps working |
 | `mtn.highlight` | text highlighting, WASM | **Done** | Colors about 70 languages in the viewer and editor with the `syntect` library; parsing runs in the WASM sandbox, and the plugin keeps the state between lines (`register_highlighter_state`) |
 | `mtn.tmp` | `tmp:///`, WASM | **Done** (demo/reference) | A demonstration panel on top of the WASM guest ABI – a sample for third-party authors |
 | `mtn.checksums` | Files menu, Ctrl+Alt+H, DLL (ABI 7) | **Done** | MD5/SHA-1/SHA-256/SHA-512 of the selected files in a host job; verifies `.md5`/`.sha1`/`.sha256`/`.sha512` files |

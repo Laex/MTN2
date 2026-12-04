@@ -62,6 +62,10 @@ function JobProgressDstLine(const AJob: TPanelJobState; AMaxLen: Integer): strin
 /// quotes, "to Recycle Bin?"). False when ASource has no name.</summary>
 function JobDeleteOneParts(const ASource: string; ARecycle: Boolean;
   out APrefix, AName, ASuffix: string): Boolean;
+/// <summary>True when every source is a file or folder on disk (file:// outside
+/// an archive). Only those have a Recycle Bin: archives and plugin lists
+/// (processes, services, remote folders) delete for good whatever the mode.</summary>
+function JobCanRecycle(const ASources: TArray<string>): Boolean;
 function JobProgressVerb(AKind: TPanelJobKind): string;
 function JobProgressCountLine(const ALabel: string; ADone, ATotal: Int64;
   AInnerW: Integer): string;
@@ -154,6 +158,16 @@ implementation
 
 uses
   System.IOUtils, uDialogTypes, uDialogResources, uStrings;
+
+function JobCanRecycle(const ASources: TArray<string>): Boolean;
+var
+  S: string;
+begin
+  Result := Length(ASources) > 0;
+  for S in ASources do
+    if not S.StartsWith('file://', True) or HasArchiveChain(S) then
+      Exit(False);
+end;
 
 function JobDeleteOneParts(const ASource: string; ARecycle: Boolean;
   out APrefix, AName, ASuffix: string): Boolean;

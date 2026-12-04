@@ -11,6 +11,9 @@ type
   public
     [Test] procedure TestDispatch;
     [Test] procedure TestEnablement;
+    [Test] procedure DiskActionsAreLeftOutOfPluginLists;
+    [Test] procedure RestoreIsShownOnlyInTheRecycleBin;
+    [Test] procedure BlankedFKeyGreysItsItem;
   end;
 
 implementation
@@ -229,6 +232,7 @@ end;
 function Ctx(AKind: TWorkspaceKind; AReady, ACanEdit, AHexLock, AUndo,
   ARedo: Boolean; ACmdFocused: Boolean = False): TTopMenuEnableContext;
 begin
+  Result := Default(TTopMenuEnableContext);
   Result.Kind := AKind;
   Result.DocReady := AReady;
   Result.CanEdit := ACanEdit;
@@ -310,6 +314,64 @@ end;
 procedure TTestDualPanelTopMenu.TestEnablement;
 begin
   TestDualPanelTopMenu.TestEnablement;
+end;
+
+function PanelCtx(const APanel: string): TTopMenuEnableContext;
+begin
+  Result := Default(TTopMenuEnableContext);
+  Result.Kind := wkPanels;
+  Result.Panel := APanel;
+end;
+
+procedure TTestDualPanelTopMenu.DiskActionsAreLeftOutOfPluginLists;
+var
+  A: TTopMenuAction;
+  Doc: TTopMenuEnableContext;
+begin
+  for A in [tmaFileShellMenu, tmaFileSetAttributes, tmaFilePack, tmaFileRunInNewTab,
+            tmaFileExternalView, tmaFileCreateLink] do
+  begin
+    Assert.IsTrue(TopMenuActionVisible(A, PanelCtx('files')), 'shown on disk');
+    Assert.IsFalse(TopMenuActionVisible(A, PanelCtx('plugin')), 'left out of a plugin list');
+  end;
+  for A in [tmaFileView, tmaFileCopy, tmaFileDelete, tmaFileSelectAll, tmaFileCopyName,
+            tmaCmdFind, tmaLeftSort] do
+    Assert.IsTrue(TopMenuActionVisible(A, PanelCtx('plugin')), 'the rest stays');
+  Doc := Default(TTopMenuEnableContext);
+  Doc.Kind := wkDocument;
+  Assert.IsTrue(TopMenuActionVisible(tmaFileShellMenu, Doc), 'a document greys, it does not hide');
+end;
+
+procedure TTestDualPanelTopMenu.RestoreIsShownOnlyInTheRecycleBin;
+var
+  C: TTopMenuEnableContext;
+begin
+  C := PanelCtx('files');
+  Assert.IsFalse(TopMenuActionVisible(tmaFileRestore, C));
+  C.InRecycleBin := True;
+  Assert.IsTrue(TopMenuActionVisible(tmaFileRestore, C));
+end;
+
+procedure TTestDualPanelTopMenu.BlankedFKeyGreysItsItem;
+var
+  C: TTopMenuEnableContext;
+  Key: Word;
+  Shift: TShiftState;
+begin
+  Assert.IsTrue(TopMenuActionSlot(tmaFileCopy, Key, Shift) and (Key = vkF5) and (Shift = []));
+  Assert.IsTrue(TopMenuActionSlot(tmaFileWipe, Key, Shift) and (Key = vkF8) and (Shift = [ssShift]));
+  Assert.IsFalse(TopMenuActionSlot(tmaFileSelectAll, Key, Shift), 'no slot');
+  C := PanelCtx('plugin');
+  C.SlotBlanked :=
+    function(AKey: Word; AShift: TShiftState): Boolean
+    begin
+      Result := (AShift = []) and ((AKey = vkF5) or (AKey = vkF8));
+    end;
+  Assert.IsFalse(TopMenuActionEnabled(tmaFileCopy, C), 'F5 blanked');
+  Assert.IsFalse(TopMenuActionEnabled(tmaFileDelete, C), 'F8 blanked');
+  Assert.IsTrue(TopMenuActionEnabled(tmaFileView, C), 'F3 kept');
+  Assert.IsTrue(TopMenuActionEnabled(tmaFileWipe, C), 'Shift+F8 is a slot of its own');
+  Assert.IsTrue(TopMenuActionVisible(tmaFileCopy, C), 'a blanked item stays in place');
 end;
 
 initialization

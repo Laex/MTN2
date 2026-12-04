@@ -5,10 +5,10 @@
   "abi": 6,
   "declarative": true,
   "commands": [
-    {"id": "logfilter.filter", "key": "Ctrl+Alt+J", "label": {"en": "Filter", "ru": "Фильтр"}}
+    {"id": "logfilter.filter", "key": "Ctrl+Alt+J", "label": {"en": "Filter", "ru": "Фильтр"}, "when": {"panel": "editor"}}
   ],
   "menuItems": [
-    {"id": "logfilter.filter", "caption": {"en": "Filter lines...", "ru": "Фильтр строк..."}, "priority": 50}
+    {"id": "logfilter.filter", "caption": {"en": "Filter lines...", "ru": "Фильтр строк..."}, "priority": 50, "when": {"panel": "editor"}}
   ],
   "description": {
     "en": "Ctrl+Alt+J in the viewer or editor: keeps only the lines that contain a text or match a regular expression (or, inverted, do not) and shows them in a new viewer tab, with the original line numbers.",

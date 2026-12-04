@@ -31,6 +31,7 @@ type
     [Test] procedure SubmenuLayoutColorsAndScrollMarks;
     [Test] procedure PluginMenuInsertAndGroupGates;
     [Test] procedure PluginAndMenuJsonItemBuilders;
+    [Test] procedure NarrowBarDropsTheOuterSpaces;
   end;
 
 implementation
@@ -185,9 +186,9 @@ begin
     Assert.IsFalse(C.SubmenuOpen, 'F9 does not drop the submenu down');
     C.ToggleMenu;
     RightActive := True;
-    Assert.IsTrue(C.PanelCategory = 7, 'the right panel is active: Right, the last category');
+    Assert.IsTrue(C.PanelCategory = 8, 'the right panel is active: Right, the last category');
     C.ToggleMenu;
-    Assert.IsTrue(C.Active and (C.CategoryIndex = 7), 'F9 selects Right');
+    Assert.IsTrue(C.Active and (C.CategoryIndex = 8), 'F9 selects Right');
     Assert.IsFalse(C.SubmenuOpen, 'and leaves its submenu closed');
   finally
     C.Free;
@@ -605,6 +606,51 @@ begin
     Assert.IsTrue(Pos('Copy', Item.Caption) > 0, 'json caption');
   finally
     Obj.Free;
+  end;
+end;
+
+procedure TTestTopMenuBar.NarrowBarDropsTheOuterSpaces;
+const
+  // Full bar: 1 + 3 * (10 + 2) = 37 columns.
+  cJson =
+    '{"categories":[' +
+    '{"title":"Alpha12345","hotChar":"A","items":[]},' +
+    '{"title":"Bravo12345","hotChar":"B","items":[]},' +
+    '{"title":"Charlie123","hotChar":"C","items":[]}]}';
+var
+  C: TTopMenuController;
+  Grid: TTerminalGrid;
+
+  procedure DrawAt(AWidth: Integer);
+  var
+    Y: Integer;
+  begin
+    SetLength(Grid, 0);
+    SetLength(Grid, 3);
+    for Y := 0 to High(Grid) do
+      SetLength(Grid[Y], AWidth);
+    C.DrawTopBar(Grid, AWidth);
+  end;
+
+begin
+  C := TTopMenuController.Create(CreateThemeByName('NDN'), nil, nil);
+  try
+    Assert.IsTrue(C.LoadMenuFromJson(cJson), 'menu JSON parses');
+    DrawAt(40);
+    Assert.AreEqual('A', string(Grid[0][2].CharValue), 'a space on each side when the bar fits');
+    Assert.AreEqual('B', string(Grid[0][14].CharValue));
+    Assert.AreEqual(37, C.LabelsEndCol);
+    Assert.IsTrue(C.HandleClick(14, 0) and (C.CategoryIndex = 1), 'a click on the title opens it');
+
+    C.DeactivateMenu;
+    DrawAt(30);
+    Assert.AreEqual('A', string(Grid[0][1].CharValue), 'one space after a title when it does not');
+    Assert.AreEqual('B', string(Grid[0][12].CharValue));
+    Assert.AreEqual('C', string(Grid[0][23].CharValue), 'the last title is on the bar');
+    Assert.AreEqual(34, C.LabelsEndCol);
+    Assert.IsTrue(C.HandleClick(23, 0) and (C.CategoryIndex = 2), 'clicks follow the narrow titles');
+  finally
+    C.Free;
   end;
 end;
 

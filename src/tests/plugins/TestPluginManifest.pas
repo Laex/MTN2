@@ -28,7 +28,7 @@ implementation
 uses
   uTestPaths,
   System.SysUtils, System.StrUtils, System.IOUtils,
-  uPluginManifest;
+  uPluginManifest, uPluginContext;
 
 procedure TestParse;
 var
@@ -162,7 +162,9 @@ begin
   Assert.IsTrue(TryParsePluginManifestJson(
     '{"id":"x","declarative":true,' +
     '"driveItems":[{"id":"d","caption":"D","uri":"d:///","priority":7,"when":{"os":"windows"}},{"id":"nouri"}],' +
-    '"menuItems":[{"id":"m","when":{"exe":"tool","env":"HOME","file":"a.cfg"}}],' +
+    '"menuItems":[{"id":"m","when":{"exe":"tool","env":"HOME","file":"a.cfg"}},' +
+    '{"id":"g","when":{"dirHas":".git","scheme":"File","panel":["files","Editor"]}},' +
+    '{"id":"s","when":{"scheme":["svc","PROC"]}}],' +
     '"documentExtensions":[".CSV","tsv"]}', M));
   Assert.IsTrue(Length(M.DriveItems) = 1, 'a drive item needs a uri');
   Assert.AreEqual('d:///', M.DriveItems[0].Uri);
@@ -171,6 +173,12 @@ begin
   Assert.AreEqual('tool', M.MenuItems[0].When.Exe);
   Assert.AreEqual('HOME', M.MenuItems[0].When.Env);
   Assert.AreEqual('a.cfg', M.MenuItems[0].When.FileName);
+  Assert.IsTrue(PluginContextConditionIsEmpty(M.MenuItems[0].When.Context), 'no panel keys');
+  Assert.AreEqual('.git', M.MenuItems[1].When.Context.DirHas);
+  Assert.AreEqual('file', String.Join(',', M.MenuItems[1].When.Context.Schemes), 'one scheme as a string');
+  Assert.AreEqual('files,editor', String.Join(',', M.MenuItems[1].When.Context.Panels));
+  Assert.AreEqual('svc,proc', String.Join(',', M.MenuItems[2].When.Context.Schemes), 'a list, lower case');
+  Assert.IsTrue(ManifestConditionHolds(M.MenuItems[2].When), 'the panel keys are not checked at load');
   Assert.IsTrue((Length(M.DocumentExtensions) = 2) and (M.DocumentExtensions[0] = 'csv'),
     'extensions are lower case without the dot');
 

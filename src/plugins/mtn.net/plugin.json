@@ -14,7 +14,7 @@
     {"id": "net.open", "caption": {"en": "Network connections", "ru": "Сетевые подключения"}, "priority": 60},
     {"id": "net_new", "caption": {"en": "New network connection...", "ru": "Новое сетевое подключение..."}, "priority": 61},
     {"id": "net_address", "caption": {"en": "Open network address...", "ru": "Открыть сетевой адрес..."}, "priority": 62},
-    {"id": "net_chmod", "caption": {"en": "Permissions on the server...", "ru": "Права на сервере..."}, "priority": 63}
+    {"id": "net_chmod", "caption": {"en": "Permissions on the server...", "ru": "Права на сервере..."}, "priority": 63, "when": {"scheme": ["net", "ftp", "ftps", "nsftp", "scp", "dav", "davs", "s3"]}}
   ],
   "keepLoaded": true,
   "resources": 1,

@@ -32,6 +32,9 @@ function BuildPanelFilterDialog(const AItems: TArray<string>;
 /// first come from ARecent - the ones Del and Shift+Del may remove.</summary>
 function PanelFilterMasks(const ARecent, AStock: TArray<string>;
   out AHistoryCount: Integer): TArray<string>;
+/// <summary>True for a key command of the panel filter list after which the
+/// dialog stays open: Del, Shift+Del and the list keys it has no use for.</summary>
+function PanelFilterListKeyStaysOpen(const AControlId: string): Boolean;
 function BuildSelectMaskDialog(const ATitle, APrompt, AValue: string;
   ASelectFolders: Boolean): TDialogDeclaration;
 /// <summary>Mask groups: AItems are the list rows, ASelected the row to select,
@@ -479,6 +482,13 @@ begin
   end;
   for Mask in AStock do
     Add(Result, Mask);
+end;
+
+function PanelFilterListKeyStaysOpen(const AControlId: string): Boolean;
+begin
+  Result := DialogCmdIs(AControlId, cDlgCmdDelete) or
+    DialogCmdIs(AControlId, cDlgCmdClearList) or
+    MatchText(Trim(AControlId), ['toggle', 'up', 'down', 'f2', 'f4', 'f5']);
 end;
 
 function BuildArchivePasswordDialog(const AArchiveName, APrompt: string): TDialogDeclaration;

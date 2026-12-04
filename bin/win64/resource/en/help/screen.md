@@ -1,7 +1,7 @@
 ## Program screen
 
 From top to bottom:
-- **Top menu** – the Left / Files / Edit / Commands / Options / Right categories and a clock. Opened with **F9**, **Alt** or a click.
+- **Top menu** – the Left / Files / Edit / Go / Commands / Options / Right categories and a clock. Opened with **F9**, **Alt** or a click.
 - **Workspace tabs** – sets of panels and terminals (see [Tabs and workspaces](workspaces.md)).
 - **Two file panels** – the active one is highlighted by its frame; **Tab** switches sides. Drive letters are shown on the bottom edge of a panel.
 - **Command line** – a prompt with the current folder.

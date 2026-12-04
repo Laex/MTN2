@@ -6,6 +6,7 @@ unit uDualPanelTopMenu;
 interface
 
 uses
+  System.SysUtils, System.Classes,
   uDualPanelInput, uTopMenuBar, uDualPanelTypes, uDualPanelUiTypes;
 
 type
@@ -17,6 +18,13 @@ type
     CanUndo: Boolean;
     CanRedo: Boolean;
     CmdFocused: Boolean;
+    /// <summary>"files" or "plugin" (uPluginContext) for the active panel.</summary>
+    Panel: string;
+    /// <summary>The active panel shows the Recycle Bin.</summary>
+    InRecycleBin: Boolean;
+    /// <summary>True for an F-key slot the plugin of the panel folder blanked
+    /// (PluginChrome.IsSchemeKeyDisabled); nil = none blanked.</summary>
+    SlotBlanked: TFunc<Word, TShiftState, Boolean>;
   end;
 
 function DispatchTopMenuAction(const AHost: TDualPanelKeymapHost;
@@ -24,10 +32,23 @@ function DispatchTopMenuAction(const AHost: TDualPanelKeymapHost;
 function TopMenuActionEnabled(AAction: TTopMenuAction;
   const ACtx: TTopMenuEnableContext): Boolean;
 
+/// <summary>Whether the item belongs in the menu for the kind of panel: actions on
+/// files of a disk are left out of plugin lists, Restore is shown only in the
+/// Recycle Bin. A state that comes and goes greys an item instead
+/// (TopMenuActionEnabled), so the menu keeps its shape for one kind of panel.</summary>
+function TopMenuActionVisible(AAction: TTopMenuAction;
+  const ACtx: TTopMenuEnableContext): Boolean;
+
+/// <summary>The F-key slot of a Files item (View F3 ... Delete F8, with their Shift
+/// forms); False for an item without one.</summary>
+function TopMenuActionSlot(AAction: TTopMenuAction; out AKey: Word;
+  out AShift: TShiftState): Boolean;
+
 implementation
 
 uses
-  uCommandRegistry;
+  System.UITypes,
+  uCommandRegistry, uPluginContext;
 
 procedure CallProc(const AProc: TKeymapProc);
 begin
@@ -144,6 +165,9 @@ begin
     tmaCmdDriveRoot: CallProc(AHost.NavigateActiveToDriveRoot);
     tmaCmdRefresh: CallProc(AHost.RefreshActive);
     tmaCmdSwapPanels: CallProc(AHost.SwapPanels);
+    tmaCmdEqualPanelWidths: CallProc(AHost.EqualPanelWidths);
+    tmaCmdSplitLeft: CallProc(AHost.SplitLeft);
+    tmaCmdSplitRight: CallProc(AHost.SplitRight);
     tmaCmdEqualizeOther: CallProc(AHost.EqualizeOtherPanelToActive);
     tmaCmdEqualizeActive: CallProc(AHost.EqualizeActivePanelFromOther);
     tmaCmdPairedFolders: CallProc(AHost.TogglePairedFolders);
@@ -238,6 +262,9 @@ end;
 
 function TopMenuActionEnabled(AAction: TTopMenuAction;
   const ACtx: TTopMenuEnableContext): Boolean;
+var
+  Key: Word;
+  Shift: TShiftState;
 begin
   // An open editor or viewer leaves only the Edit menu usable.
   if (ACtx.Kind = wkDocument) and not (AAction in [tmaEditCopy..tmaEditDrawLines]) then
@@ -288,6 +315,48 @@ begin
     // Left / Right / Files / remaining Commands need a file list.
     Result := ACtx.Kind = wkPanels;
   end;
+  // A Files item stays where it is but greys out where the plugin of the panel
+  // blanked its F-key, so the menu agrees with the F-key bar.
+  if Result and Assigned(ACtx.SlotBlanked) and TopMenuActionSlot(AAction, Key, Shift) and
+     ACtx.SlotBlanked(Key, Shift) then
+    Result := False;
+end;
+
+function TopMenuActionSlot(AAction: TTopMenuAction; out AKey: Word;
+  out AShift: TShiftState): Boolean;
+begin
+  AShift := [];
+  case AAction of
+    tmaFileView: AKey := vkF3;
+    tmaFileEdit: AKey := vkF4;
+    tmaFileNew: begin AKey := vkF4; AShift := [ssShift]; end;
+    tmaFileCopy: AKey := vkF5;
+    tmaFileMove: AKey := vkF6;
+    tmaFileRename: begin AKey := vkF6; AShift := [ssShift]; end;
+    tmaFileMkDir: AKey := vkF7;
+    tmaFileDelete: AKey := vkF8;
+    tmaFileWipe: begin AKey := vkF8; AShift := [ssShift]; end;
+  else
+    AKey := 0;
+    Exit(False);
+  end;
+  Result := True;
+end;
+
+function TopMenuActionVisible(AAction: TTopMenuAction;
+  const ACtx: TTopMenuEnableContext): Boolean;
+begin
+  if ACtx.Kind <> wkPanels then
+    Exit(True);
+  if AAction = tmaFileRestore then
+    Exit(ACtx.InRecycleBin);
+  if ACtx.Panel <> cPluginPanelPlugin then
+    Exit(True);
+  // These work on files of a disk; a plugin list has nothing for them.
+  Result := not (AAction in [tmaFileExternalView, tmaFileExternalEdit, tmaFileCreateLink,
+    tmaFileSetAttributes, tmaFileProperties, tmaFileShellMenu, tmaFileCompare,
+    tmaFilePack, tmaFileUnpack, tmaFileRunDetached, tmaFileRunInBackground,
+    tmaFileRunInNewTab]);
 end;
 
 end.

@@ -3,7 +3,7 @@
 **F9** oder **Alt** öffnet das Menü.
 - Pfeile bewegen, **Enter** führt aus, **Esc** schließt.
 - Der hervorgehobene (Akzent-)Buchstabe eines Eintrags führt ihn sofort aus – in jeder Tastaturbelegung: bei offenem Untermenü wird der Buchstabe unter dessen Einträgen gesucht, sonst unter den Kategorien.
-- Die Tasten der Einträge stehen rechts neben den Einträgen. Im aktuellen Modus nicht verfügbare Einträge sind grau.
+- Die Tasten der Einträge stehen rechts neben den Einträgen. Im aktuellen Modus nicht verfügbare Einträge sind grau. Einträge, die zur Art des Panels nicht passen, fehlen: In einer Plugin-Liste (Prozesse, Dienste, Docker usw.) hat das Menü Dateien keine Attribute, Links, Archive, kein Windows-Kontextmenü und kein Starten von Programmen, und Aus dem Papierkorb wiederherstellen erscheint nur im Papierkorb. Hat ein Plugin eine F-Taste abgeschaltet, bleibt ihr Eintrag (Ansehen F3 ... Löschen F8) an seinem Platz, ist aber grau.
 - Passt ein Menü nicht ins Fenster, wird es gescrollt: am rechten Rand zeigt eine Leiste mit ▲ ▼, dass mehr Einträge folgen, der gewählte Eintrag bleibt sichtbar, das Mausrad bewegt die Auswahl.
 
 **Umschalt+F9** (oder „Befehl suchen...“ im Menü ≡) öffnet die Befehlspalette, eine Suche in den Menüeinträgen.

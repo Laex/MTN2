@@ -28,6 +28,10 @@ type
     [Test] procedure TestNdnFooterRows;
     [Test] procedure TestHeaderRowAndSortLetterCanBeHidden;
     [Test] procedure TestPanelLayout;
+    [Test] procedure PanelBorderFollowsTheSplitShift;
+    [Test] procedure SplitShiftPutsTheBorderOnTheColumn;
+    [Test] procedure SplitBorderIsTheFrameBetweenThePanels;
+    [Test] procedure SplitMovesOneColumnAtATime;
     [Test] procedure TestTabCloseMarkContrast;
   end;
 
@@ -1293,6 +1297,83 @@ end;
 procedure TTestDualPanelPanelDraw.TestNdnFooterRows;
 begin
   TestDualPanelPanelDraw.TestNdnFooterRows;
+end;
+
+procedure TTestDualPanelPanelDraw.PanelBorderFollowsTheSplitShift;
+var
+  LeftB, RightB: TRectI;
+  ListTop, ListBottom: Integer;
+begin
+  ComputePanelLayout(100, 24, True, True, LeftB, RightB, ListTop, ListBottom, 200);
+  Assert.AreEqual(69, LeftB.Right, '70% of the width on the left');
+  Assert.AreEqual(70, RightB.Left);
+  Assert.AreEqual(99, RightB.Right);
+  ComputePanelLayout(100, 24, True, True, LeftB, RightB, ListTop, ListBottom, -450);
+  Assert.AreEqual(cMinPanelWidth, RightB.Left, 'the left panel keeps its least width');
+  ComputePanelLayout(100, 24, True, True, LeftB, RightB, ListTop, ListBottom, 450);
+  Assert.AreEqual(100 - cMinPanelWidth, RightB.Left, 'and so does the right one');
+  ComputePanelLayout(100, 24, True, False, LeftB, RightB, ListTop, ListBottom, 200);
+  Assert.AreEqual(99, LeftB.Right, 'a panel alone takes the whole width');
+  ComputePanelLayout(161, 24, True, True, LeftB, RightB, ListTop, ListBottom, 0);
+  Assert.AreEqual(80, RightB.Left, 'no shift: the halves as before');
+end;
+
+procedure TTestDualPanelPanelDraw.SplitShiftPutsTheBorderOnTheColumn;
+var
+  LeftB, RightB: TRectI;
+  ListTop, ListBottom, W, Col: Integer;
+begin
+  for W in [60, 80, 161, 250, 400] do
+    for Col := cMinPanelWidth to W - cMinPanelWidth do
+    begin
+      ComputePanelLayout(W, 24, True, True, LeftB, RightB, ListTop, ListBottom,
+        SplitShiftForColumn(W, Col));
+      Assert.AreEqual(Col, RightB.Left, Format('width %d, column %d', [W, Col]));
+    end;
+  Assert.AreEqual(SplitShiftForColumn(100, cMinPanelWidth), SplitShiftForColumn(100, 3),
+    'a column past the least width is held at it');
+  Assert.AreEqual(0, SplitShiftForColumn(100, 50), 'the middle is no shift');
+end;
+
+procedure TTestDualPanelPanelDraw.SplitMovesOneColumnAtATime;
+var
+  W, Shift, Col: Integer;
+begin
+  for W in [60, 80, 161, 250] do
+  begin
+    Shift := 0;
+    Col := SplitColumn(W, Shift);
+    while Col < W - cMinPanelWidth do
+    begin
+      Shift := SplitShiftMovedBy(W, Shift, 1);
+      Assert.AreEqual(Col + 1, SplitColumn(W, Shift), Format('width %d, right from %d', [W, Col]));
+      Col := SplitColumn(W, Shift);
+    end;
+    Assert.AreEqual(Shift, SplitShiftMovedBy(W, Shift, 1), 'the right panel keeps its least width');
+    while Col > cMinPanelWidth do
+    begin
+      Shift := SplitShiftMovedBy(W, Shift, -1);
+      Assert.AreEqual(Col - 1, SplitColumn(W, Shift), Format('width %d, left from %d', [W, Col]));
+      Col := SplitColumn(W, Shift);
+    end;
+    Assert.AreEqual(Shift, SplitShiftMovedBy(W, Shift, -1), 'the left panel keeps its least width');
+  end;
+end;
+
+procedure TTestDualPanelPanelDraw.SplitBorderIsTheFrameBetweenThePanels;
+var
+  LeftB, RightB: TRectI;
+  ListTop, ListBottom: Integer;
+begin
+  ComputePanelLayout(100, 24, True, True, LeftB, RightB, ListTop, ListBottom, 100);
+  Assert.IsTrue(HitSplitBorder(LeftB, RightB, LeftB.Right, 10), 'the right edge of the left panel');
+  Assert.IsTrue(HitSplitBorder(LeftB, RightB, RightB.Left, 10), 'the left edge of the right panel');
+  Assert.IsFalse(HitSplitBorder(LeftB, RightB, LeftB.Right - 1, 10), 'the scroll bar of the left panel');
+  Assert.IsFalse(HitSplitBorder(LeftB, RightB, RightB.Left + 1, 10));
+  Assert.IsFalse(HitSplitBorder(LeftB, RightB, RightB.Left, LeftB.Top), 'not the title row');
+  Assert.IsFalse(HitSplitBorder(LeftB, RightB, RightB.Left, LeftB.Bottom), 'not the bottom row');
+  ComputePanelLayout(100, 24, True, False, LeftB, RightB, ListTop, ListBottom, 100);
+  Assert.IsFalse(HitSplitBorder(LeftB, RightB, 50, 10), 'no border with one panel');
 end;
 
 procedure TTestDualPanelPanelDraw.TestPanelLayout;
