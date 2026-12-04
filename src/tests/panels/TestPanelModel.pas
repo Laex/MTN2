@@ -25,6 +25,8 @@ type
     [Test] procedure TestCalculatedFolderSizeReturnsAfterNavigatingBack;
     [Test] procedure TestSortByLocalFolderPluginColumn;
     [Test] procedure TestNeedleFilterKeepsMatchingNames;
+    [Test] procedure TestFilterMaskDropsOnSchemeChange;
+    [Test] procedure TestPluginFilterMaskWithoutWildcardsMatchesSubstring;
   end;
 
 implementation
@@ -367,6 +369,56 @@ begin
   Assert.AreEqual('abc', Names, 'an empty needle shows every file');
 end;
 
+function RowInitials(const AModel: IPanelModel): string;
+var
+  J: Integer;
+begin
+  Result := '';
+  for J := 0 to AModel.ItemCount - 1 do
+    if not AModel.GetRow(J).IsParent then
+      Result := Result + Copy(AModel.GetRow(J).Text, 1, 1);
+end;
+
+procedure OpenAndWaitModel(const AModel: IPanelModel; const AURI: string);
+begin
+  AModel.Open(AURI);
+  Assert.IsTrue(WaitUntil(function: Boolean begin Result := not AModel.IsLoading; end, 5000),
+    'listing of ' + AURI + ' finishes');
+end;
+
+procedure TestFilterMaskDropsOnSchemeChange;
+var
+  Model: IPanelModel;
+begin
+  Model := TFilePanelModel.Create(TThreeFilesVfs.Create);
+  OpenAndWaitModel(Model, 'svc:///');
+  Model.SetFilterMask('b*');
+  Assert.AreEqual('b', RowInitials(Model), 'the mask hides the other rows');
+  OpenAndWaitModel(Model, 'svc:///');
+  Assert.AreEqual('b*', Model.FilterMask, 'the mask stays within the same scheme');
+  OpenAndWaitModel(Model, 'file:///C:/pics');
+  Assert.AreEqual('', Model.FilterMask, 'leaving the plugin list drops its mask');
+  Assert.AreEqual('abc', RowInitials(Model), 'the disk folder shows every file');
+  Model.SetFilterMask('a*');
+  OpenAndWaitModel(Model, 'file:///C:/other');
+  Assert.AreEqual('a*', Model.FilterMask, 'the mask stays between disk folders');
+end;
+
+procedure TestPluginFilterMaskWithoutWildcardsMatchesSubstring;
+var
+  Model: IPanelModel;
+begin
+  Model := TFilePanelModel.Create(TThreeFilesVfs.Create);
+  OpenAndWaitModel(Model, 'svc:///');
+  Model.SetFilterMask('B.J');
+  Assert.AreEqual('b', RowInitials(Model), 'a plain word matches inside the row text');
+  Model.SetFilterMask('*.jpg');
+  Assert.AreEqual('abc', RowInitials(Model), 'a mask with wildcards keeps its meaning');
+  OpenAndWaitModel(Model, 'file:///C:/pics');
+  Model.SetFilterMask('b.j');
+  Assert.AreEqual('', RowInitials(Model), 'on disk a plain word must match the whole name');
+end;
+
 procedure TestCalculatedFolderSizeSurvivesReload;
 var
   Model: IPanelModel;
@@ -485,6 +537,16 @@ end;
 procedure TTestPanelModel.TestNeedleFilterKeepsMatchingNames;
 begin
   TestPanelModel.TestNeedleFilterKeepsMatchingNames;
+end;
+
+procedure TTestPanelModel.TestFilterMaskDropsOnSchemeChange;
+begin
+  TestPanelModel.TestFilterMaskDropsOnSchemeChange;
+end;
+
+procedure TTestPanelModel.TestPluginFilterMaskWithoutWildcardsMatchesSubstring;
+begin
+  TestPanelModel.TestPluginFilterMaskWithoutWildcardsMatchesSubstring;
 end;
 
 procedure TTestPanelModel.TestCalculatedFolderSizeReturnsAfterNavigatingBack;

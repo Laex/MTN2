@@ -58,7 +58,10 @@ type
     procedure SetOnChanged(AHandler: TNotifyEvent);
     /// <summary>Live filter (Ctrl+F): '' clears it. Narrows the rows exposed
     /// via ItemCount/GetRow to those matching the mask (SplitMasks/
-    /// NameMatchesAnyMask semantics) - the '..' parent row always survives.</summary>
+    /// NameMatchesAnyMask semantics) - the '..' parent row always survives.
+    /// In a plugin list a mask without * or ? matches anywhere in the row text.
+    /// The mask stays while the panel moves between folders of one scheme and
+    /// is dropped when Open goes to another scheme.</summary>
     procedure SetFilterMask(const AMask: string);
     /// <summary>Hides the rows whose names do not begin with ANeedle (case is
     /// ignored); '' shows all. With AFuzzy a name also stays when ANeedle's
@@ -182,7 +185,7 @@ implementation
 
 uses
   System.JSON, System.Generics.Collections, uPanelColumns, uColorCoding, uMessageBus, uFileFind, uPanelPluginRegistry, uStrings,
-  uPluginColumns;
+  uPluginColumns, uVfsUtils;
 
 type
   TKnownFolderSize = record
@@ -481,6 +484,12 @@ begin
   if FFilterMask <> '' then
   begin
     Masks := SplitMasks(FFilterMask);
+    // A plugin list (services, processes) shows labels, not file names: a
+    // plain word there finds the rows that contain it.
+    if IsGenericVfsUri(FURI) then
+      for I := 0 to High(Masks) do
+        if (Pos('*', Masks[I]) = 0) and (Pos('?', Masks[I]) = 0) then
+          Masks[I] := '*' + Masks[I] + '*';
     MaskSet := TNameMaskSet.Create(Masks);
     try
     SetLength(Kept, Length(FRows));
@@ -749,6 +758,12 @@ begin
   // Soft refresh / dir-watch: keep the previous list on screen until the new
   // list arrives - LoadingRows flash is the main panel blink on redraw.
   KeepVisual := SameVfsUri(FURI, URI) and (Length(FRows) > 0);
+  // A mask typed for one kind of list (a plugin's services, a disk folder)
+  // means nothing in another: without this a service filter hides every file
+  // once the panel goes back to the disk.
+  if (FURI <> '') and (FFilterMask <> '') and
+     not SameText(TVfsUtils.ExtractScheme(FURI), TVfsUtils.ExtractScheme(URI)) then
+    FFilterMask := '';
   FURI := URI;
   FLastError := TVfsError.Ok;
   FLoading := True;

@@ -22,7 +22,7 @@ type
   /// <summary>Plugin Manager dialog control id: plcDismiss closes via OK/Cancel
   /// (or any unknown id); the rest keep the manager open after the action.</summary>
   TPluginListCommandKind = (plcDismiss, plcUp, plcDown, plcInfo, plcAdd,
-    plcRemove, plcSettings, plcPermissions, plcToggle);
+    plcRemove, plcSettings, plcPermissions, plcToggle, plcNone);
   TDirectoryExistsFn = reference to function(const APath: string): Boolean;
   /// <summary>Pending cursor name / enter-view memory when NavigateSideTo
   /// leaves or enters a folder.</summary>
@@ -112,6 +112,9 @@ function ModelInvalidatedShouldFlushWatch(ALeftWatch, ARightWatch,
   ABothModelsIdle: Boolean): Boolean;
 
 implementation
+
+uses
+  uDialogTypes;
 
 function FileNameProblem(const AName: string): string;
 const
@@ -241,7 +244,8 @@ begin
     Exit(plcInfo);
   if AControlId = 'add' then
     Exit(plcAdd);
-  if AControlId = 'remove' then
+  // Del in the list does what the Remove button does: asks, then deletes.
+  if (AControlId = 'remove') or (AControlId = cDlgCmdDelete) then
     Exit(plcRemove);
   if AControlId = 'settings' then
     Exit(plcSettings);
@@ -249,6 +253,9 @@ begin
     Exit(plcPermissions);
   if AControlId = 'toggle' then
     Exit(plcToggle);
+  // Shift+Del in the list: the plugin list has nothing to clear.
+  if AControlId = cDlgCmdClearList then
+    Exit(plcNone);
   Result := plcDismiss;
 end;
 

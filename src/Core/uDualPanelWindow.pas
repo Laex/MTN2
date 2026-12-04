@@ -63,9 +63,9 @@ type
     FListedOkUri: array[TPanelSide] of string;
     /// <summary>The masks behind the entries of the open filter dialog's list.</summary>
     FFilterPresets: TArray<string>;
-    /// <summary>The panel filter in force (Ctrl+I): hides non-matching rows via
-    /// IPanelModel.SetFilterMask; '' when there is none.</summary>
-    FFilterMask: string;
+    /// <summary>How many entries of FFilterPresets after the first come from
+    /// the filter history (the ones Del and Shift+Del remove).</summary>
+    FFilterHistoryCount: Integer;
     /// <summary>Descript.ion of the active folder, for the status line.</summary>
     FDescriptions: TFolderDescriptionCache;
     FCompare: TDualPanelCompare;
@@ -653,6 +653,11 @@ type
     procedure SetQuickSearchFuzzy(AValue: Boolean);
     procedure OpenPanelFilter;
     function HandlePanelFilterCommand(const AControlId: string): Boolean;
+    /// <summary>Fills FFilterPresets and FFilterHistoryCount; returns the list rows.</summary>
+    function LoadPanelFilterItems: TArray<string>;
+    /// <summary>Del / Shift+Del in the filter list: drops the selected recent
+    /// mask or the whole filter history and refills the open list.</summary>
+    procedure RemovePanelFilterHistory(AAll: Boolean);
     procedure ApplyPanelFilter(const AMask: string);
     procedure ClearPanelFilter;
     procedure RestoreSelection;
@@ -1002,6 +1007,9 @@ type
     /// when it landed on the list.</summary>
     function ClickCmdHistoryPopup(ACol, ARow: Integer): Boolean;
     procedure SetPanelFilterMask(const AText: string);
+    /// <summary>The panel filter of the active side (Ctrl+I); each panel keeps
+    /// its own in its model, '' when there is none.</summary>
+    function ActivePanelFilterMask: string;
     function TrySpaceSelect(AKeyChar: Char; AShift: TShiftState): Boolean;
     function TryVimKey(AKeyChar: Char; AShift: TShiftState): Boolean;
     function HandleCmdLineInput(var AKey: Word; AShift: TShiftState;
@@ -8682,48 +8690,53 @@ function TDualPanelWindow.HandleQuickSearchInput(var AKey: Word; AShift: TShiftS
 begin
   Result := FSearch.HandleInput(AKey, AShift, AKeyChar);
 end;
-procedure TDualPanelWindow.OpenPanelFilter;
+function TDualPanelWindow.LoadPanelFilterItems: TArray<string>;
 const
-  cPresets: array[0..3] of string = (
+  cPresets: TArray<string> = [
     '*.txt;*.md;*.log',
     '*.exe;*.dll;*.bat;*.cmd',
     '*.jpg;*.jpeg;*.png;*.gif;*.bmp',
-    '*.zip;*.7z;*.rar;*.tar;*.gz');
-var
-  Items: TArray<string>;
-  Recent: TArray<string>;
-  Mask: string;
-  I: Integer;
+    '*.zip;*.7z;*.rar;*.tar;*.gz'];
+begin
+  // Entry 0 clears the filter; then the masks used before, then the stock ones.
+  FFilterPresets := PanelFilterMasks(DialogHistoryItems(cLiveFilterHistory), cPresets,
+    FFilterHistoryCount);
+  Result := Copy(FFilterPresets);
+  Result[0] := T('ui.panelFilter.none', '(no filter)');
+end;
 
-  procedure Add(const AMask: string);
-  var
-    J: Integer;
-  begin
-    if Trim(AMask) = '' then
-      Exit;
-    for J := 1 to High(FFilterPresets) do
-      if SameText(FFilterPresets[J], AMask) then
-        Exit;
-    FFilterPresets := FFilterPresets + [AMask];
-    Items := Items + [AMask];
-  end;
-
+procedure TDualPanelWindow.OpenPanelFilter;
 begin
   if ActiveWorkspace.Kind <> wkPanels then
     Exit;
   if Assigned(FDialog) and FDialog.Visible then
     Exit;
   CloseTransientUiBeforeDialog;
-  // Entry 0 clears the filter; then the masks used before, then the stock ones.
-  FFilterPresets := [''];
-  Items := [T('ui.panelFilter.none', '(no filter)')];
-  Recent := DialogHistoryItems(cLiveFilterHistory);
-  for I := 0 to Min(High(Recent), 7) do
-    Add(Recent[I]);
-  for Mask in cPresets do
-    Add(Mask);
   FDialogKind := hdkPanelFilter;
-  FDialog.Open(BuildPanelFilterDialog(Items, FFilterMask), DialogCommand);
+  FDialog.Open(BuildPanelFilterDialog(LoadPanelFilterItems, ActivePanelFilterMask),
+    DialogCommand);
+end;
+
+procedure TDualPanelWindow.RemovePanelFilterHistory(AAll: Boolean);
+var
+  Idx: Integer;
+  Mask: string;
+begin
+  Idx := FDialog.GetListSelectedIndex('presets');
+  if AAll then
+  begin
+    // The whole history, also the masks beyond the eight the list shows.
+    for Mask in DialogHistoryItems(cLiveFilterHistory) do
+      DialogHistoryRemove(cLiveFilterHistory, Mask);
+    Idx := 0;
+  end
+  else if (Idx >= 1) and (Idx <= FFilterHistoryCount) then
+    DialogHistoryRemove(cLiveFilterHistory, FFilterPresets[Idx])
+  else
+    Exit;
+  FDialog.SetListItems('presets', LoadPanelFilterItems,
+    EnsureRange(Idx, 0, High(FFilterPresets)));
+  NotifyChanged;
 end;
 
 procedure TDualPanelWindow.ApplyPanelFilter(const AMask: string);
@@ -8746,6 +8759,16 @@ begin
   Result := True;
   Apply := False;
   Mask := '';
+  // Keys of the list: Del and Shift+Del edit it, the others do nothing here
+  // and must not close the dialog.
+  if DialogCmdIs(AControlId, cDlgCmdDelete) or DialogCmdIs(AControlId, cDlgCmdClearList) then
+  begin
+    RemovePanelFilterHistory(DialogCmdIs(AControlId, cDlgCmdClearList));
+    Exit;
+  end;
+  if (AControlId = 'toggle') or (AControlId = 'up') or (AControlId = 'down') or
+     (AControlId = 'f2') or (AControlId = 'f4') or (AControlId = 'f5') then
+    Exit;
   if DialogCmdIsListAccept(AControlId, 'presets') and not DialogCmdIsAccept(AControlId) then
   begin
     // Enter or a double click on the list picks that entry as it is.
@@ -8795,27 +8818,30 @@ begin
     Result := '';
 end;
 
-procedure TDualPanelWindow.ClearPanelFilter;
+function TDualPanelWindow.ActivePanelFilterMask: string;
 var
   M: IPanelModel;
 begin
-  if FFilterMask = '' then
-    Exit;
-  FFilterMask := '';
   M := ModelForSide(ActiveWorkspace.State.ActiveSide);
   if Assigned(M) then
-    M.SetFilterMask('');
-  NotifyChanged;
+    Result := M.FilterMask
+  else
+    Result := '';
+end;
+
+procedure TDualPanelWindow.ClearPanelFilter;
+begin
+  if ActivePanelFilterMask <> '' then
+    SetPanelFilterMask('');
 end;
 
 procedure TDualPanelWindow.SetPanelFilterMask(const AText: string);
 var
   M: IPanelModel;
 begin
-  FFilterMask := AText;
   M := ModelForSide(ActiveWorkspace.State.ActiveSide);
   if Assigned(M) then
-    M.SetFilterMask(FFilterMask);
+    M.SetFilterMask(AText);
   NotifyChanged;
 end;
 

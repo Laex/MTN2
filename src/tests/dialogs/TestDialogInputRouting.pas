@@ -296,6 +296,8 @@ begin
   Assert.AreEqual('', ClassifyListKeyCommand(vkUp, #0, []), 'bare up');
   Assert.AreEqual('', ClassifyListKeyCommand(vkDelete, #0, [ssCtrl]),
     'ctrl+del not a list cmd');
+  Assert.AreEqual(cDlgCmdClearList, ClassifyListKeyCommand(vkDelete, #0, [ssShift]),
+    'shift+del clears the list');
 end;
 
 procedure TTestDialogInputRouting.DropHoverAfterScrollBarClickSteps;

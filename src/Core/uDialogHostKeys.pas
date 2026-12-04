@@ -122,7 +122,8 @@ function ListSelectedIndexAfterNavKey(ASelected, ALast, AViewH: Integer;
   AKey: Word; APageScroll: Boolean): Integer;
 
 /// <summary>Key-command id for a list with KeyCommands, or '' when the chord
-/// is not a list command. Does not cover Del-as-Delete-button.</summary>
+/// is not a list command (Shift+Del gives cDlgCmdClearList). Does not cover
+/// Del-as-Delete-button.</summary>
 function ClassifyListKeyCommand(AKey: Word; AKeyChar: Char;
   AShift: TShiftState): string;
 
@@ -391,6 +392,9 @@ begin
     Exit('up');
   if K.MatchesAny(vkDown, [ssCtrl], [ssShift, ssAlt]) then
     Exit('down');
+  if AShift * [ssShift, ssCtrl, ssAlt] = [ssShift] then
+    if AKey = vkDelete then
+      Exit(cDlgCmdClearList);
   if AShift * [ssShift, ssCtrl, ssAlt] = [] then
     case AKey of
       vkDelete: Exit('delete');

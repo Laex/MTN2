@@ -3,7 +3,7 @@
 | Taste | Aktion |
 | --- | --- |
 | Alt+F7 | Dateien suchen (Maske, Inhalt, Unterordner, Groß-/Kleinschreibung, ganze Wörter, reguläre Ausdrücke) |
-| Ctrl+I | Panel-Filter: ein Dialog mit einer Liste fertiger Filter und einer Zeile für die eigene Maske; Enter oder ein Doppelklick auf die Liste wendet den Filter an, Löschen entfernt ihn |
+| Ctrl+I | Panel-Filter: ein Dialog mit einer Liste fertiger Filter und einer Zeile für die eigene Maske; Enter oder ein Doppelklick auf die Liste wendet den Filter an, Löschen entfernt ihn; Entf in der Liste löscht eine zuletzt benutzte Maske, Umschalt+Entf alle; in Plugin-Listen (Dienste, Prozesse) wird ein Wort ohne * und ? überall in der Zeile gefunden |
 | Ctrl+B | flache Ansicht: alle Dateien des Teilbaums in einer Liste |
 | Alt+Buchstabe | Schnellsuche nach Name |
 

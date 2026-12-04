@@ -6,6 +6,23 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.14.12 – 2026-12-04
+
+### New
+
+- In the panel filter dialog (Ctrl+I), Del removes the selected recent mask from the list and Shift+Del all recent masks; the ready-made filters stay.
+- In the plugin manager, Del removes the selected plugin after a confirmation, like the Remove button.
+
+### Changed
+
+- The panel filter in plugin lists (services, processes) finds a word without `*` and `?` anywhere in the row: `Microsoft` finds every service whose display name contains it.
+
+### Fixed
+
+- Del in the plugin manager no longer closes it and drops the plugins switched on or off there.
+- A filter set in the service or process list is dropped when the panel goes back to the disk and no longer hides every file.
+- Each panel keeps its own filter: the filter dialog shows the mask of the current panel, and "(no filter)" clears that panel's filter.
+
 ## Dev v0.5.14.11 – 2026-12-03
 
 ### Changed

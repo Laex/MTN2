@@ -1,7 +1,8 @@
 unit TestPanelFilterDialog;
 
 { Panel filter dialog: a list of ready-made filters, a line for a custom mask
-  and the OK / Clear / Cancel buttons. }
+  and the OK / Clear / Cancel buttons. Del in the list removes a recent mask,
+  Shift+Del all of them. }
 
 interface
 
@@ -14,6 +15,9 @@ type
   public
     [Test] procedure ListAndMaskLineAreFilled;
     [Test] procedure ButtonsAreThere;
+    [Test] procedure ListSendsKeyCommands;
+    [Test] procedure RecentMasksComeFirstWithoutRepeats;
+    [Test] procedure HistoryShowsAtMostEightMasks;
   end;
 
 implementation
@@ -53,6 +57,47 @@ begin
   finally
     Host.Free;
   end;
+end;
+
+procedure TTestPanelFilterDialog.ListSendsKeyCommands;
+var
+  Host: TDialogHost;
+begin
+  Host := TDialogHost.Create(nil);
+  try
+    Host.Open(BuildPanelFilterDialog(['(no filter)'], ''),
+      procedure(const AId, AValues: string)
+      begin
+      end);
+    Assert.IsTrue(Host.GetControl(ControlIndex(Host, 'presets')).KeyCommands,
+      'Del and Shift+Del in the list reach the window as commands');
+  finally
+    Host.Free;
+  end;
+end;
+
+procedure TTestPanelFilterDialog.RecentMasksComeFirstWithoutRepeats;
+var
+  Masks: TArray<string>;
+  HistoryCount: Integer;
+begin
+  Masks := PanelFilterMasks(['*.log', '', '*.TXT', '*.log'], ['*.txt', '*.exe'], HistoryCount);
+  Assert.AreEqual(4, Integer(Length(Masks)), 'no filter, two recent masks, one stock mask');
+  Assert.AreEqual('', Masks[0], 'the first row clears the filter');
+  Assert.AreEqual('*.log', Masks[1]);
+  Assert.AreEqual('*.TXT', Masks[2]);
+  Assert.AreEqual('*.exe', Masks[3], 'a stock mask already in the history is not repeated');
+  Assert.AreEqual(2, HistoryCount, 'only the recent masks can be deleted');
+end;
+
+procedure TTestPanelFilterDialog.HistoryShowsAtMostEightMasks;
+var
+  Masks: TArray<string>;
+  HistoryCount: Integer;
+begin
+  Masks := PanelFilterMasks(['1', '2', '3', '4', '5', '6', '7', '8', '9'], [], HistoryCount);
+  Assert.AreEqual(8, HistoryCount);
+  Assert.AreEqual('8', Masks[High(Masks)]);
 end;
 
 procedure TTestPanelFilterDialog.ButtonsAreThere;

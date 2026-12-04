@@ -18,6 +18,7 @@
       "type": "list",
       "id": "presets",
       "selected": 0,
+      "keycommands": true,
       "items": [
         "(no filter)"
       ],

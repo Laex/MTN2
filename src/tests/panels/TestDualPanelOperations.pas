@@ -513,9 +513,13 @@ begin
   Assert.AreEqual(Ord(plcInfo), Ord(ClassifyPluginListCommand('info')), 'info');
   Assert.AreEqual(Ord(plcAdd), Ord(ClassifyPluginListCommand('add')), 'add');
   Assert.AreEqual(Ord(plcRemove), Ord(ClassifyPluginListCommand('remove')), 'remove');
+  Assert.AreEqual(Ord(plcRemove), Ord(ClassifyPluginListCommand('delete')),
+    'Del removes the plugin like the Remove button');
   Assert.AreEqual(Ord(plcSettings), Ord(ClassifyPluginListCommand('settings')), 'settings');
   Assert.AreEqual(Ord(plcPermissions), Ord(ClassifyPluginListCommand('permissions')), 'perm');
   Assert.AreEqual(Ord(plcToggle), Ord(ClassifyPluginListCommand('toggle')), 'toggle');
+  Assert.AreEqual(Ord(plcNone), Ord(ClassifyPluginListCommand('clearall')),
+    'Shift+Del keeps the plugin list open');
 end;
 
 initialization

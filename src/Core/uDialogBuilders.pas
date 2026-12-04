@@ -26,6 +26,12 @@ function BuildInputDialog(const ATitle, APrompt, AValue: string): TDialogDeclara
 /// is "no filter"), ACurrentMask goes into the custom mask line.</summary>
 function BuildPanelFilterDialog(const AItems: TArray<string>;
   const ACurrentMask: string): TDialogDeclaration;
+/// <summary>The masks behind the rows of the panel filter list: '' (no filter)
+/// first, then up to eight non-blank masks of ARecent, then the masks of AStock
+/// not listed yet (case is ignored). AHistoryCount is how many rows after the
+/// first come from ARecent - the ones Del and Shift+Del may remove.</summary>
+function PanelFilterMasks(const ARecent, AStock: TArray<string>;
+  out AHistoryCount: Integer): TArray<string>;
 function BuildSelectMaskDialog(const ATitle, APrompt, AValue: string;
   ASelectFolders: Boolean): TDialogDeclaration;
 /// <summary>Mask groups: AItems are the list rows, ASelected the row to select,
@@ -438,6 +444,41 @@ begin
   RequireDialogResource(cResDialogPanelFilter, Result);
   DialogSetListItems(Result, 'presets', AItems, 0);
   DialogSetInputValue(Result, 'mask', ACurrentMask);
+end;
+
+function PanelFilterMasks(const ARecent, AStock: TArray<string>;
+  out AHistoryCount: Integer): TArray<string>;
+const
+  cMaxRecent = 8;
+
+  function Add(var AMasks: TArray<string>; const AMask: string): Boolean;
+  var
+    J: Integer;
+  begin
+    Result := False;
+    if Trim(AMask) = '' then
+      Exit;
+    for J := 1 to High(AMasks) do
+      if SameText(AMasks[J], AMask) then
+        Exit;
+    AMasks := AMasks + [AMask];
+    Result := True;
+  end;
+
+var
+  Mask: string;
+begin
+  Result := [''];
+  AHistoryCount := 0;
+  for Mask in ARecent do
+  begin
+    if AHistoryCount >= cMaxRecent then
+      Break;
+    if Add(Result, Mask) then
+      Inc(AHistoryCount);
+  end;
+  for Mask in AStock do
+    Add(Result, Mask);
 end;
 
 function BuildArchivePasswordDialog(const AArchiveName, APrompt: string): TDialogDeclaration;

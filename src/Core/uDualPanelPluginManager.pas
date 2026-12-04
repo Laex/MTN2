@@ -277,6 +277,8 @@ var
 begin
   Result := True;
   Kind := ClassifyPluginListCommand(AControlId);
+  if Kind = plcNone then
+    Exit;
   if Kind = plcDismiss then
   begin
     // OK applies the pending on/off choices; Cancel, Esc and the close box drop them.

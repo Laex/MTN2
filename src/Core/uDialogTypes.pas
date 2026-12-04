@@ -221,6 +221,9 @@ const
   /// <summary>Overwrite prompt: open both files in the diff viewer.</summary>
   cDlgCmdCompare = 'compare';
   cDlgCmdDelete = 'delete';
+  /// <summary>Shift+Del in a list with KeyCommands: remove every entry the
+  /// list owner allows to remove.</summary>
+  cDlgCmdClearList = 'clearall';
   cDlgCmdRetry = 'retry';
   /// <summary>Error prompt: repeat the rest of the job with administrator rights.</summary>
   cDlgCmdElevate = 'elevate';
