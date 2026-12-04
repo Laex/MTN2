@@ -6,59 +6,14 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## v0.5.15 – 2026-12-04
+
 ### New
 
 - The border between the panels can be dragged with the mouse to give one panel more width; Ctrl+Alt+Left and Ctrl+Alt+Right move it one column at a time; Ctrl+Num5 (with Num Lock on or off) or Commands, Equal panel widths gives both the same width again. Each workspace tab keeps its own widths, also after a restart.
-
-### Changed
-
-- The Plugins menu follows the panels: git commands are shown only in a folder of a git repository, service and process commands only in the service and process lists, Docker container commands only in the Docker list, the line filter only in the viewer and the editor; commands for files (checksums, archives, renaming, splitting, list export) only in file panels, and descriptions, folder thumbnails and the duplicate search only in a folder on disk. The line with the plugin's name stays, so a loaded plugin is always visible. The keys of such commands do nothing outside their place, and the command palette leaves them out there too. Plugins mark this in `plugin.json` with the `when` keys `dirHas`, `scheme` and `panel`.
-- The Files menu follows the kind of panel too: in plugin lists it leaves out attributes, links, archives, the Windows context menu and running programs, and Restore from Recycle Bin is shown only in the Recycle Bin. View, Edit, Copy, Move, Make directory and Delete stay in place and turn gray where a plugin turned off their F-key; the menu could run them there before. The rarely changing file actions form a group of their own after Delete.
-- A new Go menu between Edit and Commands holds file search, folder histories, the hotlist, drive root, Recycle Bin, SSH connections and workspaces; the Commands menu keeps folder comparison and synchronization, the user menu, panel view, the command line and console. The Edit, Options and ≡ menus are grouped by purpose. Edit: undo, clipboard, search, display modes, line operations, bookmarks. Options: appearance, then behavior; File associations moves there from the Commands menu. The ≡ menu starts with the help and the command palette. Keys and item letters stay the same.
-- In a window too narrow for the whole menu bar, the menu titles are set closer together so that every menu stays on the bar.
-
-### Fixed
-
-- Deleting inside an archive or in plugin lists (processes, services, remote folders) asks about deleting for good instead of offering to move the item to the Recycle Bin, which does not exist there.
-- The Workspace and Clear workspace commands of the Go menu are hidden in the viewer, the editor and the terminal. There Workspace did nothing, and Clear workspace removed every link without showing the panel.
-
-## Dev v0.5.14.13 – 2026-12-04
-
-### New
-
 - Service list (Windows): an optional Description column.
-
-### Changed
-
-- The panel filter in plugin lists also checks the plugin's columns, hidden ones included: in the service list a word finds services by their description, account or file path.
-
-## Dev v0.5.14.12 – 2026-12-04
-
-### New
-
 - In the panel filter dialog (Ctrl+I), Del removes the selected recent mask from the list and Shift+Del all recent masks; the ready-made filters stay.
 - In the plugin manager, Del removes the selected plugin after a confirmation, like the Remove button.
-
-### Changed
-
-- The panel filter in plugin lists (services, processes) finds a word without `*` and `?` anywhere in the row: `Microsoft` finds every service whose display name contains it.
-
-### Fixed
-
-- Del in the plugin manager no longer closes it and drops the plugins switched on or off there.
-- A filter set in the service or process list is dropped when the panel goes back to the disk and no longer hides every file.
-- Each panel keeps its own filter: the filter dialog shows the mask of the current panel, and "(no filter)" clears that panel's filter.
-
-## Dev v0.5.14.11 – 2026-12-03
-
-### Changed
-
-- F1 in a panel opened by a plugin (network connections, Temporary panel and others) shows that plugin's own help page with its keys, when the plugin ships one.
-
-## Dev v0.5.14.10 – 2026-12-02
-
-### New
-
 - Ctrl+Alt+F5, Ctrl+Alt+F9 and Ctrl+Alt+F10 start, stop and restart the service under the cursor in the service list.
 - The process list opens with memory, start time, PID, priority and thread count columns, and the service list with state, start type and PID, instead of the empty size and date columns.
 - Quick View (Ctrl+Q) in the process and service lists shows the details of the item under the cursor.
@@ -67,8 +22,23 @@ This file describes what changes for the user from version to version: new featu
 - F3 on a process also shows its owner, its services and its TCP/UDP endpoints; F3 on a service shows the services that depend on it, and on Linux the last lines of its journal.
 - The function bar names plugin commands bound to letter chords (such as Ctrl+Alt+H for checksums) while their modifiers are held, and no longer offers the Recycle Bin on the process and service lists.
 
+### Changed
+
+- The Plugins menu follows the panels: git commands are shown only in a folder of a git repository, service and process commands only in the service and process lists, Docker container commands only in the Docker list, the line filter only in the viewer and the editor; commands for files (checksums, archives, renaming, splitting, list export) only in file panels, and descriptions, folder thumbnails and the duplicate search only in a folder on disk. The line with the plugin's name stays, so a loaded plugin is always visible. The keys of such commands do nothing outside their place, and the command palette leaves them out there too. Plugins mark this in `plugin.json` with the `when` keys `dirHas`, `scheme` and `panel`.
+- The Files menu follows the kind of panel too: in plugin lists it leaves out attributes, links, archives, the Windows context menu and running programs, and Restore from Recycle Bin is shown only in the Recycle Bin. View, Edit, Copy, Move, Make directory and Delete stay in place and turn gray where a plugin turned off their F-key; the menu could run them there before. The rarely changing file actions form a group of their own after Delete.
+- A new Go menu between Edit and Commands holds file search, folder histories, the hotlist, drive root, Recycle Bin, SSH connections and workspaces; the Commands menu keeps folder comparison and synchronization, the user menu, panel view, the command line and console. The Edit, Options and ≡ menus are grouped by purpose. Edit: undo, clipboard, search, display modes, line operations, bookmarks. Options: appearance, then behavior; File associations moves there from the Commands menu. The ≡ menu starts with the help and the command palette. Keys and item letters stay the same.
+- In a window too narrow for the whole menu bar, the menu titles are set closer together so that every menu stays on the bar.
+- The panel filter in plugin lists also checks the plugin's columns, hidden ones included: in the service list a word finds services by their description, account or file path.
+- The panel filter in plugin lists (services, processes) finds a word without `*` and `?` anywhere in the row: `Microsoft` finds every service whose display name contains it.
+- F1 in a panel opened by a plugin (network connections, Temporary panel and others) shows that plugin's own help page with its keys, when the plugin ships one.
+
 ### Fixed
 
+- Deleting inside an archive or in plugin lists (processes, services, remote folders) asks about deleting for good instead of offering to move the item to the Recycle Bin, which does not exist there.
+- The Workspace and Clear workspace commands of the Go menu are hidden in the viewer, the editor and the terminal. There Workspace did nothing, and Clear workspace removed every link without showing the panel.
+- Del in the plugin manager no longer closes it and drops the plugins switched on or off there.
+- A filter set in the service or process list is dropped when the panel goes back to the disk and no longer hides every file.
+- Each panel keeps its own filter: the filter dialog shows the mask of the current panel, and "(no filter)" clears that panel's filter.
 - `..` in the Temporary panel, a plugin's root or Workspace, opened one from another, leads back to the folder the chain started in instead of bouncing between those panels.
 - Alt+F7 in a list that is not a folder on disk (processes, services) filters the rows shown instead of failing with "No search path".
 - The process list names PID 0 "System Idle Process" instead of "[System Process]".
@@ -78,11 +48,6 @@ This file describes what changes for the user from version to version: new featu
 - A click in Quick View that shows text gives it the keyboard instead of turning it into a file panel, and the details of a process or service wrap at the edge of the panel.
 - Delete does nothing in the service list, where F8 is already disabled, instead of offering to move a service to the Recycle Bin.
 - The user menu (F2) no longer passes the names of rows from such lists, archives or search results to programs as file names.
-
-## Dev v0.5.14.1 – 2026-12-01
-
-### Fixed
-
 - Between plugins of equal priority, the one higher in the Plugins window is asked first, whichever was loaded first: a viewer that was opened from its menu item no longer takes files ahead of a plugin listed above it. Ctrl+Up and Ctrl+Down apply at once instead of from the next start.
 
 ## v0.5.14 – 2026-12-01
