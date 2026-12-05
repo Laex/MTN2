@@ -78,15 +78,19 @@ begin
     GSkipReason := '';
 end;
 
+procedure RequirePlugin;
+begin
+  if GSkipReason <> '' then
+    Assert.Pass('SKIP: ' + GSkipReason);
+  Assert.IsTrue(GLoaded, 'the highlighting plugin loads');
+end;
+
 { TTestHighlightPlugin }
 
 procedure TTestHighlightPlugin.Setup;
 begin
   if not GLoaded then
     LoadPlugin;
-  if GSkipReason <> '' then
-    Assert.Pass('SKIP: ' + GSkipReason);
-  Assert.IsTrue(GLoaded, 'the highlighting plugin loads');
 end;
 
 procedure TTestHighlightPlugin.TearDown;
@@ -95,6 +99,7 @@ end;
 
 procedure TTestHighlightPlugin.TestLanguagesAreFoundByFileName;
 begin
+  RequirePlugin;
   Assert.IsTrue(HighlighterForFile('D:\src\main.rs') <> 0, 'Rust');
   Assert.IsTrue(HighlighterForFile('unit1.pas') <> 0, 'Pascal');
   Assert.IsTrue(HighlighterForFile('C:\w\Makefile') <> 0, 'a whole file name');
@@ -122,6 +127,7 @@ var
   end;
 
 begin
+  RequirePlugin;
   Id := HighlighterForFile('notes.txt');
   Assert.IsTrue(HighlightLineState(Id, cLine, 0, Spans, State), 'the line is colored');
   Assert.AreEqual<Integer>(0, State, 'plain text carries no state');
@@ -142,6 +148,7 @@ var
   HasCode: Boolean;
   PlainSpans: THighlightSpans;
 begin
+  RequirePlugin;
   Id := HighlighterForFile('x.rs');
   Assert.IsTrue(HighlightLineState(Id, 'let a = 1; /* start', 0, Spans, State1), 'first line');
   Assert.IsTrue(State1 > 0, 'the open comment is a state of its own');
@@ -171,6 +178,7 @@ var
   Id, StateOut, PlainState: Integer;
   Get: TFunc<Integer, string>;
 begin
+  RequirePlugin;
   Id := HighlighterForFile('x.rs');
   Lines := ['/* open', 'inside', 'let x = 1;'];
   Get := function(AIndex: Integer): string
@@ -204,6 +212,7 @@ var
   Get: TFunc<Integer, string>;
   Watch: TStopwatch;
 begin
+  RequirePlugin;
   // A real source file of the project: Pascal, thousands of lines.
   Lines := TFile.ReadAllLines(ExpandFileName(TPath.Combine(ExtractFilePath(ParamStr(0)),
     NativePath('../../Core/uDialogHost.pas'))));
@@ -228,6 +237,7 @@ var
   M: TPluginManifest;
   Dir: string;
 begin
+  RequirePlugin;
   Dir := ExpandFileName(TPath.Combine(ExtractFilePath(ParamStr(0)),
     NativePath('../../plugins/mtn.highlight')));
   Assert.IsTrue(TryReadPluginManifest(Dir, M), 'the manifest reads');
@@ -241,6 +251,7 @@ procedure TTestHighlightPlugin.TestFirstFileOfALanguageLoadsThePlugin;
 var
   Root: string;
 begin
+  RequirePlugin;
   PluginLoader.UnloadAll;
   Root := TPath.Combine(ExtractFilePath(ParamStr(0)), 'plugins-hl-test');
   try
@@ -264,6 +275,7 @@ end;
 
 procedure TTestHighlightPlugin.TestUnloadedPluginColorsNothing;
 begin
+  RequirePlugin;
   PluginLoader.UnloadAll;
   Assert.AreEqual<Integer>(0, HighlighterForFile('x.rs'), 'unloading drops the languages');
   GLoaded := False;
