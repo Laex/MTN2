@@ -6,6 +6,8 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.15.2 – 2026-12-06
+
 ### New
 
 - Links can be relative, as in Midnight Commander, so that they still resolve when the tree is seen from another root (chroot, jails, a copied or mounted folder). The Create link dialog has a checkbox to write the target relative to the link folder; Alt+Shift+F6 (Files, Edit link) changes the target of the link under the cursor, with buttons that turn it relative or absolute; Files, Make links relative and Make links absolute rewrite all marked links at once. A junction keeps an absolute target.

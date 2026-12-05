@@ -31,6 +31,24 @@ if (-not (Test-Path $RsVars)) {
     throw "rsvars.bat not found: $RsVars"
 }
 
+$ExeCandidates = @(
+    [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\bin\win64\MTN2.exe')),
+    [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "$Platform\$Config\MTN2.exe"))
+)
+
+$WasRunning = $false
+$RunningProcs = @(Get-Process -Name 'MTN2' -ErrorAction SilentlyContinue | Where-Object {
+    $_.Path -and ($ExeCandidates -contains [System.IO.Path]::GetFullPath($_.Path))
+})
+if ($RunningProcs.Count -gt 0) {
+    $WasRunning = $true
+    foreach ($Proc in $RunningProcs) {
+        Write-Host "Stopping running MTN2.exe (PID $($Proc.Id))..."
+        Stop-Process -Id $Proc.Id -Force
+        $Proc.WaitForExit(5000) | Out-Null
+    }
+}
+
 # MTN2.res: the icon (msbuild adds the version info); MTN2.dres: every embedded asset.
 $BuildResources = Join-Path $PSScriptRoot 'tools\build-resources.ps1'
 & $BuildResources -Rc $Rc -Out (Join-Path $PSScriptRoot 'MTN2.res')
@@ -64,10 +82,6 @@ call "$RsVars" && msbuild "$Project" /p:Config=$Config /p:Platform=$Platform $Ve
 cmd /c $Cmd
 if ($LASTEXITCODE -ne 0) { throw "msbuild failed with $LASTEXITCODE" }
 
-$ExeCandidates = @(
-    (Join-Path $PSScriptRoot "..\bin\win64\MTN2.exe"),
-    (Join-Path $PSScriptRoot "$Platform\$Config\MTN2.exe")
-)
 $Exe = $ExeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $Exe) {
     throw "Output not found. Tried: $($ExeCandidates -join ', ')"
@@ -241,3 +255,8 @@ foreach ($Doc in 'CHANGELOG.md', 'CHANGELOG.ru.md', 'THIRD-PARTY.md', 'LICENSE')
 }
 
 Write-Host "OK: $Exe"
+
+if ($WasRunning) {
+    Write-Host "Starting $Exe..."
+    Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe -Parent) -WindowStyle Normal
+}
