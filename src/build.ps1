@@ -133,6 +133,10 @@ call "$RsVars" && dcc64 -B $PluginSwitches -U"$CoreDir;$SaversSrc;$SaversSrc\sha
     }
 
     if (Test-Path (Join-Path $Src 'Cargo.toml')) {
+        if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+            $CargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
+            if (Test-Path (Join-Path $CargoBin 'cargo.exe')) { $env:PATH = "$CargoBin;$env:PATH" }
+        }
         $Cargo = Get-Command cargo -ErrorAction SilentlyContinue
         if ($Cargo) {
             Push-Location $Src

@@ -110,6 +110,10 @@ if ($Groups | Where-Object Name -eq 'plugins') {
     # src\tests\dcu is src\tests -- point it at the fetched copy explicitly.
     $WasmtimeDll = Join-Path $Src 'tools\wasmtime\wasmtime.dll'
     if (Test-Path $WasmtimeDll) { $env:MTN2_WASMTIME_DLL = $WasmtimeDll }
+    if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+        $CargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
+        if (Test-Path (Join-Path $CargoBin 'cargo.exe')) { $env:PATH = "$CargoBin;$env:PATH" }
+    }
     if (Get-Command cargo -ErrorAction SilentlyContinue) {
         foreach ($Plugin in @(@('mtn.ws', 'mtn_ws'), @('mtn.highlight', 'mtn_highlight'))) {
             $PluginSrc = Join-Path $Src "plugins\$($Plugin[0])"
