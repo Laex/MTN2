@@ -141,6 +141,7 @@ var
   Item: TDriveItem;
   I, At: Integer;
   Scheme, Caption: string;
+  SamePlace: Boolean;
 begin
   Result := False;
   Item.PluginId := Trim(APluginId);
@@ -168,13 +169,27 @@ begin
   end;
   I := IndexOf(Item.PluginId, Item.ItemId);
   if I >= 0 then
-    FItems.Delete(I)
-  else if FItems.Count >= cMaxDriveItems then
-    Exit;
-  // Insert after the last item whose priority is not above the new one.
-  At := FItems.Count;
-  while (At > 0) and (FItems[At - 1].Priority > Item.Priority) do
-    Dec(At);
+  begin
+    // Same priority goes back into the hole the delete left. Appending it
+    // would exchange it with the entries registered beside it.
+    SamePlace := FItems[I].Priority = Item.Priority;
+    FItems.Delete(I);
+  end
+  else
+  begin
+    SamePlace := False;
+    if FItems.Count >= cMaxDriveItems then
+      Exit;
+  end;
+  if SamePlace then
+    At := I
+  else
+  begin
+    // After every entry whose priority is not higher.
+    At := FItems.Count;
+    while (At > 0) and (FItems[At - 1].Priority > Item.Priority) do
+      Dec(At);
+  end;
   FItems.Insert(At, Item);
   NotifyPluginChromeChanged;
   Result := True;

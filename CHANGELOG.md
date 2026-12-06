@@ -9,6 +9,7 @@ This file describes what changes for the user from version to version: new featu
 ### Fixed
 
 - Copying and moving into a folder that is not on a local disk (rclone and other such folders) asks before replacing a file or folder that already has that name.
+- In the Change Drive dialog, plugin entries that share a priority stay in place when one of them is chosen.
 
 ## Dev v0.5.15.5 – 2026-12-06
 

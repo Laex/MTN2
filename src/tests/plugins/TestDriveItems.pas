@@ -11,6 +11,7 @@ type
   public
     [Test] procedure TestItemsKeepPriorityOrderThenRegistrationOrder;
     [Test] procedure TestRepeatedRegistrationReplacesTheItem;
+    [Test] procedure TestReplacingAnItemKeepsItsPlaceAmongEquals;
     [Test] procedure TestInvalidItemsAreRefused;
     [Test] procedure TestAtMostFiveItemsAreAccepted;
     [Test] procedure TestUnregisterDropsThePluginItems;
@@ -64,6 +65,27 @@ begin
     Assert.IsTrue(Length(Items) = 1);
     Assert.AreEqual('Second', Items[0].Caption);
     Assert.AreEqual('xa:///root', Items[0].Uri);
+  finally
+    Clean;
+  end;
+end;
+
+procedure TTestDriveItems.TestReplacingAnItemKeepsItsPlaceAmongEquals;
+var
+  Items: TArray<TDriveItem>;
+begin
+  try
+    Assert.IsTrue(DriveItems.RegisterItem('t.a', 'rclone', 'Rclone', 'rclone:///', 125));
+    Assert.IsTrue(DriveItems.RegisterItem('t.b', 'adb', 'Android', 'adb:///', 125));
+    Assert.IsTrue(DriveItems.RegisterItem('t.a', 'rclone', 'Rclone', 'rclone:///', 125));
+    Items := DriveItems.Items;
+    Assert.IsTrue(Length(Items) = 2);
+    Assert.AreEqual('Rclone', Items[0].Caption);
+    Assert.AreEqual('Android', Items[1].Caption);
+    Assert.IsTrue(DriveItems.RegisterItem('t.a', 'rclone', 'Rclone', 'rclone:///', 200));
+    Items := DriveItems.Items;
+    Assert.AreEqual('Android', Items[0].Caption, 'a new priority moves the entry');
+    Assert.AreEqual('Rclone', Items[1].Caption);
   finally
     Clean;
   end;
