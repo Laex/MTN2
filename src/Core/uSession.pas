@@ -139,6 +139,9 @@ type
     /// <summary>Space on an empty command line toggles the selection and moves down, like Insert.</summary>
     SpaceSelects: Boolean;
     VimKeys: Boolean;
+    /// <summary>Enter opens a registered file type with the OS program
+    /// (see TDisplaySettings.ShellOpenRegistered).</summary>
+    ShellOpenRegistered: Boolean;
     /// <summary>Typing on a file panel keeps the focus there (see TDisplaySettings).</summary>
     KeepPanelFocus: Boolean;
     /// <summary>Ctrl+Enter keeps the focus on the panel (see TDisplaySettings).</summary>
@@ -698,6 +701,7 @@ begin
       Root.AddPair('driveToOtherFolder', TJSONBool.Create(ASession.DriveToOtherFolder));
       Root.AddPair('spaceSelects', TJSONBool.Create(ASession.SpaceSelects));
       Root.AddPair('vimKeys', TJSONBool.Create(ASession.VimKeys));
+      Root.AddPair('shellOpenRegistered', TJSONBool.Create(ASession.ShellOpenRegistered));
       Root.AddPair('keepPanelFocus', TJSONBool.Create(ASession.KeepPanelFocus));
       Root.AddPair('ctrlEnterKeepFocus', TJSONBool.Create(ASession.CtrlEnterKeepFocus));
       Root.AddPair('stickyQuickSearch', TJSONBool.Create(ASession.StickyQuickSearch));
@@ -810,6 +814,7 @@ begin
   ASession.DriveToOtherFolder := False;
   ASession.SpaceSelects := False;
   ASession.VimKeys := False;
+  ASession.ShellOpenRegistered := False;
   ASession.KeepPanelFocus := False;
   ASession.CtrlEnterKeepFocus := False;
   ASession.StickyQuickSearch := False;
@@ -946,6 +951,7 @@ begin
       ASession.DriveToOtherFolder := JsonBool(Root, 'driveToOtherFolder', False);
       ASession.SpaceSelects := JsonBool(Root, 'spaceSelects', False);
       ASession.VimKeys := JsonBool(Root, 'vimKeys', False);
+      ASession.ShellOpenRegistered := JsonBool(Root, 'shellOpenRegistered', False);
       ASession.KeepPanelFocus := JsonBool(Root, 'keepPanelFocus', False);
       ASession.CtrlEnterKeepFocus := JsonBool(Root, 'ctrlEnterKeepFocus', False);
       ASession.StickyQuickSearch := JsonBool(Root, 'stickyQuickSearch', False);

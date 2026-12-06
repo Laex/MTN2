@@ -1720,6 +1720,7 @@ begin
   Result.DriveToOtherFolder := FDualPanel.DriveToOtherFolder;
   Result.SpaceSelects := FDualPanel.SpaceSelects;
   Result.VimKeys := FDualPanel.VimKeys;
+  Result.ShellOpenRegistered := FDualPanel.ShellOpenRegistered;
   Result.KeepPanelFocus := FDualPanel.KeepPanelFocus;
   Result.CtrlEnterKeepFocus := FDualPanel.CtrlEnterKeepFocus;
   Result.StickyQuickSearch := FDualPanel.StickyQuickSearch;
@@ -1809,6 +1810,7 @@ begin
   FSession.DriveToOtherFolder := ASettings.DriveToOtherFolder;
   FSession.SpaceSelects := ASettings.SpaceSelects;
   FSession.VimKeys := ASettings.VimKeys;
+  FSession.ShellOpenRegistered := ASettings.ShellOpenRegistered;
   FSession.KeepPanelFocus := ASettings.KeepPanelFocus;
   FSession.CtrlEnterKeepFocus := ASettings.CtrlEnterKeepFocus;
   FSession.StickyQuickSearch := ASettings.StickyQuickSearch;
@@ -1821,6 +1823,7 @@ begin
   FDualPanel.DriveToOtherFolder := ASettings.DriveToOtherFolder;
   FDualPanel.SpaceSelects := ASettings.SpaceSelects;
   FDualPanel.VimKeys := ASettings.VimKeys;
+  FDualPanel.ShellOpenRegistered := ASettings.ShellOpenRegistered;
   FDualPanel.KeepPanelFocus := ASettings.KeepPanelFocus;
   FDualPanel.CtrlEnterKeepFocus := ASettings.CtrlEnterKeepFocus;
   FDualPanel.StickyQuickSearch := ASettings.StickyQuickSearch;
@@ -1913,6 +1916,7 @@ begin
   FDualPanel.DriveToOtherFolder := Sess.DriveToOtherFolder;
   FDualPanel.SpaceSelects := Sess.SpaceSelects;
   FDualPanel.VimKeys := Sess.VimKeys;
+  FDualPanel.ShellOpenRegistered := Sess.ShellOpenRegistered;
   FDualPanel.KeepPanelFocus := Sess.KeepPanelFocus;
   FDualPanel.CtrlEnterKeepFocus := Sess.CtrlEnterKeepFocus;
   FDualPanel.StickyQuickSearch := Sess.StickyQuickSearch;
@@ -2117,6 +2121,7 @@ begin
   Sess.DriveToOtherFolder := FDualPanel.DriveToOtherFolder;
   Sess.SpaceSelects := FDualPanel.SpaceSelects;
   Sess.VimKeys := FDualPanel.VimKeys;
+  Sess.ShellOpenRegistered := FDualPanel.ShellOpenRegistered;
   Sess.KeepPanelFocus := FDualPanel.KeepPanelFocus;
   Sess.CtrlEnterKeepFocus := FDualPanel.CtrlEnterKeepFocus;
   Sess.StickyQuickSearch := FDualPanel.StickyQuickSearch;

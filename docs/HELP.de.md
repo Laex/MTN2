@@ -970,6 +970,8 @@ Hintergrundaufträge erscheinen rechts in der Tableiste: eine Plakette pro Auftr
 
 **Ctrl+Alt+Shift+A** – was **Enter** bei Dateien mit einer bestimmten Endung tut: ansehen, bearbeiten, mit dem Windows-Programm öffnen oder einen eigenen Befehl ausführen (`%1` – Pfad zur Datei). In der Liste: **Ins** – hinzufügen, **F2** – bearbeiten, **Del** – löschen.
 
+**Registrierte Dateitypen in der Shell öffnen** (Einstellungen, Verhalten; standardmäßig aus) lässt Enter eine Datei mit dem dafür registrierten Programm öffnen. F3 und F4 bleiben Ansicht und Bearbeitung. Ordner und Archive öffnen sich weiter als Ordner, und eine eigene Zuordnung der Endung gilt vor diesem Kontrollkästchen.
+
 ---
 
 [Inhalt](#inhalt)
@@ -1014,6 +1016,8 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
 **Kontrollfelder für Auswahl und Größen**
 - **„Alles auswählen auch Ordner“** sorgt dafür, dass Shift+Grau + / Shift+Grau − und das Auswählen nach Endung auch Ordner erfassen (standardmäßig nur Dateien, wie in Far).
 - **„Genaue Größe in Bytes anzeigen“** zeigt die Größen in der Panelfußzeile (Summe des Ordners oder der Auswahl, Größe des Elements unter dem Cursor) und in der Statuszeile als genaue Byteanzahl mit der Zifferngruppierung des Systems (`1.234.567`) statt `1.2 M`; passt die Zahl nicht, bleibt die Kurzform. Die Spalte „Größe“ der Dateiliste ändert sich nicht.
+
+**Dateien öffnen.** Das Kontrollkästchen **„Registrierte Dateitypen in der Shell öffnen“** (standardmäßig aus) lässt Enter eine Datei mit dem dafür registrierten Programm öffnen. F3 und F4 bleiben Ansicht und Bearbeitung. Ordner und Archive öffnen sich weiter als Ordner, und eine eigene Zuordnung der Endung gilt vor diesem Kontrollkästchen.
 
 **Vim-Tasten im Panel.** Das Kontrollkästchen **„Vim-Tasten im Panel“** (standardmäßig aus) macht bei leerer Befehlszeile im Panel nutzbar:
 - **j / k** – Cursor abwärts / aufwärts;

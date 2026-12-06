@@ -3,7 +3,10 @@ unit uAssociations;
 { Internal file associations for Enter on a file.
   Directories always navigate; files map to view / edit / shell.
   Shell-preferred media/docs always use the platform open (uShellAssoc);
-  unknown extensions still probe HasShellOpen before Viewer fallback. }
+  unknown extensions still probe HasShellOpen before Viewer fallback.
+  ShellOpenWhenRegistered turns a built-in view or edit into a shell open
+  for an extension the OS can open. The caller applies it only when the
+  setting is on, and only after a user association has had its say. }
 
 interface
 
@@ -21,6 +24,10 @@ type
   );
 
 function ResolveAssociation(const AName: string; AIsDirectory: Boolean): TAssocAction;
+/// <summary>A built-in view or edit becomes a shell open when AHasOpen is
+/// true. Navigate (a folder or an archive) and an action that is already
+/// a shell open stay. A user association is not passed here.</summary>
+function ShellOpenWhenRegistered(AAction: TAssocAction; AHasOpen: Boolean): TAssocAction;
 function AssociationLabel(AAction: TAssocAction): string;
 /// <summary>True for extensions that always launch directly (.exe/.bat/...)
 /// - exported so uUserAssociations.pas can keep this one priority-1 rule
@@ -125,6 +132,14 @@ begin
   if HasShellOpen(Ext) then
     Exit(aaShell);
   Result := aaView;
+end;
+
+function ShellOpenWhenRegistered(AAction: TAssocAction; AHasOpen: Boolean): TAssocAction;
+begin
+  if AHasOpen and ((AAction = aaView) or (AAction = aaEdit)) then
+    Result := aaShell
+  else
+    Result := AAction;
 end;
 
 function AssociationLabel(AAction: TAssocAction): string;

@@ -14,6 +14,7 @@ type
     [Test] procedure TestRuleListManagement;
     [Test] procedure TestRoundTrip;
     [Test] procedure TestResolveWithUserRules;
+    [Test] procedure TestRegisteredShellOpenYieldsToAUserRule;
   end;
 
 implementation
@@ -163,6 +164,34 @@ begin
   Assoc.Clear;
 end;
 
+procedure TestRegisteredShellOpenYieldsToAUserRule;
+var
+  Assoc: TUserAssociations;
+  Cmd: string;
+  Rule: TUserAssocRule;
+begin
+  Assert.AreEqual(Ord(aaEdit), Ord(ShellOpenWhenRegistered(aaEdit, False)),
+    'no handler keeps the built-in editor');
+  Assert.AreEqual(Ord(aaShell), Ord(ShellOpenWhenRegistered(aaEdit, True)),
+    'a registered source file opens in the shell');
+  Assert.AreEqual(Ord(aaShell), Ord(ShellOpenWhenRegistered(aaView, True)),
+    'a registered text file opens in the shell');
+  Assert.AreEqual(Ord(aaNavigate), Ord(ShellOpenWhenRegistered(aaNavigate, True)),
+    'an archive still opens as a folder');
+  Assert.AreEqual(Ord(aaShell), Ord(ShellOpenWhenRegistered(aaShell, True)),
+    'a shell action stays a shell action');
+
+  Assoc := GlobalUserAssociations;
+  Assoc.Clear;
+  Rule.Extension := '.pas';
+  Rule.Action := uaaView;
+  Rule.Command := '';
+  Assoc.AddRule(Rule);
+  Assert.IsTrue(ResolveAssociationWithUserRules('main.pas', False, Cmd, True) = aaView,
+    'a user rule stays ahead of the registered-shell option');
+  Assoc.Clear;
+end;
+
 { TTestUserAssociations }
 
 procedure TTestUserAssociations.SetupFixture;
@@ -188,6 +217,11 @@ end;
 procedure TTestUserAssociations.TestResolveWithUserRules;
 begin
   TestUserAssociations.TestResolveWithUserRules;
+end;
+
+procedure TTestUserAssociations.TestRegisteredShellOpenYieldsToAUserRule;
+begin
+  TestUserAssociations.TestRegisteredShellOpenYieldsToAUserRule;
 end;
 
 initialization

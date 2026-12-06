@@ -10,6 +10,8 @@ unit uUserAssociations;
        via uVfsRegistry, before this unit is even consulted.
     3. User-defined rule for the extension, if any (this unit).
     4. uAssociations.ResolveAssociation's hardcoded table / OS ShellExecute.
+    5. When the caller asks for it, a built-in view or edit of an extension
+       the OS can open becomes a shell open (ShellOpenWhenRegistered).
 
   Persisted as a flat list to <config>\associations.json, following the same
   hand-rolled System.JSON convention as uSession.pas (missing/corrupt file =
@@ -87,9 +89,11 @@ function GlobalUserAssociations: TUserAssociations;
 /// "always launch" executables. ACommand is only meaningful when the result
 /// is aaCommand -- pass it to BuildAssocCommandLine's caller as-is (already
 /// the raw user template; the file path is substituted by the caller since
-/// only it knows the file's URI/local path).</summary>
+/// only it knows the file's URI/local path). When AShellRegistered is true,
+/// a built-in view or edit of an extension the OS can open becomes a shell
+/// open; a user rule still wins.</summary>
 function ResolveAssociationWithUserRules(const AName: string; AIsDirectory: Boolean;
-  out ACommand: string): TAssocAction;
+  out ACommand: string; AShellRegistered: Boolean = False): TAssocAction;
 
 implementation
 
@@ -377,7 +381,7 @@ begin
 end;
 
 function ResolveAssociationWithUserRules(const AName: string; AIsDirectory: Boolean;
-  out ACommand: string): TAssocAction;
+  out ACommand: string; AShellRegistered: Boolean): TAssocAction;
 var
   Ext: string;
   Rule: TUserAssocRule;
@@ -407,6 +411,10 @@ begin
   end;
 
   Result := ResolveAssociation(AName, False);
+  // The setting yields to a user rule (handled above) and to archive
+  // navigation, which ActivateRow decides before this function runs.
+  if AShellRegistered then
+    Result := ShellOpenWhenRegistered(Result, HasShellOpen(Ext));
 end;
 
 initialization

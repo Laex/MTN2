@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.15.5 – 2026-12-06
+
+### New
+
+- Settings, Behavior: "Open registered file types in the shell" (off by default). Enter opens a file in its registered program. F3 and F4 still view and edit; folders, archives and a file association of your own stay as they are.
+
 ## Dev v0.5.15.2 – 2026-12-06
 
 ### New

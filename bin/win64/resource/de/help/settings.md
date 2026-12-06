@@ -39,6 +39,8 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
 - **„Alles auswählen auch Ordner“** sorgt dafür, dass Shift+Grau + / Shift+Grau − und das Auswählen nach Endung auch Ordner erfassen (standardmäßig nur Dateien, wie in Far).
 - **„Genaue Größe in Bytes anzeigen“** zeigt die Größen in der Panelfußzeile (Summe des Ordners oder der Auswahl, Größe des Elements unter dem Cursor) und in der Statuszeile als genaue Byteanzahl mit der Zifferngruppierung des Systems (`1.234.567`) statt `1.2 M`; passt die Zahl nicht, bleibt die Kurzform. Die Spalte „Größe“ der Dateiliste ändert sich nicht.
 
+**Dateien öffnen.** Das Kontrollkästchen **„Registrierte Dateitypen in der Shell öffnen“** (standardmäßig aus) lässt Enter eine Datei mit dem dafür registrierten Programm öffnen. F3 und F4 bleiben Ansicht und Bearbeitung. Ordner und Archive öffnen sich weiter als Ordner, und eine eigene Zuordnung der Endung gilt vor diesem Kontrollkästchen.
+
 **Vim-Tasten im Panel.** Das Kontrollkästchen **„Vim-Tasten im Panel“** (standardmäßig aus) macht bei leerer Befehlszeile im Panel nutzbar:
 - **j / k** – Cursor abwärts / aufwärts;
 - **h** – übergeordneter Ordner; **l** – öffnen;

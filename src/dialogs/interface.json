@@ -3,7 +3,7 @@
   "version": "2.0",
   "title": "Interface",
   "width": 62,
-  "height": 22,
+  "height": 25,
   "children": [
     {
       "type": "tabs",
@@ -367,6 +367,28 @@
       "text": "Drive &change opens the other panel's folder",
       "col": 3,
       "row": 14,
+      "width": 53,
+      "height": 1,
+      "tab": 2
+    },
+    {
+      "type": "label",
+      "text": "Opening files",
+      "id": "grp_open",
+      "group": true,
+      "col": 1,
+      "row": 16,
+      "width": 58,
+      "height": 3,
+      "tab": 2
+    },
+    {
+      "type": "checkbox",
+      "id": "shell_open_registered",
+      "hint": "Enter opens a file with its registered program. F3 and F4 still view and edit. Folders, archives and your own association stay as they are.",
+      "text": "Open registered file types in the shell",
+      "col": 3,
+      "row": 17,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -787,7 +809,7 @@
     {
       "type": "separator",
       "col": 0,
-      "row": 16,
+      "row": 19,
       "width": 60,
       "height": 1
     },
@@ -797,7 +819,7 @@
       "text": "OK",
       "default": true,
       "col": 17,
-      "row": 18,
+      "row": 21,
       "width": 12,
       "height": 1
     },
@@ -807,7 +829,7 @@
       "text": "Cancel",
       "cancel": true,
       "col": 31,
-      "row": 18,
+      "row": 21,
       "width": 12,
       "height": 1
     }

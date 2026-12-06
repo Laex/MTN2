@@ -181,6 +181,10 @@ type
     /// <summary>Space on an empty command line toggles the selection and moves down, like Insert.</summary>
     SpaceSelects: Boolean;
     VimKeys: Boolean;
+    /// <summary>Enter on a file the OS can open uses the shell instead of the
+    /// built-in viewer or editor. Folders, archives and a user association
+    /// are unchanged. Off by default.</summary>
+    ShellOpenRegistered: Boolean;
     /// <summary>Typing on a file panel leaves the focus there; the command line
     /// takes it only on Ctrl+Down or a click.</summary>
     KeepPanelFocus: Boolean;
@@ -476,6 +480,7 @@ begin
   Result.DriveToOtherFolder := False;
   Result.SpaceSelects := False;
   Result.VimKeys := False;
+  Result.ShellOpenRegistered := False;
   Result.KeepPanelFocus := False;
   Result.CtrlEnterKeepFocus := False;
   Result.StickyQuickSearch := False;

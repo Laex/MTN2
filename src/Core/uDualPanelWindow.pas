@@ -206,6 +206,7 @@ type
     FDriveToOtherFolder: Boolean;
     FSpaceSelects: Boolean;
     FVimKeys: Boolean;
+    FShellOpenRegistered: Boolean;
     FKeepPanelFocus: Boolean;
     FCtrlEnterKeepFocus: Boolean;
     /// <summary>Blinking cursor phase: True = cursor shown, False = cursor hidden.</summary>
@@ -1590,6 +1591,8 @@ type
     property SpaceSelects: Boolean read FSpaceSelects write FSpaceSelects;
     /// <summary>h/j/k/l, g/G, / and : move around the panel while the command line is empty.</summary>
     property VimKeys: Boolean read FVimKeys write FVimKeys;
+    /// <summary>See TDisplaySettings.ShellOpenRegistered.</summary>
+    property ShellOpenRegistered: Boolean read FShellOpenRegistered write FShellOpenRegistered;
     /// <summary>Typing on a file panel goes into the command line but leaves
     /// the focus on the panel; the line takes it only on Ctrl+Down or a click.</summary>
     property KeepPanelFocus: Boolean read FKeepPanelFocus write FKeepPanelFocus;
@@ -6763,7 +6766,8 @@ var
     ACommand := '';
     if ARow.URI = '' then
       Exit(aaNone);
-    Result := ResolveAssociationWithUserRules(ARow.Text, False, ACommand);
+    Result := ResolveAssociationWithUserRules(ARow.Text, False, ACommand,
+      FShellOpenRegistered);
   end;
 
 begin

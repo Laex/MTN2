@@ -971,6 +971,8 @@ Background jobs show at the right of the tab bar: one chip per job and a list bu
 
 **Ctrl+Alt+Shift+A** – what **Enter** does for files with a given extension: view, edit, open with the Windows program or a custom command (`%1` – path to the file). In the list: **Ins** – add, **F2** – edit, **Del** – delete.
 
+**Open registered file types in the shell** (Settings, Behavior; off by default) makes Enter open a file in its registered program. F3 and F4 still view and edit. Folders and archives still open as folders, and an association of your own for the extension wins over the box.
+
 ---
 
 [Contents](#contents)
@@ -1017,6 +1019,8 @@ Both items open one **Settings** window. The sections (Font, Text, Display, Wind
 **Selection and size boxes**
 - **“Select all also folders”** makes Shift+Gray + / Shift+Gray − and select by extension take folders too (files only by default, as in Far).
 - **“Show exact size in bytes”** shows the sizes in the panel footer (the totals of the folder or of the selection, the size of the item under the cursor) and in the status line as the exact number of bytes with the system digit grouping (`1,234,567`) instead of `1.2 M`; when the number does not fit, the short form stays. The Size column of the file list does not change.
+
+**Opening files.** The **“Open registered file types in the shell”** box (off by default) makes Enter open a file in its registered program. F3 and F4 still view and edit. Folders and archives still open as folders, and an association of your own for the extension wins over the box.
 
 **Vim keys on the panel.** The **“Vim keys on the panel”** box (off by default) enables these keys on the panel while the command line is empty:
 - **j / k** – cursor down / up;

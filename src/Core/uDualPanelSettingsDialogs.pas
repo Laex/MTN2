@@ -443,6 +443,7 @@ begin
   DialogSetCheckbox(Result, 'drive_other_folder', ACur.DriveToOtherFolder);
   DialogSetCheckbox(Result, 'space_selects', ACur.SpaceSelects);
   DialogSetCheckbox(Result, 'vim_keys', ACur.VimKeys);
+  DialogSetCheckbox(Result, 'shell_open_registered', ACur.ShellOpenRegistered);
   DialogSetCheckbox(Result, 'keep_panel_focus', ACur.KeepPanelFocus);
   DialogSetCheckbox(Result, 'ctrl_enter_keep_focus', ACur.CtrlEnterKeepFocus);
   DialogSetCheckbox(Result, 'sticky_quick_search', ACur.StickyQuickSearch);
@@ -1095,6 +1096,7 @@ begin
   Disp.DriveToOtherFolder := FDialog.GetCheckbox('drive_other_folder');
   Disp.SpaceSelects := FDialog.GetCheckbox('space_selects');
   Disp.VimKeys := FDialog.GetCheckbox('vim_keys');
+  Disp.ShellOpenRegistered := FDialog.GetCheckbox('shell_open_registered');
   Disp.KeepPanelFocus := FDialog.GetCheckbox('keep_panel_focus');
   Disp.CtrlEnterKeepFocus := FDialog.GetCheckbox('ctrl_enter_keep_focus');
   Disp.StickyQuickSearch := FDialog.GetCheckbox('sticky_quick_search');
