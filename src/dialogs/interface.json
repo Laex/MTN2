@@ -3,7 +3,7 @@
   "version": "2.0",
   "title": "Interface",
   "width": 62,
-  "height": 25,
+  "height": 22,
   "children": [
     {
       "type": "tabs",
@@ -261,13 +261,13 @@
     },
     {
       "type": "label",
-      "text": "Menu and mouse",
+      "text": "Menu, mouse, selection and archives",
       "id": "grp_mouse",
       "group": true,
       "col": 1,
       "row": 3,
       "width": 58,
-      "height": 4,
+      "height": 7,
       "tab": 2
     },
     {
@@ -295,23 +295,12 @@
       "tab": 2
     },
     {
-      "type": "label",
-      "text": "Selection and archives",
-      "id": "grp_selection",
-      "group": true,
-      "col": 1,
-      "row": 7,
-      "width": 58,
-      "height": 5,
-      "tab": 2
-    },
-    {
       "type": "checkbox",
       "id": "select_folders",
       "hint": "Select all marks folders too, not only files.",
       "text": "Select all also &folders",
       "col": 3,
-      "row": 8,
+      "row": 6,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -322,7 +311,7 @@
       "hint": "Space marks the file under the cursor and moves down.",
       "text": "Space se&lects files, then moves down",
       "col": 3,
-      "row": 9,
+      "row": 7,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -333,7 +322,7 @@
       "hint": "Shift+F1 puts the archive in the same panel instead of the other one.",
       "text": "Pack to the sam&e panel (Shift+F1)",
       "col": 3,
-      "row": 10,
+      "row": 8,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -344,9 +333,9 @@
       "id": "grp_drives",
       "group": true,
       "col": 1,
-      "row": 12,
+      "row": 11,
       "width": 58,
-      "height": 4,
+      "height": 5,
       "tab": 2
     },
     {
@@ -355,7 +344,7 @@
       "hint": "Backspace in the root of a drive opens the drive menu.",
       "text": "Backspace in a drive root opens the &drive menu",
       "col": 3,
-      "row": 13,
+      "row": 12,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -366,20 +355,9 @@
       "hint": "Choosing a drive opens the other panel's folder when it is on that drive.",
       "text": "Drive &change opens the other panel's folder",
       "col": 3,
-      "row": 14,
+      "row": 13,
       "width": 53,
       "height": 1,
-      "tab": 2
-    },
-    {
-      "type": "label",
-      "text": "Opening files",
-      "id": "grp_open",
-      "group": true,
-      "col": 1,
-      "row": 16,
-      "width": 58,
-      "height": 3,
       "tab": 2
     },
     {
@@ -388,7 +366,7 @@
       "hint": "Enter opens a file with its registered program. F3 and F4 still view and edit. Folders, archives and your own association stay as they are.",
       "text": "Open registered file types in the shell",
       "col": 3,
-      "row": 17,
+      "row": 14,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -809,7 +787,7 @@
     {
       "type": "separator",
       "col": 0,
-      "row": 19,
+      "row": 16,
       "width": 60,
       "height": 1
     },
@@ -819,7 +797,7 @@
       "text": "OK",
       "default": true,
       "col": 17,
-      "row": 21,
+      "row": 18,
       "width": 12,
       "height": 1
     },
@@ -829,7 +807,7 @@
       "text": "Cancel",
       "cancel": true,
       "col": 31,
-      "row": 21,
+      "row": 18,
       "width": 12,
       "height": 1
     }
