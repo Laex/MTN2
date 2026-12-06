@@ -6,8 +6,15 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.15.9 – 2026-12-06
+
+### New
+
+- Ctrl+B again in the flat view opens the folder of the file under the cursor and places the cursor on that file. On .. it returns to the folder the list was opened from, on the same row. In search results (Alt+F7) the view is still reported as unavailable for that location.
+
 ### Fixed
 
+- The flat view (Ctrl+B) of a folder that Everything does not index lists the files with the built-in walk instead of an empty list. A search for a particular mask that matches nothing stays empty.
 - Copying and moving into a folder that is not on a local disk (rclone and other such folders) asks before replacing a file or folder that already has that name.
 - In the Change Drive dialog, plugin entries that share a priority stay in place when one of them is chosen.
 

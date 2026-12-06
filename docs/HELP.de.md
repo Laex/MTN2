@@ -501,7 +501,7 @@ Die erneute Wahl derselben Sortierung kehrt die Richtung um. Der Buchstabe in de
 | --- | --- |
 | Alt+F7 | Dateien suchen (Maske, Inhalt, Unterordner, Groß-/Kleinschreibung, ganze Wörter, reguläre Ausdrücke) |
 | Ctrl+I | Panel-Filter: ein Dialog mit einer Liste fertiger Filter und einer Zeile für die eigene Maske; Enter oder ein Doppelklick auf die Liste wendet den Filter an, Löschen entfernt ihn |
-| Ctrl+B | flache Ansicht: alle Dateien des Teilbaums in einer Liste |
+| Ctrl+B | flache Ansicht: alle Dateien des Teilbaums in einer Liste; erneut der Ordner der Datei unter dem Cursor, auf .. der vorherige Ort |
 | Alt+Buchstabe | Schnellsuche nach Name |
 
 ### Suche über Plugins

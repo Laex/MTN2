@@ -60,9 +60,14 @@ begin
     AJob.ReplyError(-32002, Err);
     Exit;
   end;
-  // A network share is not in the index unless the user added it; an empty answer there
-  // ends the call with an error so the host lists the names with its own walk.
-  if (Length(Items) = 0) and EverythingRootIsRemote(Req.Root) then
+  // An empty answer is the index missing the folder, not a real miss, when the
+  // folder is a network share or the mask keeps every name (a drive Everything
+  // does not watch). The error makes the host list the names with its own walk.
+  // A mask that leaves names out can truly match nothing, so that answer stays.
+  if (Length(Items) = 0) and
+     (EverythingRootIsRemote(Req.Root) or
+      ((Length(Req.Files) = 0) and (Req.Text = '') and
+       EverythingMaskIsEveryName(Req.Mask))) then
   begin
     AJob.ReplyError(-32002, 'the folder is not indexed by Everything');
     Exit;

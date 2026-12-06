@@ -14,10 +14,23 @@ type
     RootPath: string;
     Mask: string;
     Hits: TArray<TFindHit>;
+    /// <summary>True when Ctrl+B opened this list. A second Ctrl+B leaves
+    /// it. An Alt+F7 session leaves the flag clear.</summary>
+    Branch: Boolean;
+    /// <summary>Row that was current in RootPath when the branch opened.
+    /// [..] selects it again.</summary>
+    BranchOriginName: string;
+    /// <summary>Cursor row minus scroll offset in that folder, so [..] can
+    /// put the row back where it was. -1 when it was not recorded.</summary>
+    BranchOriginViewPos: Integer;
   end;
 
 function RegisterFindSession(const ARootPath, AMask: string;
   const AHits: TArray<TFindHit>): string;
+/// <summary>Marks a session opened by Ctrl+B and remembers the row to
+/// return to. Does nothing when the session is already gone.</summary>
+procedure SetFindSessionBranch(const ASessionId, AOriginName: string;
+  AOriginViewPos: Integer);
 function UpdateFindSession(const ASessionId, ARootPath, AMask: string;
   const AHits: TArray<TFindHit>): Boolean;
 function TryGetFindSession(const ASessionId: string;
@@ -70,6 +83,9 @@ begin
     Data.RootPath := ExcludeTrailingPathDelimiter(ARootPath);
     Data.Mask := AMask;
     Data.Hits := AHits;
+    Data.Branch := False;
+    Data.BranchOriginName := '';
+    Data.BranchOriginViewPos := -1;
     GSessions.AddOrSetValue(Result, Data);
   finally
     TMonitor.Exit(GLock);
@@ -88,14 +104,38 @@ begin
   TMonitor.Enter(GLock);
   try
     EnsureStore;
-    if not GSessions.ContainsKey(Id) then
+    // Keep branch-exit fields: only the listing changes. Rebuilding the
+    // record here would drop them and a second Ctrl+B would refuse to leave.
+    if not GSessions.TryGetValue(Id, Data) then
       Exit(False);
-    Data.Id := Id;
     Data.RootPath := ExcludeTrailingPathDelimiter(ARootPath);
     Data.Mask := AMask;
     Data.Hits := AHits;
     GSessions.AddOrSetValue(Id, Data);
     Result := True;
+  finally
+    TMonitor.Exit(GLock);
+  end;
+end;
+
+procedure SetFindSessionBranch(const ASessionId, AOriginName: string;
+  AOriginViewPos: Integer);
+var
+  Id: string;
+  Data: TFindSessionData;
+begin
+  Id := Trim(ASessionId);
+  if Id = '' then
+    Exit;
+  TMonitor.Enter(GLock);
+  try
+    EnsureStore;
+    if not GSessions.TryGetValue(Id, Data) then
+      Exit;
+    Data.Branch := True;
+    Data.BranchOriginName := AOriginName;
+    Data.BranchOriginViewPos := AOriginViewPos;
+    GSessions.AddOrSetValue(Id, Data);
   finally
     TMonitor.Exit(GLock);
   end;

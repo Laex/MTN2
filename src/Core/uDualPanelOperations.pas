@@ -36,6 +36,13 @@ type
     EnterViewKey: string;
     EnterViewValue: Integer;
   end;
+  /// <summary>Where a second Ctrl+B leaves a branch list.</summary>
+  TBranchExit = record
+    URI: string;
+    SelectName: string;
+    ApplyViewPos: Boolean;
+    ViewPos: Integer;
+  end;
 
 function ClassifyActivateCurrent(AFindHit, ALeaveSynthetic, AIsDirOrParent,
   AIsZip: Boolean; AAssoc: TAssocAction): TActivateCurrentKind;
@@ -53,6 +60,12 @@ function DecideNavigatePendingSelect(const AFromUri, AToCanon: string;
   AWorkspaceLinkName, AFindSessionParent: string; AEitherSideVirtual: Boolean;
   AHasStoredViewPos: Boolean; AStoredViewPos: Integer;
   AFromCursorIndex, AFromScrollOffset: Integer): TNavigatePendingSelect;
+/// <summary>Where a second Ctrl+B leaves a branch list. The parent row
+/// returns to ARootUri and selects AOriginName, the row that was current
+/// when the list opened, at AOriginViewPos. A file or folder row opens its
+/// own parent and selects its own name. An empty URI means stay.</summary>
+function DecideBranchExit(AOnParentRow: Boolean; const AHitUri, ARootUri,
+  AOriginName: string; AOriginViewPos: Integer): TBranchExit;
 /// <summary>Entering ws:/// from a plain folder remembers that folder as
 /// WorkspaceOriginUri, unless `..` already points back into Workspace.</summary>
 function ShouldRememberWorkspaceOrigin(const AToCanon, AFromUri,
@@ -374,6 +387,41 @@ begin
     Result.Kind := npskRememberEnterView;
     Result.EnterViewKey := LowerCase(AFromUri);
     Result.EnterViewValue := AFromCursorIndex - AFromScrollOffset;
+  end;
+end;
+
+function DecideBranchExit(AOnParentRow: Boolean; const AHitUri, ARootUri,
+  AOriginName: string; AOriginViewPos: Integer): TBranchExit;
+begin
+  Result.URI := '';
+  Result.SelectName := '';
+  Result.ApplyViewPos := False;
+  Result.ViewPos := -1;
+  if AOnParentRow then
+  begin
+    if ARootUri = '' then
+      Exit;
+    Result.URI := ARootUri;
+    Result.SelectName := AOriginName;
+    // An empty name never gets applied, and a view offset left pending would
+    // move the next selection.
+    if AOriginName <> '' then
+    begin
+      Result.ApplyViewPos := True;
+      Result.ViewPos := AOriginViewPos;
+    end;
+    Exit;
+  end;
+  if AHitUri = '' then
+    Exit;
+  Result.URI := ParentFileUri(AHitUri);
+  Result.SelectName := FileUriTitle(AHitUri);
+  // A volume root has no parent folder. Opening it would stay put.
+  if (Result.URI = '') or (Result.SelectName = '') or
+     SameVfsUri(Result.URI, AHitUri) then
+  begin
+    Result.URI := '';
+    Result.SelectName := '';
   end;
 end;
 

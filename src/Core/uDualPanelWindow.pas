@@ -11018,18 +11018,74 @@ end;
 procedure TDualPanelWindow.BeginBranchView;
 var
   Life: ILifeFlag;
-  RootPath: string;
+  RootPath, OriginName: string;
+  OriginViewPos: Integer;
   Opts: TFindOptions;
   Token: IJobCancelToken;
+  Ws: TDualPanelWorkspaceTab;
+  Panel: TPanelState;
+  Tab: TTab;
+  Rows: TPanelRows;
+
+  // A branch session leaves on the second Ctrl+B. An Alt+F7 session is the
+  // same find:// panel and is left for the "not available" stub below.
+  function LeaveBranch: Boolean;
+  var
+    Ws: TDualPanelWorkspaceTab;
+    Panel: TPanelState;
+    Tab: TTab;
+    Rows: TPanelRows;
+    Row: TPanelRow;
+    Idx: Integer;
+    Data: TFindSessionData;
+    Target: TBranchExit;
+  begin
+    Result := False;
+    if not GetActiveRow(Ws, Panel, Tab, Rows, Row, Idx) then
+      Exit;
+    if not IsFindUri(Tab.CurrentURI) then
+      Exit;
+    if not TryGetFindSessionFromUri(Tab.CurrentURI, Data) or not Data.Branch then
+      Exit;
+    Result := True;
+    if Row.IsParent then
+      Target := DecideBranchExit(True, '', FindSessionParentFileUri(Tab.CurrentURI),
+        Data.BranchOriginName, Data.BranchOriginViewPos)
+    else
+      Target := DecideBranchExit(False, Row.URI, '', '', -1);
+    if Target.URI = '' then
+      Exit;
+    NavigateActiveTo(Target.URI);
+    // Leaving find:// for its root selects an empty name. The row to stand
+    // on is written after that, or the cursor stays on the first line.
+    FPendingSelectName := Target.SelectName;
+    FPendingSelectSide := Ws.State.ActiveSide;
+    if Target.ApplyViewPos then
+      FPendingViewPos := Target.ViewPos
+    else
+      FPendingViewPos := -1;
+  end;
+
 begin
   Life := FLife;
   if not CanStartOperation then
+    Exit;
+  if LeaveBranch then
     Exit;
   RootPath := ActiveLocalPath;
   if RootPath = '' then
   begin
     OpenStub(skShellInfo, 'Branch view', 'Not available for this location');
     Exit;
+  end;
+
+  OriginName := '';
+  OriginViewPos := -1;
+  if GetActiveRowContext(Ws, Panel, Tab, Rows) then
+  begin
+    // Captured before the walk: the cursor can move while the list is built.
+    OriginName := PendingSelectNameAtCursor(Rows, Tab.CursorIndex);
+    OriginViewPos := Tab.CursorIndex - Tab.ScrollOffset;
   end;
 
   Opts := DefaultFindOptions(RootPath, '*.*', True);
@@ -11051,6 +11107,7 @@ begin
       if not Life.Alive then
         Exit;
       Sid := RegisterFindSession(RootPath, '*.*', AHits);
+      SetFindSessionBranch(Sid, OriginName, OriginViewPos);
       NavigateActiveTo(MakeFindSessionUri(Sid));
     end);
 end;

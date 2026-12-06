@@ -19,6 +19,7 @@ type
     [Test] procedure TestReadableArchiveRowUriPlain;
     [Test] procedure TestNavigationEitherSideIsVirtualView;
     [Test] procedure TestDecideNavigatePendingSelect;
+    [Test] procedure TestBranchExitTargets;
     [Test] procedure TestShouldRememberWorkspaceOrigin;
     [Test] procedure TestApplyNavigateTabBackMarkers;
     [Test] procedure TestPluginPanelChainReturnsToStartFolder;
@@ -31,6 +32,7 @@ implementation
 
 uses
   System.SysUtils,
+  System.IOUtils,
   uVfsTypes,
   uAssociations,
   uDualPanelTypes,
@@ -279,6 +281,41 @@ begin
   Assert.IsTrue(D.RememberDriveDir, 'unrelated local still remembers drive');
 end;
 
+procedure TestBranchExitTargets;
+var
+  E: TBranchExit;
+  Dir, Hit: string;
+begin
+  E := DecideBranchExit(True, '', 'file:///C:/Work', 'notes.txt', 4);
+  Assert.AreEqual('file:///C:/Work', E.URI, 'parent row returns to the branch root');
+  Assert.AreEqual('notes.txt', E.SelectName, 'parent row selects the row that was current');
+  Assert.IsTrue(E.ApplyViewPos, 'parent row restores the list position');
+  Assert.AreEqual(4, E.ViewPos, 'stored view offset');
+
+  E := DecideBranchExit(True, '', 'file:///C:/Work', '', 4);
+  Assert.AreEqual('file:///C:/Work', E.URI, 'parent row with no remembered name still leaves');
+  Assert.AreEqual('', E.SelectName, 'no name to select');
+  Assert.IsFalse(E.ApplyViewPos, 'no name means no view restore');
+
+  E := DecideBranchExit(True, '', '', 'notes.txt', 4);
+  Assert.AreEqual('', E.URI, 'parent row without a root stays');
+
+  E := DecideBranchExit(False, '', 'file:///C:/Work', 'notes.txt', 4);
+  Assert.AreEqual('', E.URI, 'a row without a target stays');
+
+  Dir := TPath.Combine(TPath.GetTempPath, 'mtn2-branch-exit');
+  Hit := PathToFileUri(TPath.Combine(Dir, 'a.txt'));
+  E := DecideBranchExit(False, Hit, 'file:///C:/Work', 'notes.txt', 9);
+  Assert.IsTrue(SameVfsUri(PathToFileUri(Dir), E.URI), 'file opens its folder');
+  Assert.AreEqual('a.txt', E.SelectName, 'file selects its own name');
+  Assert.IsFalse(E.ApplyViewPos, 'a file does not restore the branch origin');
+
+  Hit := PathToFileUri(TPath.Combine(Dir, 'sub'));
+  E := DecideBranchExit(False, Hit, '', '', -1);
+  Assert.IsTrue(SameVfsUri(PathToFileUri(Dir), E.URI), 'directory opens its parent');
+  Assert.AreEqual('sub', E.SelectName, 'directory selects its own name');
+end;
+
 procedure TestShouldRememberWorkspaceOrigin;
 begin
   Assert.IsTrue(ShouldRememberWorkspaceOrigin('ws:///', 'file:///C:/Work', ''),
@@ -463,6 +500,11 @@ end;
 procedure TTestDualPanelOperations.TestDecideNavigatePendingSelect;
 begin
   TestDualPanelOperations.TestDecideNavigatePendingSelect;
+end;
+
+procedure TTestDualPanelOperations.TestBranchExitTargets;
+begin
+  TestDualPanelOperations.TestBranchExitTargets;
 end;
 
 procedure TTestDualPanelOperations.TestShouldRememberWorkspaceOrigin;

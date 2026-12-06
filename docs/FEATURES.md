@@ -11,7 +11,7 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Sort modes** – `Ctrl+F12` menu and `Ctrl+F3`...`F9`: by name, extension, modification, creation or access date, size, or unsorted; choosing the same mode again reverses the direction, the letter in the corner of the panel shows the mode.
 - **List grouping** – `Ctrl+Alt+G`: groups by file type or modification date with captions and alternating background; the mode is kept per panel.
 - **Paired folders** – `Ctrl+Alt+P`: entering a subfolder or going up is repeated in the other panel when it has a folder with the same name.
-- **Flat view** – `Ctrl+B`: all files of the current folder and its subfolders in one list of the panel, to sort, select or copy them together.
+- **Flat view** – `Ctrl+B`: all files of the current folder and its subfolders in one list of the panel, to sort, select or copy them together. `Ctrl+B` again opens the folder of the file under the cursor; on `..` it returns to the folder and the row where the list was opened.
 - **NDN-style panel footer** – the line for the file under the cursor, totals for the selection, and free disk space with a fill bar.
 - **Folder tree** – `Alt+F10` over the panel: branches expand with the arrow keys, the other panel follows the cursor, folders are read in the background.
 - **Drive selection** – `Alt+F1` / `Alt+F2`: drives with fill bars, recent network shares, plugin entries; `F4` shows volume details, `Del` ejects a removable or network drive.

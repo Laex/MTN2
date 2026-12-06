@@ -20,6 +20,7 @@ type
     [Test] procedure HitsCarryTheFileInfoTheWalkRead;
     [Test] procedure SessionTouchedOnlyByItsOwnFiles;
     [Test] procedure SessionDropsRemovedHitsOnly;
+    [Test] procedure BranchMarkSurvivesHitRemoval;
     [Test] procedure ResultLimitIsReportedOnlyWhenMoreMatchesExist;
     [Test] procedure ChosenEncodingDecidesWhatTextIsSearched;
     [Test] procedure ArchivesAreSearchedOnlyWhenAsked;
@@ -649,6 +650,39 @@ begin
   Left := FindSessionHitsUnder(Id, ['C:\Data']);
   Assert.AreEqual('C:\Data\One\b.txt', Left[0]);
   Assert.AreEqual<Integer>(0, RemoveFindSessionHits(Id, ['C:\Data\Nope.txt']), 'unknown path');
+end;
+
+procedure TTestFileFind.BranchMarkSurvivesHitRemoval;
+var
+  Hits: TArray<TFindHit>;
+  Id: string;
+  Data: TFindSessionData;
+begin
+  SetLength(Hits, 1);
+  Hits[0].Path := 'C:\Data\a.txt';
+  Id := RegisterFindSession('C:\Data', '*.*', Hits);
+  Assert.IsTrue(TryGetFindSession(Id, Data));
+  Assert.IsFalse(Data.Branch, 'a search session is not a branch');
+  SetFindSessionBranch('missing-branch-session', 'readme.txt', 3);
+  Assert.IsFalse(TryGetFindSession('missing-branch-session', Data),
+    'a missing session is not created');
+  SetFindSessionBranch(Id, 'readme.txt', 3);
+  Assert.IsTrue(TryGetFindSession(Id, Data));
+  Assert.IsTrue(Data.Branch, 'marked as a branch');
+  Assert.AreEqual('readme.txt', Data.BranchOriginName, 'origin row');
+  Assert.AreEqual(3, Data.BranchOriginViewPos, 'origin view offset');
+  Assert.AreEqual<Integer>(1, RemoveFindSessionHits(Id, ['C:\Data\a.txt']), 'removed count');
+  Assert.IsTrue(TryGetFindSession(Id, Data));
+  Assert.IsTrue(Data.Branch, 'removing a hit keeps the branch');
+  Assert.AreEqual('readme.txt', Data.BranchOriginName, 'origin row kept');
+  SetLength(Hits, 1);
+  Hits[0].Path := 'C:\Data\b.txt';
+  Assert.IsTrue(UpdateFindSession(Id, 'C:\Data', '*.*', Hits), 'hits replaced');
+  Assert.IsTrue(TryGetFindSession(Id, Data));
+  Assert.IsTrue(Data.Branch, 'replacing hits keeps the branch');
+  Assert.AreEqual('readme.txt', Data.BranchOriginName, 'origin row still kept');
+  Assert.AreEqual(3, Data.BranchOriginViewPos, 'origin view offset still kept');
+  Assert.AreEqual('C:\Data\b.txt', Data.Hits[0].Path, 'the new hit is stored');
 end;
 
 procedure TTestFileFind.HitsCarryTheFileInfoTheWalkRead;

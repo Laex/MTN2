@@ -502,7 +502,7 @@ Choosing the same sort order again reverses the direction. The letter in the top
 | --- | --- |
 | Alt+F7 | find files (mask, contents, subfolders, case, whole words, regular expressions) |
 | Ctrl+I | panel filter: a dialog with a list of ready-made filters and a line for your own mask; Enter or a double click on the list applies the filter, Clear removes it |
-| Ctrl+B | flat view: all files of the subtree in one list |
+| Ctrl+B | flat view: all files of the subtree in one list; again, the folder of the file under the cursor, and on .. the previous place |
 | Alt+letter | quick search by name |
 
 ### Search through plugins

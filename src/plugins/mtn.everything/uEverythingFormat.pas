@@ -25,6 +25,11 @@ type
 /// the folder scope, the mask as an OR group, case and whole-word switches, files only
 /// unless folders are wanted. Size and date bounds are not in it (see SearchRequestBoundsPass).</summary>
 function BuildEverythingQuery(const ARequest: TSearchRequest): string;
+/// <summary>True when AMask keeps every file name: empty, "*", "*.*" or a
+/// list of only those. An empty Everything answer then means the folder is
+/// missing from the index, and the host lists it with its own walk. A mask
+/// that leaves names out can truly match nothing.</summary>
+function EverythingMaskIsEveryName(const AMask: string): Boolean;
 
 function EvEncode(const AText: string): string;
 function EvDecode(const AText: string): string;
@@ -256,6 +261,20 @@ begin
     Result := Terms[0]
   else
     Result := '<' + string.Join('|', Terms) + '>';
+end;
+
+function EverythingMaskIsEveryName(const AMask: string): Boolean;
+var
+  Parts: TArray<string>;
+  Part: string;
+begin
+  Parts := SplitSearchMasks(AMask);
+  if Length(Parts) = 0 then
+    Exit(True);
+  for Part in Parts do
+    if (Part <> '*') and (Part <> '*.*') then
+      Exit(False);
+  Result := True;
 end;
 
 function BuildEverythingQuery(const ARequest: TSearchRequest): string;
