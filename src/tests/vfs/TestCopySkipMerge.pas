@@ -52,6 +52,8 @@ type
     [Test] procedure TestSkippedFileIsNotOpenedAtTheSource;
     [Test] procedure TestOnlyUncopiedSourcesStaySelected;
     [Test] procedure TestSkipModeCountsSkippedTopLevelFiles;
+    [Test] procedure TestAskPromptsBeforeReplacingExistingPluginFile;
+    [Test] procedure TestAskCopiesMissingPluginFileWithoutAPrompt;
   end;
 
 implementation
@@ -73,7 +75,8 @@ uses
   uDualPanelUiTypes,
   uDualPanelJobs,
   uDualPanelJobRules,
-  uPlatformPaths;
+  uPlatformPaths,
+  uTextEncoding;
 
 var
   GRoot: string;
@@ -1070,6 +1073,185 @@ begin
   end;
 end;
 
+type
+  // Stands in for a plugin folder. Existence is a name suffix; a copy is only
+  // counted, so the test can see whether the job asked before replacing.
+  TRemoteDestVfs = class(TInterfacedObject, IVirtualFileSystem)
+  public
+    ExistingSuffix: string;
+    CopyCount: Integer;
+    procedure ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
+      AOnDone: TVfsListCallback);
+    procedure DeleteAsync(const AURI: string; AMode: TVfsDeleteMode;
+      ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback;
+      AOnDone: TVfsBoolCallback);
+    procedure CreateDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
+      AOnDone: TVfsBoolCallback);
+    procedure CopyAsync(const AFromURI, AToURI: string; ACancel: IJobCancelToken;
+      AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
+      AOverwrite: Boolean = False; APreserveTimestamps: Boolean = False);
+    procedure MoveAsync(const AFromURI, AToURI: string; ACancel: IJobCancelToken;
+      AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
+      AOverwrite: Boolean = False; APreserveTimestamps: Boolean = False);
+    procedure ReadTextAsync(const AURI: string; AMaxBytes: Int64;
+      ACancel: IJobCancelToken; AOnDone: TVfsTextCallback);
+    procedure ReadBytesAsync(const AURI: string; AMaxBytes: Int64;
+      ACancel: IJobCancelToken; AOnDone: TVfsBytesCallback);
+    procedure WriteTextAsync(const AURI, AText: string; AEncoding: TTextFileEncoding;
+      ACancel: IJobCancelToken; AOnDone: TVfsBoolCallback);
+    procedure ExistsAsync(const AURI: string; ACancel: IJobCancelToken;
+      AOnDone: TVfsExistsCallback);
+    procedure GetFreeSpaceAsync(const ARootURI: string; ACancel: IJobCancelToken;
+      AOnDone: TVfsFreeSpaceCallback);
+  end;
+
+procedure TRemoteDestVfs.ListDirectoryAsync(const AURI: string;
+  ACancel: IJobCancelToken; AOnDone: TVfsListCallback);
+begin
+  if Assigned(AOnDone) then
+    AOnDone(nil, TVfsError.Ok);
+end;
+
+procedure TRemoteDestVfs.DeleteAsync(const AURI: string; AMode: TVfsDeleteMode;
+  ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback;
+  AOnDone: TVfsBoolCallback);
+begin
+  if Assigned(AOnDone) then
+    AOnDone(False, TVfsError.Make(vecNotSupported, 'not used', AURI));
+end;
+
+procedure TRemoteDestVfs.CreateDirectoryAsync(const AURI: string;
+  ACancel: IJobCancelToken; AOnDone: TVfsBoolCallback);
+begin
+  if Assigned(AOnDone) then
+    AOnDone(True, TVfsError.Ok);
+end;
+
+procedure TRemoteDestVfs.CopyAsync(const AFromURI, AToURI: string;
+  ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback;
+  AOnDone: TVfsBoolCallback; AOverwrite, APreserveTimestamps: Boolean);
+begin
+  Inc(CopyCount);
+  if Assigned(AOnDone) then
+    AOnDone(True, TVfsError.Ok);
+end;
+
+procedure TRemoteDestVfs.MoveAsync(const AFromURI, AToURI: string;
+  ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback;
+  AOnDone: TVfsBoolCallback; AOverwrite, APreserveTimestamps: Boolean);
+begin
+  Inc(CopyCount);
+  if Assigned(AOnDone) then
+    AOnDone(True, TVfsError.Ok);
+end;
+
+procedure TRemoteDestVfs.ReadTextAsync(const AURI: string; AMaxBytes: Int64;
+  ACancel: IJobCancelToken; AOnDone: TVfsTextCallback);
+begin
+  if Assigned(AOnDone) then
+    AOnDone('', tfeUtf8, TVfsError.Make(vecNotSupported, 'not used', AURI));
+end;
+
+procedure TRemoteDestVfs.ReadBytesAsync(const AURI: string; AMaxBytes: Int64;
+  ACancel: IJobCancelToken; AOnDone: TVfsBytesCallback);
+begin
+  if Assigned(AOnDone) then
+    AOnDone(nil, TVfsError.Make(vecNotSupported, 'not used', AURI));
+end;
+
+procedure TRemoteDestVfs.WriteTextAsync(const AURI, AText: string;
+  AEncoding: TTextFileEncoding; ACancel: IJobCancelToken; AOnDone: TVfsBoolCallback);
+begin
+  if Assigned(AOnDone) then
+    AOnDone(False, TVfsError.Make(vecNotSupported, 'not used', AURI));
+end;
+
+procedure TRemoteDestVfs.ExistsAsync(const AURI: string; ACancel: IJobCancelToken;
+  AOnDone: TVfsExistsCallback);
+begin
+  if Assigned(AOnDone) then
+    AOnDone((ExistingSuffix <> '') and AURI.EndsWith(ExistingSuffix), False,
+      TVfsError.Ok);
+end;
+
+procedure TRemoteDestVfs.GetFreeSpaceAsync(const ARootURI: string;
+  ACancel: IJobCancelToken; AOnDone: TVfsFreeSpaceCallback);
+begin
+  if Assigned(AOnDone) then
+    AOnDone(0, 0, TVfsError.Ok);
+end;
+
+// Copies one local file into rclone:///remote. AExistingSuffix makes that
+// destination name look taken (the job should ask). The answer is applied
+// inside the question, the way a click on the dialog is.
+procedure RunRemoteDestAsk(const ALeaf, AExistingSuffix: string;
+  AAnswer: TJobConflictAction; out ASuccess: Boolean;
+  out APromptCount, ACopyCount: Integer; out APrompted: string);
+var
+  Jobs: TPanelJobController;
+  Vfs: TRemoteDestVfs;
+  SrcDir: string;
+  Done, Ok: Boolean;
+  Tick: Cardinal;
+  PromptCount: Integer;
+  Prompted: string;
+  Sources: TArray<string>;
+begin
+  SrcDir := TPath.Combine(GRoot, 'remote_' + ALeaf);
+  TDirectory.CreateDirectory(SrcDir);
+  WriteTextFile(TPath.Combine(SrcDir, ALeaf), 'body');
+  Vfs := TRemoteDestVfs.Create;
+  Vfs.ExistingSuffix := AExistingSuffix;
+  Done := False;
+  Ok := False;
+  PromptCount := 0;
+  Prompted := '';
+  SetLength(Sources, 1);
+  Sources[0] := PathToFileUri(TPath.Combine(SrcDir, ALeaf));
+  Jobs := nil;
+  Jobs := TPanelJobController.Create(nil, Vfs,
+    procedure begin end,
+    procedure(const ATitle, AMessage: string) begin end,
+    procedure(const APath, ANewLine, AExistingLine: string)
+    begin
+      Inc(PromptCount);
+      Prompted := Prompted + APath + '|';
+      Jobs.ResolveOverwriteAsk(AAnswer, False, '');
+    end,
+    procedure(const APath, AHeadline, AQuestion, AErrorLine: string;
+      AOfferPermanent: Boolean) begin end,
+    procedure(const AHeadline, APath, AErrorLine: string)
+    begin
+      Assert.Fail(AErrorLine);
+    end,
+    procedure(ASucceeded: Boolean)
+    begin
+      Ok := ASucceeded;
+      Done := True;
+    end,
+    procedure(const AOriginSrc, AOriginDst: string) begin end,
+    procedure(const AOriginSrc: string; const AKeep: TArray<string>) begin end,
+    nil);
+  try
+    Jobs.BeginJob(Sources, 'rclone:///remote', pjkCopy);
+    Jobs.ApplyCopyMoveOptions('rclone:///remote', jomAsk, False);
+    Jobs.ConfirmJob;
+    Tick := GetTickCount;
+    while not Done do
+    begin
+      CheckSynchronize(20);
+      if GetTickCount - Tick > 30000 then
+        Assert.Fail('job timed out');
+    end;
+    ASuccess := Ok;
+    APromptCount := PromptCount;
+    ACopyCount := Vfs.CopyCount;
+    APrompted := Prompted;
+  finally
+    Jobs.Free;
+  end;
+end;
+
 { TTestCopySkipMerge }
 
 procedure TTestCopySkipMerge.SetupFixture;
@@ -1283,6 +1465,31 @@ begin
   Assert.AreEqual(1, Calls, 'selection callback runs once');
   Assert.AreEqual(1, Integer(Length(Keep)), 'one source stays selected');
   Assert.AreEqual(PathToFileUri(Skipped), Keep[0], 'the skipped source stays selected');
+end;
+
+procedure TTestCopySkipMerge.TestAskPromptsBeforeReplacingExistingPluginFile;
+var
+  Ok: Boolean;
+  Prompts, Copies: Integer;
+  Prompted: string;
+begin
+  RunRemoteDestAsk('kept.txt', '/kept.txt', jcaSkip, Ok, Prompts, Copies, Prompted);
+  Assert.IsTrue(Ok, 'skipping an existing remote file finishes the job');
+  Assert.AreEqual(1, Prompts, 'ask mode asks before replacing a remote file');
+  Assert.IsTrue(Pos('kept.txt', Prompted) > 0, 'the question names the remote file');
+  Assert.AreEqual(0, Copies, 'skip does not copy over the existing remote file');
+end;
+
+procedure TTestCopySkipMerge.TestAskCopiesMissingPluginFileWithoutAPrompt;
+var
+  Ok: Boolean;
+  Prompts, Copies: Integer;
+  Prompted: string;
+begin
+  RunRemoteDestAsk('new.txt', '', jcaOverwrite, Ok, Prompts, Copies, Prompted);
+  Assert.IsTrue(Ok, 'a missing remote file is copied');
+  Assert.AreEqual(0, Prompts, 'a free remote name is not a conflict');
+  Assert.AreEqual(1, Copies, 'the file is handed to the plugin once');
 end;
 
 procedure TTestCopySkipMerge.TestSkipModeCountsSkippedTopLevelFiles;

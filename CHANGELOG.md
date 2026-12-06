@@ -6,6 +6,10 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### Fixed
+
+- Copying and moving into a folder that is not on a local disk (rclone and other such folders) asks before replacing a file or folder that already has that name.
+
 ## Dev v0.5.15.5 – 2026-12-06
 
 ### New

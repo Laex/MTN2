@@ -153,8 +153,8 @@ type
       out ADestExists, ABothDirs: Boolean);
     procedure ContinueJobItemAfterProbe(const ASrcURI, ADstURI: string;
       AIndex: Integer; AKind: TPanelJobKind; ASrcIsLink, ASkipNewer,
-      ADestExists: Boolean; ABothDirs: Boolean; const ANewLine: string = '';
-      const AExistingLine: string = '');
+      ADestExists: Boolean; ABothDirs: Boolean; ADestUnconfirmed: Boolean;
+      const ANewLine: string = ''; const AExistingLine: string = '');
     procedure StartTransferInvalidate(const ASrcURI, ADstURI: string;
       AIndex: Integer; AOverwrite, AAppend: Boolean);
     function TryContinueDirMerge(const ASrcURI, ADstURI: string; AIndex: Integer;
@@ -1350,6 +1350,14 @@ begin
     FinishJob(False, AError);
     Exit;
   end;
+  // The remote probe could not see the name, and the copy refused to replace
+  // it. That is the overwrite question, not a failed transfer.
+  if (AError.Code = vecAlreadyExists) and (not AOverwrite) and
+     (FJob.OverwriteMode = jomAsk) then
+  begin
+    PromptOverwriteAsk(ASrcURI, ADstURI, AIndex);
+    Exit;
+  end;
   if FJob.RetryLeft > 0 then
   begin
     Dec(FJob.RetryLeft);
@@ -1717,9 +1725,11 @@ end;
 
 procedure TPanelJobController.ContinueJobItemAfterProbe(const ASrcURI, ADstURI: string;
   AIndex: Integer; AKind: TPanelJobKind; ASrcIsLink, ASkipNewer,
-  ADestExists: Boolean; ABothDirs: Boolean; const ANewLine, AExistingLine: string);
+  ADestExists: Boolean; ABothDirs: Boolean; ADestUnconfirmed: Boolean;
+  const ANewLine, AExistingLine: string);
 var
   IsDirMerge: Boolean;
+  AllowOverwrite: Boolean;
 begin
   if not FLife.Alive then
     Exit;
@@ -1727,6 +1737,13 @@ begin
     Exit;
   if FJob.Index <> AIndex then
     Exit;
+  // Esc during the remote exists probe: that wait only noticed the cancel.
+  // Starting the copy here would replace the file or ask about it anyway.
+  if JobCancelRequested(FJob.Cancel) then
+  begin
+    FinishJob(False, TVfsError.Make(vecCancelled, 'Cancelled', ASrcURI));
+    Exit;
+  end;
 
   FJob.CurrentIsLink := ASrcIsLink;
   if ASkipNewer then
@@ -1744,8 +1761,13 @@ begin
        AExistingLine) then
     Exit;
 
-  StartTransferInvalidate(ASrcURI, ADstURI, AIndex,
-    FJob.OverwriteMode <> jomSkip, False);
+  // Ask mode replaces only after the question. A remote name that could not
+  // be checked is copied without that permission, so an existing file comes
+  // back as "already exists" and the question is shown then.
+  AllowOverwrite := FJob.OverwriteMode <> jomSkip;
+  if ADestUnconfirmed and (FJob.OverwriteMode = jomAsk) then
+    AllowOverwrite := False;
+  StartTransferInvalidate(ASrcURI, ADstURI, AIndex, AllowOverwrite, False);
 end;
 
 procedure TPanelJobController.RunJobItem;
@@ -1884,6 +1906,124 @@ begin
       TFile.GetLastWriteTimeUtc(ADstPath)) <= 0;
 end;
 
+// A destination that is not a local path (a plugin folder, SFTP). The local
+// probe cannot see it, so without this the copy starts as if the name were
+// free and the program replaces whatever is already there.
+type
+  TRemoteDest = (rdAbsent, rdPresent, rdUnknown);
+
+  IRemoteDestWait = interface
+    procedure Finish(AExists, AIsDir: Boolean; const AErr: TVfsError);
+    function WaitFor(AMs: Cardinal): Boolean;
+    function Exists: Boolean;
+    function IsDir: Boolean;
+    function Error: TVfsError;
+    function Signaled: Boolean;
+  end;
+
+  TRemoteDestWait = class(TInterfacedObject, IRemoteDestWait)
+  private
+    FEvent: TEvent;
+    FExists: Boolean;
+    FIsDir: Boolean;
+    FErr: TVfsError;
+    FSignaled: Boolean;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Finish(AExists, AIsDir: Boolean; const AErr: TVfsError);
+    function WaitFor(AMs: Cardinal): Boolean;
+    function Exists: Boolean;
+    function IsDir: Boolean;
+    function Error: TVfsError;
+    function Signaled: Boolean;
+  end;
+
+constructor TRemoteDestWait.Create;
+begin
+  inherited Create;
+  FEvent := TEvent.Create(nil, True, False, '');
+  FErr := TVfsError.Ok;
+end;
+
+destructor TRemoteDestWait.Destroy;
+begin
+  FEvent.Free;
+  inherited;
+end;
+
+procedure TRemoteDestWait.Finish(AExists, AIsDir: Boolean; const AErr: TVfsError);
+begin
+  if FSignaled then
+    Exit;
+  FExists := AExists;
+  FIsDir := AIsDir;
+  FErr := AErr;
+  FSignaled := True;
+  FEvent.SetEvent;
+end;
+
+function TRemoteDestWait.WaitFor(AMs: Cardinal): Boolean;
+begin
+  Result := FEvent.WaitFor(AMs) = wrSignaled;
+end;
+
+function TRemoteDestWait.Exists: Boolean;
+begin
+  Result := FExists;
+end;
+
+function TRemoteDestWait.IsDir: Boolean;
+begin
+  Result := FIsDir;
+end;
+
+function TRemoteDestWait.Error: TVfsError;
+begin
+  Result := FErr;
+end;
+
+function TRemoteDestWait.Signaled: Boolean;
+begin
+  Result := FSignaled;
+end;
+
+// rdUnknown when the probe did not answer: the copy must not assume the name
+// is free. A late answer is harmless; the wait object stays alive with the
+// callback.
+function ProbeRemoteDest(const AVfs: IVirtualFileSystem; const AURI: string;
+  const ACancel: IJobCancelToken): TRemoteDest;
+const
+  cSliceMs = 500;
+  cSlices = 60;
+var
+  Wait: IRemoteDestWait;
+  Slice: Integer;
+begin
+  Result := rdUnknown;
+  if not Assigned(AVfs) or (AURI = '') then
+    Exit;
+  Wait := TRemoteDestWait.Create;
+  AVfs.ExistsAsync(AURI, ACancel,
+    procedure(const AExists, AIsDir: Boolean; const AErr: TVfsError)
+    begin
+      Wait.Finish(AExists, AIsDir, AErr);
+    end);
+  for Slice := 1 to cSlices do
+  begin
+    if JobCancelRequested(ACancel) then
+      Exit;
+    if Wait.WaitFor(cSliceMs) then
+      Break;
+  end;
+  if not Wait.Signaled or (Wait.Error.Code <> vecOk) then
+    Exit;
+  if Wait.Exists then
+    Result := rdPresent
+  else
+    Result := rdAbsent;
+end;
+
 // Probed here, off the UI thread: TDirectory.Exists on a network source
 // (P:\) can block for a while.
 procedure TPanelJobController.ProbeDestOverlap(ASrcIsLink, ASkipNewer: Boolean;
@@ -1905,13 +2045,15 @@ procedure TPanelJobController.ProbeJobItemAsync(const ASrcURI, ADstURI: string;
   AIndex: Integer; AKind: TPanelJobKind; AFollowSymlinks, AOnlyNewer,
   AOverwriteAsk: Boolean; const ALife: IJobLife);
 var
-  SrcIsLink, SkipNewer, DestExists, BothDirs: Boolean;
+  SrcIsLink, SkipNewer, DestExists, BothDirs, DestUnconfirmed: Boolean;
   SrcPath, DstPath, NewLine, ExistingLine: string;
+  Remote: TRemoteDest;
 begin
   SrcIsLink := False;
   SkipNewer := False;
   DestExists := False;
   BothDirs := False;
+  DestUnconfirmed := False;
   NewLine := '';
   ExistingLine := '';
   try
@@ -1921,13 +2063,24 @@ begin
     SkipNewer := ProbeSkipNewer(AOnlyNewer, SrcIsLink, ASrcURI, ADstURI, SrcPath, DstPath);
     ProbeDestOverlap(SrcIsLink, SkipNewer, ASrcURI, ADstURI, SrcPath, DstPath,
       DestExists, BothDirs);
-    if DestExists and AOverwriteAsk then
+    // A plugin or SFTP destination has no local path, so the probe above
+    // reports it as absent and the copy would replace an existing name.
+    if (not DestExists) and (DstPath = '') and (not HasArchiveChain(ADstURI)) then
+    begin
+      Remote := ProbeRemoteDest(FVfs, ADstURI, FJob.Cancel);
+      if Remote = rdPresent then
+        DestExists := True
+      else if Remote = rdUnknown then
+        DestUnconfirmed := True;
+    end;
+    if DestExists and AOverwriteAsk and (DstPath <> '') then
     begin
       NewLine := FormatConflictFileLine('New', SrcPath);
       ExistingLine := FormatConflictFileLine('Existing', DstPath);
     end;
   except
     // Treat probe failures as "no skip / dest unknown" - transfer will report.
+    DestUnconfirmed := (DstPath = '') and (not HasArchiveChain(ADstURI));
   end;
   TThread.Queue(nil,
     procedure
@@ -1935,7 +2088,8 @@ begin
       if not ALife.Alive then
         Exit;
       ContinueJobItemAfterProbe(ASrcURI, ADstURI, AIndex, AKind,
-        SrcIsLink, SkipNewer, DestExists, BothDirs, NewLine, ExistingLine);
+        SrcIsLink, SkipNewer, DestExists, BothDirs, DestUnconfirmed,
+        NewLine, ExistingLine);
     end);
 end;
 
@@ -1975,13 +2129,23 @@ begin
   DstPath := FileUriToPath(ADstURI);
   NewLine := ANewLine;
   ExistingLine := AExistingLine;
-  if (NewLine = '') or (ExistingLine = '') then
+  if NewLine = '' then
   begin
-    if NewLine = '' then
-      NewLine := FormatConflictFileLine('New', SrcPath);
-    if ExistingLine = '' then
-      ExistingLine := FormatConflictFileLine('Existing', DstPath);
+    if SrcPath <> '' then
+      NewLine := FormatConflictFileLine('New', SrcPath)
+    else
+      NewLine := 'New      ' + VfsUriTitle(ASrcURI);
   end;
+  if ExistingLine = '' then
+  begin
+    if DstPath <> '' then
+      ExistingLine := FormatConflictFileLine('Existing', DstPath)
+    else
+      ExistingLine := 'Existing ' + VfsUriTitle(ADstURI);
+  end;
+  // The dialog names the destination. A remote URI has no local path.
+  if DstPath = '' then
+    DstPath := ADstURI;
   FJob.AskPath := DstPath;
   FJob.AskNewLine := NewLine;
   FJob.AskExistingLine := ExistingLine;
@@ -2500,13 +2664,18 @@ begin
           PromptOverwriteAsk(SrcURI, DstURI, Idx);
           Exit;
         end;
-        Dir := ExtractFilePath(FileUriToPath(DstURI));
-        DstURI := PathToFileUri(SafeCombinePath(Dir, NewName));
-        if TFile.Exists(WinApiPath(FileUriToPath(DstURI))) or
-           TDirectory.Exists(WinApiPath(FileUriToPath(DstURI))) then
+        if FileUriToPath(DstURI) = '' then
+          DstURI := JoinVfsUri(ParentVfsUri(DstURI), NewName)
+        else
         begin
-          PromptOverwriteAsk(SrcURI, DstURI, Idx);
-          Exit;
+          Dir := ExtractFilePath(FileUriToPath(DstURI));
+          DstURI := PathToFileUri(SafeCombinePath(Dir, NewName));
+          if TFile.Exists(WinApiPath(FileUriToPath(DstURI))) or
+             TDirectory.Exists(WinApiPath(FileUriToPath(DstURI))) then
+          begin
+            PromptOverwriteAsk(SrcURI, DstURI, Idx);
+            Exit;
+          end;
         end;
         ExecuteTransfer(SrcURI, DstURI, Idx, False, False);
       end;
