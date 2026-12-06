@@ -76,7 +76,7 @@
     "PrevPanelTab": { "key": "PageUp", "alt": true, "description": "Previous tab of the active panel" },
     "SshConnections": { "key": "N", "ctrl": true, "alt": true, "shift": true, "description": "SSH/SFTP connections dialog" },
     "Associations": { "key": "A", "ctrl": true, "alt": true, "shift": true, "description": "File associations dialog" },
-    "BranchView": { "key": "B", "ctrl": true, "description": "Flat/branch view of the current directory subtree; again, open the file's folder or return from .." },
+    "BranchView": { "key": "B", "ctrl": true, "description": "Flat/branch list under the folder; again, open the file's folder or return from .." },
     "LiveFilter": { "key": "I", "ctrl": true, "description": "Filter panel rows by mask (filter dialog)" },
     "SortByName": { "key": "F3", "ctrl": true, "description": "Sort Panel Items by Name" },
     "SortByExt": { "key": "F4", "ctrl": true, "description": "Sort Panel Items by Extension" },

@@ -6,6 +6,10 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### Fixed
+
+- The English description of the flat/branch view command in the command palette fits the hint area again.
+
 ## Dev v0.5.15.9 – 2026-12-06
 
 ### New

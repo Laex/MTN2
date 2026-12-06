@@ -147,7 +147,7 @@
         { "caption": "User menu", "hotChar": "U", "shortcut": "F2", "action": "tmaCmdUserMenu", "hint": "Opens the user menu with your own commands.", "aliases": "user menu, custom commands" },
         { "isSeparator": true },
         { "caption": "Panel filter...", "hotChar": "K", "shortcut": "Ctrl+I", "action": "tmaCmdLiveFilter", "hint": "Hides the files that do not match the text you type.", "aliases": "filter, panel filter" },
-        { "caption": "Flat/branch view", "hotChar": "V", "shortcut": "Ctrl+B", "action": "tmaCmdBranchView", "hint": "Shows all the files of the folder and its subfolders in one list. Pressed again, opens the folder of the file under the cursor; on .. returns to the previous place.", "aliases": "flat, branch, recursive" },
+        { "caption": "Flat/branch view", "hotChar": "V", "shortcut": "Ctrl+B", "action": "tmaCmdBranchView", "hint": "Lists all files under the folder; again, opens the file's folder or returns from ..", "aliases": "flat, branch, recursive" },
         { "caption": "Group by type / date", "hotChar": "", "shortcut": "Ctrl+Alt+G", "action": "tmaCmdGroupBy", "hint": "Switches the grouping of the panel rows: by type, by date, or none. Rows are ordered by group first, and the start of each group is marked.", "aliases": "group, type, date, order" },
         { "caption": "Hide / show passive panel", "hotChar": "H", "shortcut": "Ctrl+P", "action": "tmaCmdTogglePassivePanel", "hint": "Hides or shows the panel that is not active.", "aliases": "passive panel, hide panel" },
         { "caption": "Refresh panel", "hotChar": "E", "shortcut": "Ctrl+R", "action": "tmaCmdRefresh", "hint": "Reads the current folder again.", "aliases": "reload, refresh" },
