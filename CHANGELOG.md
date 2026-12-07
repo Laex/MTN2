@@ -9,6 +9,7 @@ This file describes what changes for the user from version to version: new featu
 ### Fixed
 
 - The English description of the flat/branch view command in the command palette fits the hint area again.
+- A file panel row that shows a path keeps the file name visible when the name column is too narrow. The start of the path is shortened, so search results stay readable.
 
 ## Dev v0.5.15.9 – 2026-12-06
 

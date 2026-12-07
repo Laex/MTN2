@@ -316,6 +316,11 @@ function FileNameStem(const AName: string): string;
 /// keeps it visible: ``prefix...suffix.ext``. Otherwise mid-ellipsis.
 /// Used in panel lists and the status line.</summary>
 function EllipsizeKeepingExt(const AText: string; AMaxLen: Integer): string;
+/// <summary>Fit AText into AMaxLen cells. A path keeps its last segment, the
+/// file name, and shortens the directory from the left. A name with no parent
+/// directory uses EllipsizeKeepingExt. A separator only at the end
+/// (``folder/``) is still a bare name.</summary>
+function EllipsizeKeepingFileName(const AText: string; AMaxLen: Integer): string;
 function PanelRowMaskName(const ARow: TPanelRow): string;
 function PanelRowIsDirectory(const ARow: TPanelRow): Boolean;
 /// <summary>The name a panel row is drawn with: a directory loses its trailing
@@ -1415,6 +1420,62 @@ begin
     Dec(N);
     Result := EllipsizeKeepingExtChars(AText, N);
   end;
+end;
+
+// A separator on the last character marks a directory. Treating it as a parent
+// would keep an empty name and drop the directory itself.
+function LastParentSep(const AText: string): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 1 to Length(AText) - 1 do
+    if (AText[I] = '\') or (AText[I] = '/') then
+      Result := I;
+end;
+
+function TailDisplay(const AText: string; AMaxCols: Integer): string;
+var
+  I, Used, W: Integer;
+begin
+  if (AText = '') or (AMaxCols < 1) then
+    Exit('');
+  Used := 0;
+  I := Length(AText);
+  while I >= 1 do
+  begin
+    W := CharDisplayWidth(AText[I]);
+    if Used + W > AMaxCols then
+      Break;
+    Inc(Used, W);
+    Dec(I);
+  end;
+  Result := Copy(AText, I + 1, MaxInt);
+end;
+
+function EllipsizeKeepingFileName(const AText: string; AMaxLen: Integer): string;
+var
+  Sep, FileW, Room: Integer;
+  Dir, FileName: string;
+begin
+  Sep := LastParentSep(AText);
+  if Sep = 0 then
+    Exit(EllipsizeKeepingExt(AText, AMaxLen));
+  if AMaxLen < 1 then
+    Exit('');
+  if TextDisplayWidth(AText) <= AMaxLen then
+    Exit(AText);
+  Dir := Copy(AText, 1, Sep);
+  FileName := Copy(AText, Sep + 1, MaxInt);
+  FileW := TextDisplayWidth(FileName);
+  // The name fills the column on its own: the directory cannot take a cell.
+  if FileW >= AMaxLen then
+    Exit(EllipsizeKeepingExt(FileName, AMaxLen));
+  Room := AMaxLen - FileW;
+  // '...' is three cells. Fewer than that, and the name is shown alone.
+  if Room < 3 then
+    Exit(FileName);
+  Result := '...' + TailDisplay(Dir, Room - 3) + FileName;
 end;
 
 function LinkMarkChar(AIsDirectory: Boolean): string;

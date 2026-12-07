@@ -333,7 +333,7 @@ begin
   MetaPart := CursorInfoMetaText(ARow, AWidth);
   MaxName := Max(AWidth - TextDisplayWidth(MetaPart) - 1, 4);
   if TextDisplayWidth(NamePart) > MaxName then
-    NamePart := EllipsizeKeepingExt(NamePart, MaxName);
+    NamePart := EllipsizeKeepingFileName(NamePart, MaxName);
   NamePart := Copy(NamePart, 1, TextFitChars(NamePart, MaxName));
   NamePart := NamePart + StringOfChar(' ', MaxName - TextDisplayWidth(NamePart));
   Result := NamePart + ' ' + MetaPart;

@@ -375,6 +375,11 @@ begin
   Assert.IsTrue(Pos('~', Line) = 0, 'no tilde truncation');
   Assert.IsTrue(Length(Line) <= 20, 'cursor line fits width');
   Assert.IsTrue(Pos('1K', Line) > 0, 'size kept in cursor line');
+  Row.Text := 'C:\Work\Delphi\Projects\report.docx';
+  Line := FormatPanelCursorInfoLine(Row, 40);
+  Assert.IsTrue(Pos('report.docx', Line) > 0, 'a path on the cursor line keeps the file name');
+  Assert.IsTrue(Pos('...', Line) > 0, 'the directory on the cursor line is shortened');
+  Assert.IsTrue(Length(Line) <= 40, 'a path on the cursor line fits the width');
 
   Row.MatchLine := 12;
   Row.MatchSnippet := 'hello';

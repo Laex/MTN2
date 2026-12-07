@@ -13,6 +13,7 @@ type
   public
     [SetupFixture] procedure SetupFixture;
     [Test] procedure TestEllipsizeKeepingExt;
+    [Test] procedure TestPathNameKeepsFileName;
     [Test] procedure TestStrippedNameHasNoDotWhenExtensionHasNone;
     [Test] procedure TestBriefColumns;
     [Test] procedure TestBriefCellAndPage;
@@ -68,6 +69,46 @@ begin
   Assert.IsTrue(Length(Name) = 12, 'stripped name width');
   Assert.IsTrue(Copy(Name, Length(Name) - 2, 3) = '...', 'stripped uses end ellipsis');
   Assert.IsTrue(Pos('.txt', Name) = 0, 'stripped name has no ext');
+end;
+
+procedure TestPathNameKeepsFileName;
+var
+  Row: TPanelRow;
+  Name: string;
+  Wide: Char;
+begin
+  Assert.AreEqual('src\a.pas', EllipsizeKeepingFileName('src\a.pas', 40),
+    'a path that fits is unchanged');
+  Assert.AreEqual(EllipsizeKeepingExt('VeryLongFileNameWithoutExt', 12),
+    EllipsizeKeepingFileName('VeryLongFileNameWithoutExt', 12),
+    'a bare name keeps the old ellipsis');
+  Assert.AreEqual(EllipsizeKeepingExt('VeryLongDirectoryName/', 12),
+    EllipsizeKeepingFileName('VeryLongDirectoryName/', 12),
+    'a trailing separator is not a parent path');
+  Assert.AreEqual('...jects\report.docx',
+    EllipsizeKeepingFileName('C:\Work\Delphi\Projects\report.docx', 20),
+    'a long path keeps the file name');
+  Assert.AreEqual('...tes/a.txt',
+    EllipsizeKeepingFileName('work/docs/notes/a.txt', 12),
+    'a slash path keeps the file name');
+  Assert.AreEqual('...dir/readme.md',
+    EllipsizeKeepingFileName('archive.zip : inner/dir/readme.md', 16),
+    'an archive hit keeps the inner file name');
+  Wide := #$4E2D;
+  Assert.AreEqual('...' + Wide + '\file.txt',
+    EllipsizeKeepingFileName(Wide + Wide + Wide + Wide + '\file.txt', 14),
+    'a wide directory is cut by cells, not characters');
+  Assert.AreEqual(EllipsizeKeepingExt('VeryLongFileName.docx', 16),
+    EllipsizeKeepingFileName('C:\dir\VeryLongFileName.docx', 16),
+    'a file name longer than the column is shortened on its own');
+  Assert.IsTrue(Pos('C:\dir\',
+    EllipsizeKeepingFileName('C:\dir\VeryLongFileName.docx', 16)) = 0,
+    'the directory is dropped when the file name fills the column');
+
+  Row := MakePanelRow('C:\Work\Delphi\Projects\report.docx', False, 10, '10', '',
+    'file:///report.docx');
+  Name := FormatPanelRowName(Row, 20);
+  Assert.AreEqual('...jects\report.docx', Name, 'the name column keeps the file name');
 end;
 
 procedure TestBriefColumns;
@@ -335,6 +376,11 @@ end;
 procedure TTestPanelColumns.TestEllipsizeKeepingExt;
 begin
   TestPanelColumns.TestEllipsizeKeepingExt;
+end;
+
+procedure TTestPanelColumns.TestPathNameKeepsFileName;
+begin
+  TestPanelColumns.TestPathNameKeepsFileName;
 end;
 
 procedure TTestPanelColumns.TestBriefColumns;

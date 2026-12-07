@@ -993,7 +993,7 @@ begin
       Result := PadRight(Result, ANameW);
   end
   else if TextDisplayWidth(Result) > ANameW then
-    Result := PadRight(EllipsizeKeepingExt(Result, ANameW), ANameW)
+    Result := PadRight(EllipsizeKeepingFileName(Result, ANameW), ANameW)
   else
     Result := PadRight(Result, ANameW);
 end;
