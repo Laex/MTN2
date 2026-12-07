@@ -26,10 +26,14 @@ type
 /// unless folders are wanted. Size and date bounds are not in it (see SearchRequestBoundsPass).</summary>
 function BuildEverythingQuery(const ARequest: TSearchRequest): string;
 /// <summary>True when AMask keeps every file name: empty, "*", "*.*" or a
-/// list of only those. An empty Everything answer then means the folder is
-/// missing from the index, and the host lists it with its own walk. A mask
-/// that leaves names out can truly match nothing.</summary>
+/// list of only those.</summary>
 function EverythingMaskIsEveryName(const AMask: string): Boolean;
+/// <summary>An empty Everything answer should be listed by the host walk.
+/// A network folder and a mask of every name (AEveryName, with no text search)
+/// are missing from the index. A narrower mask needs the walk only when a
+/// follow-up query found no indexed name in the folder.</summary>
+function EverythingEmptyNeedsWalk(ARemote, AHasFileList, AEveryName,
+  AIndexHasNames: Boolean): Boolean;
 
 function EvEncode(const AText: string): string;
 function EvDecode(const AText: string): string;
@@ -275,6 +279,20 @@ begin
     if (Part <> '*') and (Part <> '*.*') then
       Exit(False);
   Result := True;
+end;
+
+function EverythingEmptyNeedsWalk(ARemote, AHasFileList, AEveryName,
+  AIndexHasNames: Boolean): Boolean;
+begin
+  // A share is not in the default index, whatever the mask was.
+  if ARemote then
+    Exit(True);
+  // The names were already chosen; an empty answer is that list, not the folder.
+  if AHasFileList then
+    Exit(False);
+  if AEveryName then
+    Exit(True);
+  Result := not AIndexHasNames;
 end;
 
 function BuildEverythingQuery(const ARequest: TSearchRequest): string;

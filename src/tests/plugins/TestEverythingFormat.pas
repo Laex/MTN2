@@ -26,6 +26,7 @@ type
     [Test] procedure TestQueryMatchesPlainNameAsWholeName;
     [Test] procedure TestQueryAllNamesHasNoMaskTerm;
     [Test] procedure TestEveryNameMask;
+    [Test] procedure TestEmptyAnswerNeedsWalk;
     [Test] procedure TestQuerySwitchesFollowTheRequest;
     [Test] procedure TestBoundsCheckSizeAndDate;
   end;
@@ -256,6 +257,22 @@ begin
   Assert.IsFalse(EverythingMaskIsEveryName('*.txt'), 'an extension mask leaves names out');
   Assert.IsFalse(EverythingMaskIsEveryName('*.*;*.txt'), 'one narrower mask leaves names out');
   Assert.IsFalse(EverythingMaskIsEveryName('readme.md'), 'a plain name leaves names out');
+end;
+
+procedure TTestEverythingFormat.TestEmptyAnswerNeedsWalk;
+begin
+  Assert.IsTrue(EverythingEmptyNeedsWalk(True, False, False, True),
+    'a network folder is listed by the walk');
+  Assert.IsTrue(EverythingEmptyNeedsWalk(True, True, False, True),
+    'a network folder is listed even when the names were given');
+  Assert.IsTrue(EverythingEmptyNeedsWalk(False, False, True, True),
+    'a mask of every name is listed by the walk');
+  Assert.IsFalse(EverythingEmptyNeedsWalk(False, True, False, False),
+    'a given file list keeps an empty answer');
+  Assert.IsFalse(EverythingEmptyNeedsWalk(False, False, False, True),
+    'a narrower mask keeps an empty answer when the index has other names');
+  Assert.IsTrue(EverythingEmptyNeedsWalk(False, False, False, False),
+    'a narrower mask is listed by the walk when the index has no name here');
 end;
 
 procedure TTestEverythingFormat.TestQuerySwitchesFollowTheRequest;

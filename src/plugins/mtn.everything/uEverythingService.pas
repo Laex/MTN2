@@ -37,6 +37,38 @@ const
 var
   GProvider: TServiceProvider;
 
+// One indexed name under the same folder is enough: the mask really matched
+// nothing. No name means the folder is not in the index.
+function IndexHasAnyName(const AReq: TSearchRequest): Boolean;
+var
+  Probe: TSearchRequest;
+  Found: TEvItems;
+  Err: string;
+begin
+  Probe := AReq;
+  Probe.Mask := '';
+  Probe.Text := '';
+  Probe.IncludeFolders := True;
+  Probe.CaseSensitive := False;
+  Probe.WholeWords := False;
+  SetLength(Probe.Files, 0);
+  Result := EverythingSearch(BuildEverythingQuery(Probe), 1, Found, Err) and
+    (Length(Found) > 0);
+end;
+
+function EmptyAnswerNeedsWalk(const AReq: TSearchRequest): Boolean;
+var
+  Indexed: Boolean;
+begin
+  Indexed := True;
+  if not EverythingRootIsRemote(AReq.Root) and (Length(AReq.Files) = 0) and
+     not ((AReq.Text = '') and EverythingMaskIsEveryName(AReq.Mask)) then
+    Indexed := IndexHasAnyName(AReq);
+  Result := EverythingEmptyNeedsWalk(EverythingRootIsRemote(AReq.Root),
+    Length(AReq.Files) > 0, (AReq.Text = '') and EverythingMaskIsEveryName(AReq.Mask),
+    Indexed);
+end;
+
 procedure Answer(AJob: TServiceJob; const ARequestJson: string);
 var
   Req: TSearchRequest;
@@ -60,14 +92,11 @@ begin
     AJob.ReplyError(-32002, Err);
     Exit;
   end;
-  // An empty answer is the index missing the folder, not a real miss, when the
-  // folder is a network share or the mask keeps every name (a drive Everything
-  // does not watch). The error makes the host list the names with its own walk.
-  // A mask that leaves names out can truly match nothing, so that answer stays.
-  if (Length(Items) = 0) and
-     (EverythingRootIsRemote(Req.Root) or
-      ((Length(Req.Files) = 0) and (Req.Text = '') and
-       EverythingMaskIsEveryName(Req.Mask))) then
+  // An empty answer is the index missing the folder when the folder is a
+  // network share, the mask keeps every name, or a follow-up query finds no
+  // indexed name at all. A narrower mask that misses while the index still
+  // has other names here is a real miss, and the host does not walk.
+  if (Length(Items) = 0) and EmptyAnswerNeedsWalk(Req) then
   begin
     AJob.ReplyError(-32002, 'the folder is not indexed by Everything');
     Exit;
