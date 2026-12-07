@@ -394,6 +394,8 @@ The column modes menu lists the named column sets after the preset modes. Choosi
 | Alt+Shift+Ins | copy the full path to the clipboard |
 | Ctrl+Shift+Ins | copy only the name (no path) to the clipboard |
 
+Pasting one file or folder into the folder it is already in opens the same name dialog as Shift+F5, with the first free name filled in (`name (2).ext`). Enter starts the copy. Several items, and a paste into another folder, still open the Copy dialog.
+
 **Alt+Shift+Ins** and **Ctrl+Shift+Ins** take the selected items (one per line) or, with nothing selected, the item under the cursor; on `..` – the current folder. Paste the result anywhere with **Shift+Ins** / **Ctrl+V**. A short notice in the bottom right corner confirms the copy (or says there is nothing to copy); it can be turned off in **Options → User interface...**.
 
 <!--attributes-->In the **Ctrl+A** dialog dates are typed in the system date format, time as `hh:mm:ss` (seconds and the time part are optional).

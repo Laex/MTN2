@@ -6,8 +6,15 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.15.13 – 2026-12-07
+
+### New
+
+- Copying one file or folder into the folder it is already in (Ctrl+V and Shift+F5) fills in the first free name, such as `name (2).ext`. Enter starts the copy; the name can be changed. Pasting several items, or into another folder, still opens the Copy dialog.
+
 ### Fixed
 
+- A long current folder in the status line is shortened with `...`, and the end of the path stays visible.
 - The English description of the flat/branch view command in the command palette fits the hint area again.
 - A file panel row that shows a path keeps the file name visible when the name column is too narrow. The start of the path is shortened, so search results stay readable.
 - A name search in a folder that Everything does not index uses the built-in walk, so a mask such as python*.exe still finds the files on disk.

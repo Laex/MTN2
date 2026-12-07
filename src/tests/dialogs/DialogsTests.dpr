@@ -13,6 +13,7 @@ uses
   TestColorPickerControl in 'TestColorPickerControl.pas',
   TestDatePickerControl in 'TestDatePickerControl.pas',
   TestConsoleSettings in 'TestConsoleSettings.pas',
+  TestCopyInPlaceName in 'TestCopyInPlaceName.pas',
   TestDialogHistory in 'TestDialogHistory.pas',
   TestDialogScroll in 'TestDialogScroll.pas',
   TestDialogTabs in 'TestDialogTabs.pas',

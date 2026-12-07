@@ -38,6 +38,12 @@ function ConflictRuleDecision(AAction: TJobConflictAction; const ASrc,
 /// which AExists is False, next to APath.</summary>
 function UniqueConflictPath(const APath: string;
   const AExists: TFunc<string, Boolean>): string;
+/// <summary>File name of the first free "name (2).ext" next to ASourcePath.
+/// AExists reports whether a candidate path is taken. Empty when ASourcePath
+/// is empty. Confirming a copy under the item's own name is refused, so the
+/// name dialog starts here.</summary>
+function SuggestCopyInPlaceName(const ASourcePath: string;
+  const AExists: TFunc<string, Boolean>): string;
 
 function JobKindTitle(AKind: TPanelJobKind; ADeleteToRecycleBin: Boolean): string;
 /// <summary>One cell that tells the operations apart: copy, move, recycle,
@@ -261,6 +267,18 @@ begin
     Result := Dir + Base + ' (' + IntToStr(N) + ')' + Ext;
     Inc(N);
   until not AExists(Result);
+end;
+
+function SuggestCopyInPlaceName(const ASourcePath: string;
+  const AExists: TFunc<string, Boolean>): string;
+var
+  Path: string;
+begin
+  Result := '';
+  Path := ExcludeTrailingPathDelimiter(ASourcePath);
+  if (Path = '') or not Assigned(AExists) then
+    Exit;
+  Result := ExtractFileName(UniqueConflictPath(Path, AExists));
 end;
 
 function JobKindTitle(AKind: TPanelJobKind; ADeleteToRecycleBin: Boolean): string;

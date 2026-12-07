@@ -227,8 +227,12 @@ begin
   Result := APath;
   if AMaxLen < 2 then
     Exit;
-  if Length(Result) > AMaxLen then
-    Result := '?' + Copy(Result, Length(Result) - (AMaxLen - 2), MaxInt);
+  if Length(Result) <= AMaxLen then
+    Exit;
+  // Three dots, the same cut mark as file names. One '?' reads as a missing character.
+  if AMaxLen < 4 then
+    Exit(Copy(Result, Length(Result) - AMaxLen + 1, AMaxLen));
+  Result := '...' + Copy(Result, Length(Result) - (AMaxLen - 4), MaxInt);
 end;
 
 function TruncateStatusItem(const AText: string; AMaxLen: Integer): string;

@@ -4570,7 +4570,7 @@ end;
 procedure TDualPanelWindow.ClipboardPasteFiles;
 var
   Ws: TDualPanelWorkspaceTab;
-  DestURI, Reason: string;
+  DestURI, Reason, Name: string;
   Paths, Uris: TArray<string>;
   Cut: Boolean;
   Kind: TPanelJobKind;
@@ -4600,6 +4600,17 @@ begin
   begin
     OpenStub(skShellInfo, JobDestFailTitle(Kind),
       'Current panel must be a local folder');
+    Exit;
+  end;
+  // One item pasted into its own folder is a copy under a new name. The
+  // folder dialog refuses that folder; the name dialog is the one Shift+F5 uses.
+  if (not Cut) and (Length(Uris) = 1) and PasteWantsCopyInPlace(Uris[0], DestURI) and
+     Assigned(FFileOps) then
+  begin
+    Name := PathLastSegment(FileUriToPath(Uris[0]));
+    if Name = '' then
+      Name := PathLastSegment(Uris[0]);
+    FFileOps.BeginCopyInPlaceOf(Name, Uris[0]);
     Exit;
   end;
   BeginTransferJob(Uris, DestURI, Kind);

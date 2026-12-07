@@ -143,6 +143,11 @@ function JobDestFailTitle(AKind: TPanelJobKind): string;
 /// <summary>True when both panel folders are the same place: the same local
 /// folder (case and a trailing separator aside) or the same location URI.</summary>
 function PanelFoldersAreSame(const AFirstURI, ASecondURI: string): Boolean;
+/// <summary>True when pasting one disk item into ADestDirUri is a copy into
+/// the folder it is already in. That opens the copy-in-place name dialog.
+/// Archives, search results and anything without a disk path stay on the
+/// Copy dialog.</summary>
+function PasteWantsCopyInPlace(const ASourceUri, ADestDirUri: string): Boolean;
 /// <summary>The warning shown when the Copy / Move destination is the folder
 /// the sources are in.</summary>
 function JobSameFolderWarning: string;
@@ -678,6 +683,25 @@ begin
     Exit(SameLocalPath(ExcludeTrailingPathDelimiter(PathA),
       ExcludeTrailingPathDelimiter(PathB)));
   Result := SameText(AFirstURI.TrimRight(['/']), ASecondURI.TrimRight(['/']));
+end;
+
+function PasteWantsCopyInPlace(const ASourceUri, ADestDirUri: string): Boolean;
+var
+  Parent: string;
+begin
+  Result := False;
+  if (ASourceUri = '') or (ADestDirUri = '') then
+    Exit;
+  if HasArchiveChain(ASourceUri) or HasArchiveChain(ADestDirUri) or
+     IsFindUri(ASourceUri) or IsFindUri(ADestDirUri) then
+    Exit;
+  if FileUriToPath(ASourceUri) = '' then
+    Exit;
+  Parent := ParentFileUri(ASourceUri);
+  // A disk root reports itself as its parent: there is no folder to copy it into.
+  if (Parent = '') or PanelFoldersAreSame(Parent, ASourceUri) then
+    Exit;
+  Result := PanelFoldersAreSame(Parent, ADestDirUri);
 end;
 
 function JobDestRejectedReason(AKind: TPanelJobKind; const ADestURI: string): string;

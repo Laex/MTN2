@@ -31,6 +31,7 @@ type
     [Test] procedure TestConflictRuleDifferentSize;
     [Test] procedure TestConflictRuleRenameAndPlainActions;
     [Test] procedure TestUniqueConflictPathSkipsTakenNames;
+    [Test] procedure TestCopyInPlaceNameSkipsTakenNames;
     [Test] procedure TestQueueActionFiresOnlyWhenIdleAndClean;
     [Test] procedure TestQueueActionFromIndex;
     [TearDown] procedure TearDown;
@@ -39,7 +40,7 @@ type
 implementation
 
 uses
-  System.SysUtils, System.Classes,
+  System.SysUtils, System.Classes, System.IOUtils,
   uStrings,
   uDialogTypes,
   uVfsTypes, uPlatformPaths,
@@ -653,6 +654,43 @@ begin
     'a name without an extension');
   Assert.AreEqual('C:\D\a.tar (2).gz', UniqueConflictPath('C:\D\a.tar.gz', Exists),
     'only the last extension is kept apart');
+end;
+
+procedure TTestDualPanelJobRules.TestCopyInPlaceNameSkipsTakenNames;
+var
+  Dir, Source: string;
+  Taken: TArray<string>;
+  Exists: TFunc<string, Boolean>;
+begin
+  Dir := TPath.Combine('folder', 'sub');
+  Source := TPath.Combine(Dir, 'report.pdf');
+  Exists :=
+    function(APath: string): Boolean
+    begin
+      Result := False;
+    end;
+  Assert.AreEqual('report (2).pdf', SuggestCopyInPlaceName(Source, Exists),
+    'the first free name');
+  Assert.AreEqual('notes (2)', SuggestCopyInPlaceName(TPath.Combine(Dir, 'notes'), Exists),
+    'a name without an extension');
+  Assert.AreEqual('notes (2)', SuggestCopyInPlaceName(
+    IncludeTrailingPathDelimiter(TPath.Combine(Dir, 'notes')), Exists),
+    'a trailing separator is not part of the name');
+  Assert.AreEqual('', SuggestCopyInPlaceName('', Exists), 'an empty path has no name');
+  Assert.AreEqual('', SuggestCopyInPlaceName(Source, nil), 'no checker means no name');
+  Taken := [TPath.Combine(Dir, 'report (2).pdf'), TPath.Combine(Dir, 'report (3).pdf')];
+  Exists :=
+    function(APath: string): Boolean
+    var
+      T: string;
+    begin
+      for T in Taken do
+        if SameText(T, APath) then
+          Exit(True);
+      Result := False;
+    end;
+  Assert.AreEqual('report (4).pdf', SuggestCopyInPlaceName(Source, Exists),
+    'taken numbers are skipped');
 end;
 
 procedure TTestDualPanelJobRules.TestQueueActionFiresOnlyWhenIdleAndClean;

@@ -108,6 +108,11 @@ type
     procedure BeginSelectByMask(AUnselect: Boolean);
     procedure BeginRename;
     procedure BeginCopyInPlace;
+    /// <summary>Copy-in-place name dialog for one item. The field starts at
+    /// the first free "name (2).ext" next to AUri, because confirming the
+    /// item's own name is refused. Shift+F5 and a same-folder paste of one
+    /// item both call this.</summary>
+    procedure BeginCopyInPlaceOf(const AName, AUri: string);
     procedure BeginCreateLink;
     /// <summary>Opens the target of the symbolic link or junction under the
     /// cursor for editing.</summary>
@@ -131,7 +136,13 @@ type
 implementation
 
 uses
-  System.StrUtils, uDialogResources, uPlatformFileAttr;
+  System.IOUtils, System.StrUtils, uDialogResources, uPlatformFileAttr,
+  uDualPanelJobRules;
+
+function CopyInPlacePathTaken(const APath: string): Boolean;
+begin
+  Result := TFile.Exists(WinApiPath(APath)) or TDirectory.Exists(WinApiPath(APath));
+end;
 
 const
   // Same order as the TFileAttrPlan fields read in DispatchSetAttributesCommand.
@@ -337,19 +348,43 @@ begin
     Exit;
   if IsParent or (Uri = '') then
     Exit;
-  if HasArchiveChain(Uri) or IsFindUri(Uri) then
+  BeginCopyInPlaceOf(Name, Uri);
+end;
+
+procedure TFileOpDialogController.BeginCopyInPlaceOf(const AName, AUri: string);
+var
+  Name, Path, Suggested: string;
+begin
+  if DialogBlocked then
+    Exit;
+  if (AUri = '') or (AName = '') then
+    Exit;
+  if HasArchiveChain(AUri) or IsFindUri(AUri) then
   begin
     if Assigned(FOnShowStub) then
       FOnShowStub(T('ui.copyInPlace.failedTitle', 'Copy failed'),
         T('ui.copyInPlace.failedMsg', 'Cannot copy here'));
     Exit;
   end;
-  if (Name <> '') and (Name[Length(Name)] = '/') then
+  Name := AName;
+  if Name[Length(Name)] = '/' then
     Delete(Name, Length(Name), 1);
+  if Name = '' then
+    Exit;
   if Assigned(FOnRememberUri) then
-    FOnRememberUri(Uri);
+    FOnRememberUri(AUri);
+  Path := ExcludeTrailingPathDelimiter(FileUriToPath(AUri));
+  Suggested := '';
+  if Path <> '' then
+    Suggested := SuggestCopyInPlaceName(Path,
+      function(APath: string): Boolean
+      begin
+        Result := CopyInPlacePathTaken(APath);
+      end);
+  if Suggested = '' then
+    Suggested := Name;
   OpenNamedInput(hdkCopyInPlace, T('ui.copyInPlace.title', 'Copy'),
-    T('ui.copyInPlace.prompt', 'Copy to:'), Name, True);
+    T('ui.copyInPlace.prompt', 'Copy to:'), Suggested, True);
 end;
 
 procedure TFileOpDialogController.BeginCreateLink;

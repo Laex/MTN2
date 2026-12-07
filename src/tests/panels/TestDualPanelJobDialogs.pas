@@ -13,6 +13,7 @@ type
     [Test] [Category('WindowsOnly')] procedure TestDestAndPack;
     [Test] procedure TestCollectSources;
     [Test] procedure TestPanelFoldersAreSame;
+    [Test] procedure TestPasteIntoSourceFolderWantsAName;
     [Test] procedure TestConfirmIntoSameFolderStaysOpen;
     [Test] procedure TestPackIntoRenamedSevenZip;
     [Test] procedure TestTypedNameMakesANewItem;
@@ -198,6 +199,26 @@ begin
   Assert.IsFalse(PanelFoldersAreSame('file:///C:/Work', 'file:///C:/Work/sub'), 'a subfolder is another folder');
   Assert.IsTrue(PanelFoldersAreSame('sftp://u@h/path/', 'sftp://u@h/path'), 'the same remote folder');
   Assert.IsFalse(PanelFoldersAreSame('sftp://u@h/a', 'sftp://u@h/b'), 'different remote folders');
+end;
+
+procedure TestPasteIntoSourceFolderWantsAName;
+var
+  Dir, Source, Sub, Root: string;
+begin
+  Dir := PathToFileUri(TPath.Combine(TPath.GetTempPath, 'MTN2_PasteHere'));
+  Source := JoinFileUri(Dir, 'a.txt');
+  Sub := JoinFileUri(Dir, 'sub');
+  Assert.IsTrue(PasteWantsCopyInPlace(Source, Dir), 'the item''s own folder');
+  Assert.IsTrue(PasteWantsCopyInPlace(Source, Dir + '/'), 'a trailing slash is the same folder');
+  Assert.IsFalse(PasteWantsCopyInPlace(Source, Sub), 'another folder stays the copy dialog');
+  Assert.IsFalse(PasteWantsCopyInPlace(Source + '!/inner', Dir), 'an archive entry stays the copy dialog');
+  Assert.IsFalse(PasteWantsCopyInPlace('find://q/a.txt', Dir), 'a search result stays the copy dialog');
+  Assert.IsFalse(PasteWantsCopyInPlace('sftp://u@h/path/a.txt', 'sftp://u@h/path'),
+    'a remote item stays the copy dialog');
+  Assert.IsFalse(PasteWantsCopyInPlace('', Dir), 'no source');
+  Assert.IsFalse(PasteWantsCopyInPlace(Source, ''), 'no destination');
+  Root := PathToFileUri(TPath.GetPathRoot(TPath.GetTempPath));
+  Assert.IsFalse(PasteWantsCopyInPlace(Root, Root), 'a disk root has no parent folder');
 end;
 
 procedure TestJobOptionMaps;
@@ -933,6 +954,11 @@ end;
 procedure TTestDualPanelJobDialogs.TestPanelFoldersAreSame;
 begin
   TestDualPanelJobDialogs.TestPanelFoldersAreSame;
+end;
+
+procedure TTestDualPanelJobDialogs.TestPasteIntoSourceFolderWantsAName;
+begin
+  TestDualPanelJobDialogs.TestPasteIntoSourceFolderWantsAName;
 end;
 
 procedure TTestDualPanelJobDialogs.TestTypedNameMakesANewItem;

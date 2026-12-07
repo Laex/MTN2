@@ -61,7 +61,7 @@ begin
   Assert.IsTrue(FormatPanelPosText(10, 0) = '1/10', 'first is 1-based');
   Assert.IsTrue(FormatPanelPosText(10, 9) = '10/10', 'last');
   Assert.IsTrue(FormatPanelPosText(10, 99) = '10/10', 'clamp high');
-  Assert.IsTrue(TruncateStatusPath('abcdefghij', 8) = '?defghij', 'path ellipsis');
+  Assert.IsTrue(TruncateStatusPath('abcdefghij', 8) = '...fghij', 'path ellipsis');
   Assert.IsTrue(TruncateStatusPath('short', 40) = 'short', 'short path kept');
   Assert.IsTrue(TruncateStatusItem('abcdefghijklmnopqrstuvwxyz12', 28) =
     'abcdefghijklmnopqrstuvwxyz12', 'item at limit kept');

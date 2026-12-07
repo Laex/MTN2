@@ -393,6 +393,8 @@ Das Menü der Spaltenmodi führt nach den voreingestellten Modi die benannten Sp
 | Alt+Shift+Ins | den vollständigen Pfad in die Zwischenablage kopieren |
 | Ctrl+Shift+Ins | nur den Namen (ohne Pfad) in die Zwischenablage kopieren |
 
+Einfügen einer einzelnen Datei oder eines Ordners in den Ordner, in dem sie schon liegen, öffnet denselben Namensdialog wie Shift+F5 und trägt den ersten freien Namen ein (`name (2).ext`). Enter startet das Kopieren. Mehrere Elemente und Einfügen in einen anderen Ordner öffnen weiter den Kopieren-Dialog.
+
 **Alt+Shift+Ins** und **Ctrl+Shift+Ins** übernehmen die ausgewählten Elemente (eines pro Zeile) oder, ohne Auswahl, das Element unter dem Cursor; bei `..` – den aktuellen Ordner. Das Ergebnis lässt sich überall mit **Shift+Ins** / **Ctrl+V** einfügen. Ein kurzer Hinweis unten rechts bestätigt das Kopieren (oder meldet, dass nichts zu kopieren ist); er lässt sich unter **Optionen → Oberfläche...** ausschalten.
 
 <!--attributes-->Im Dialog **Ctrl+A** werden Datumsangaben im Systemformat eingegeben, die Zeit als `hh:mm:ss` (Sekunden und Zeitteil sind optional).
