@@ -84,6 +84,9 @@ begin
       begin
         GExited := True;
       end;
+    // CI runners (and background pwsh jobs) can inherit IGNORE_CTRL_C; clear it
+    // before spawning cmd.exe so ConPTY 0x03 stops child commands as expected.
+    SetConsoleCtrlHandler(nil, False);
     Assert.IsTrue(Pty.StartShell('cmd', GetCurrentDir, 80, 25), 'StartShell: ' + Pty.LastError);
     Assert.IsTrue(WaitFor('>', 10000), 'the shell prints its first prompt');
 
@@ -100,7 +103,9 @@ begin
     Pty.WriteInput(#3);
     // Wait until the child process exits and cmd prints a fresh prompt before
     // sending the next command; conhost can flush pending input on Ctrl+C.
-    Assert.IsTrue(WaitChildGone(Pty, 10000), 'Ctrl+C stops the running child process');
+    Assert.IsTrue(WaitChildGone(Pty, 10000),
+      'Ctrl+C stops the running child process; tail=' +
+      StringReplace(Copy(GOutput, PromptFrom + 1, 200), #13#10, '\n', [rfReplaceAll]));
     Assert.IsTrue(WaitForFrom('>', PromptFrom, 10000), 'cmd prints a new prompt after Ctrl+C');
     Pty.WriteInput('echo CTRLC_ALIVE_' + IntToStr(GetTickCount64) + #13);
     Assert.IsTrue(WaitForFrom('CTRLC_ALIVE_', PromptFrom, 8000), 'the prompt returns after Ctrl+C stopped the command');
