@@ -1499,9 +1499,6 @@ begin
   if (not GDirSlash) and ARow.IsDirectory and not ARow.IsParent and
      (Result <> '') and (Result[Length(Result)] = '/') then
     SetLength(Result, Length(Result) - 1);
-  // A trailing-dot mark means "no extension"; it is not drawn.
-  if NameMarksNoExtension(Result) then
-    SetLength(Result, Length(Result) - 1);
   if GMarkLinks and ARow.IsLink and not ARow.IsParent then
     Result := LinkMarkChar(ARow.IsDirectory) + Result;
 end;

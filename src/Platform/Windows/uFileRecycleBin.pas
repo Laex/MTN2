@@ -34,7 +34,8 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils,
-  Winapi.Windows, Winapi.ShellAPI, Winapi.ShlObj, Winapi.ActiveX;
+  Winapi.Windows, Winapi.ShellAPI, Winapi.ShlObj, Winapi.ActiveX,
+  uStrings;
 
 const
   /// <summary>COPYENGINE_E_USER_CANCELLED.</summary>
@@ -422,7 +423,8 @@ begin
   if PathHasBlankEndedName(APath) then
   begin
     AError := TVfsError.Make(vecNotSupported,
-      'The Recycle Bin cannot take a name ending in a space or a dot',
+      T('ui.deleteError.recycleBlankEnded',
+        'The Recycle Bin cannot take a name ending in a space or a dot'),
       PathToFileUri(APath));
     Exit;
   end;

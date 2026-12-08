@@ -1373,6 +1373,7 @@
     "delete.okDefault": "Удалить",
     "deleteError.recycleFolder": "Не удалось переместить папку в корзину",
     "deleteError.recycleFile": "Не удалось переместить файл в корзину",
+    "deleteError.recycleBlankEnded": "Корзина не принимает имена, оканчивающиеся на пробел или точку",
     "deleteError.permanentQuestion": "Удалить без корзины?",
     "deleteError.folder": "Не удалось удалить папку",
     "deleteError.file": "Не удалось удалить файл",

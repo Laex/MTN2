@@ -1376,6 +1376,7 @@
     "delete.okDefault": "Delete",
     "deleteError.recycleFolder": "Cannot move folder to the Recycle Bin",
     "deleteError.recycleFile": "Cannot move file to the Recycle Bin",
+    "deleteError.recycleBlankEnded": "The Recycle Bin cannot take a name ending in a space or a dot",
     "deleteError.permanentQuestion": "Try to delete it permanently?",
     "deleteError.folder": "Cannot delete folder",
     "deleteError.file": "Cannot delete file",

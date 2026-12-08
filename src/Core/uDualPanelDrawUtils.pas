@@ -9,7 +9,7 @@ interface
 uses
   System.SysUtils, System.Math, System.UITypes,
   uTerminalTypes, uThemeTypes, uThemeDrawing, uDualPanelTypes, uVfsTypes, uPanelModel, uPanelColumns,
-  uShellIcons, uDriveInfo, uInputLine, uColorCoding, uRowDecorations, uPluginColumns;
+  uShellIcons, uDriveInfo, uInputLine, uColorCoding, uRowDecorations, uPluginColumns, uCharWidth;
 
 { --- Scrollbar ------------------------------------------------------------ }
 
@@ -42,6 +42,7 @@ procedure DrawPanelList(const ABuffer: TTerminalGrid; const ABounds: TRectI;
 function ColumnGapOffsets(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   AListWidth: Integer; const AScheme: string): TArray<Integer>;
 function ColorCodingItemName(const AText: string): string;
+function TrailingDotMarkIndex(const ARow: TPanelRow; const ANamePart: string): Integer;
 procedure FallbackFileRowColors(AIsDirectory, AIsParent, AIsHidden,
   ASelected, AIsCursor, ASideActive: Boolean; out AFg, ABg: TAlphaColor);
 
@@ -398,6 +399,25 @@ begin
   Result := R.Color;
 end;
 
+function TrailingDotMarkIndex(const ARow: TPanelRow; const ANamePart: string): Integer;
+var
+  Trimmed: string;
+begin
+  Result := 0;
+  if ARow.IsParent or (ARow.DirText <> '') or
+     not NameMarksNoExtension(PanelRowMaskName(ARow)) then
+    Exit;
+  Trimmed := TrimRight(ANamePart);
+  if Trimmed = '' then
+    Exit;
+  if (Trimmed[Length(Trimmed)] = '/') and (Length(Trimmed) >= 2) and
+     (Trimmed[Length(Trimmed) - 1] = '.') and
+     not Copy(Trimmed, 1, Length(Trimmed) - 1).EndsWith('...') then
+    Result := Length(Trimmed) - 1
+  else if (Trimmed[Length(Trimmed)] = '.') and not Trimmed.EndsWith('...') then
+    Result := Length(Trimmed);
+end;
+
 procedure DrawPanelList(const ABuffer: TTerminalGrid; const ABounds: TRectI;
   const ATab: TTab; ASideActive: Boolean; AColumnMode: TPanelColumnMode;
   const ACustom: TCustomColumnsConfig;
@@ -488,6 +508,37 @@ var
       DrawGridChar(ABuffer, ALeft + J, ABounds.Top + Y, ' ', Fg, Bg);
   end;
 
+  function TrailingDotColor(ACellFg, ACellBg: TAlphaColor): TAlphaColor;
+  var
+    HotFg, DiscardBg: TAlphaColor;
+  begin
+    if Assigned(ATheme) then
+      ATheme.ResolvePanelChromeColors(pcpHotMark, ASideActive, HotFg, DiscardBg)
+    else
+      HotFg := TAlphaColor($FFFFD866);
+    Result := ContrastingGlyphFg(ACellBg, HotFg, ACellFg);
+    if Result = ACellFg then
+      Result := ContrastingGlyphFg(ACellBg, TAlphaColor($FFFFD866), ACellFg);
+  end;
+
+  procedure PaintNameText(AX, AY: Integer; const ANamePart: string; AMaxCols: Integer);
+  var
+    DotIdx, DotCol: Integer;
+    DotFg: TAlphaColor;
+  begin
+    PutGridText(ABuffer, AX, AY, ANamePart, Fg, Bg);
+    DotIdx := TrailingDotMarkIndex(Row, ANamePart);
+    if DotIdx > 0 then
+    begin
+      DotCol := TextDisplayWidth(Copy(ANamePart, 1, DotIdx - 1));
+      if DotCol < AMaxCols then
+      begin
+        DotFg := TrailingDotColor(Fg, Bg);
+        DrawGridChar(ABuffer, AX + DotCol, AY, '.', DotFg, Bg);
+      end;
+    end;
+  end;
+
 begin
   Mode  := AColumnMode;
   ViewH := ABounds.Height;
@@ -535,7 +586,7 @@ begin
           NamePart := FormatPanelRowName(Row, NameW);
           if Length(NamePart) > NameW then
             NamePart := Copy(NamePart, 1, NameW);
-          PutGridText(ABuffer, CellLeft + IconRes, ABounds.Top + Y, NamePart, Fg, Bg);
+          PaintNameText(CellLeft + IconRes, ABounds.Top + Y, NamePart, NameW);
         end;
         // Vertical rule between columns.
         if Col < ColCount - 1 then
@@ -564,7 +615,7 @@ begin
       PaintIconCells(ABounds.Left);
     NamePart := FormatPanelRowName(Row, NameW, (Mode = pcmTypes) or
       ((Mode = pcmCustom) and ACustom.ShowExt));
-    PutGridText(ABuffer, ABounds.Left + IconRes, ABounds.Top + Y, NamePart, Fg, Bg);
+    PaintNameText(ABounds.Left + IconRes, ABounds.Top + Y, NamePart, NameW);
     if (Row.GroupKey <> 0) and ((Idx = 0) or (AModel.GetRow(Idx - 1).GroupKey <> Row.GroupKey)) then
     begin
       Title := PanelGroupTitle(Row.GroupKey);

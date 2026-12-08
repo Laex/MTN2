@@ -36,22 +36,41 @@ begin
   end;
 end;
 
-function WaitFor(const AMarker: string; ATimeoutMs: Integer): Boolean;
+function WaitForFrom(const AMarker: string; AFromLen, ATimeoutMs: Integer): Boolean;
 var
   UntilTick: UInt64;
 begin
   UntilTick := GetTickCount64 + UInt64(ATimeoutMs);
   repeat
     Pump(50);
-    if Pos(AMarker, GOutput) > 0 then
+    if Pos(AMarker, GOutput, AFromLen + 1) > 0 then
       Exit(True);
   until GetTickCount64 >= UntilTick;
   Result := False;
 end;
 
+function WaitFor(const AMarker: string; ATimeoutMs: Integer): Boolean;
+begin
+  Result := WaitForFrom(AMarker, 0, ATimeoutMs);
+end;
+
+function WaitChildGone(APty: TConPtySession; ATimeoutMs: Integer): Boolean;
+var
+  UntilTick: UInt64;
+begin
+  UntilTick := GetTickCount64 + UInt64(ATimeoutMs);
+  repeat
+    if not APty.HasChildProcess then
+      Exit(True);
+    Pump(50);
+  until GetTickCount64 >= UntilTick;
+  Result := not APty.HasChildProcess;
+end;
+
 procedure TTestPtyCtrlC.CtrlCStopsCommandAndKeepsShell;
 var
   Pty: TConPtySession;
+  PromptFrom: Integer;
 begin
   Pty := TConPtySession.Create;
   try
@@ -77,10 +96,14 @@ begin
     // before Ctrl+C; a fixed sleep loses that race under CPU load and the
     // ETX then hits the idle prompt while echo waits for ping to finish.
     Assert.IsTrue(WaitFor('TTL=', 10000), 'ping is running');
+    PromptFrom := Length(GOutput);
     Pty.WriteInput(#3);
-    Pump(500);
+    // Wait until the child process exits and cmd prints a fresh prompt before
+    // sending the next command; conhost can flush pending input on Ctrl+C.
+    Assert.IsTrue(WaitChildGone(Pty, 10000), 'Ctrl+C stops the running child process');
+    Assert.IsTrue(WaitForFrom('>', PromptFrom, 10000), 'cmd prints a new prompt after Ctrl+C');
     Pty.WriteInput('echo CTRLC_ALIVE_' + IntToStr(GetTickCount64) + #13);
-    Assert.IsTrue(WaitFor('CTRLC_ALIVE_', 8000), 'the prompt returns after Ctrl+C stopped the command');
+    Assert.IsTrue(WaitForFrom('CTRLC_ALIVE_', PromptFrom, 8000), 'the prompt returns after Ctrl+C stopped the command');
     Assert.IsFalse(GExited, 'Ctrl+C on a running command leaves the shell running');
   finally
     Pty.Terminate;

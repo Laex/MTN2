@@ -119,6 +119,27 @@ begin
   end;
 end;
 
+function HasUriSchemePrefix(const S: string): Boolean;
+var
+  Sep, I: Integer;
+  Ch: Char;
+begin
+  Sep := Pos('://', S);
+  if Sep <= 1 then
+    Exit(False);
+  Ch := S[1];
+  if not (((Ch >= 'a') and (Ch <= 'z')) or ((Ch >= 'A') and (Ch <= 'Z'))) then
+    Exit(False);
+  for I := 2 to Sep - 1 do
+  begin
+    Ch := S[I];
+    if not (((Ch >= 'a') and (Ch <= 'z')) or ((Ch >= 'A') and (Ch <= 'Z')) or
+       ((Ch >= '0') and (Ch <= '9')) or (Ch = '+') or (Ch = '-') or (Ch = '.')) then
+      Exit(False);
+  end;
+  Result := True;
+end;
+
 function TryResolvePanelCommandPath(const AText, ABaseDir: string;
   out AURI: string): Boolean;
 var
@@ -174,10 +195,9 @@ begin
 
   // Any other "scheme://..." (sftp://, ws://, a future plugin scheme, ...):
   // pass through unchanged, same as the file: branch above but generic.
-  // Without this, a typed "sftp://user@host/path" fell into the relative-
-  // path branch below and was silently mistranslated into a bogus local
-  // file:// URI (TPath.Combine(cwd, "sftp://user@host/path")).
-  if Pos('://', S) > 0 then
+  // Only match an actual scheme prefix so commands with a URL argument such
+  // as "git clone https://..." are not misread as VFS URIs.
+  if HasUriSchemePrefix(S) then
   begin
     AURI := S;
     Exit(True);

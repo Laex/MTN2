@@ -65,6 +65,17 @@ begin
   Resolved := TryResolvePanelCommandPath('git checkout feature/bar', 'D:\Work', URI);
   Assert.IsTrue(not Resolved, 'git command with slash and spaces must NOT be resolved as a directory path');
 
+  Resolved := TryResolvePanelCommandPath('git clone https://github.com/Laex/MTN2.git', 'D:\Work', URI);
+  Assert.IsTrue(not Resolved, 'git clone with URL argument must NOT be resolved as a VFS URI');
+
+  Resolved := TryResolvePanelCommandPath('sftp://user@host/path', 'D:\Work', URI);
+  Assert.IsTrue(Resolved, 'direct VFS URI must resolve');
+  Assert.AreEqual('sftp://user@host/path', URI, 'direct VFS URI kept verbatim');
+
+  Resolved := TryResolvePanelCommandPath('cd sftp://user@host/path', 'D:\Work', URI);
+  Assert.IsTrue(Resolved, 'cd to VFS URI must resolve');
+  Assert.AreEqual('sftp://user@host/path', URI, 'cd VFS URI stripped to scheme');
+
   // A name inserted by Ctrl+Enter: quoted when it has spaces.
   Assert.AreEqual('my file.txt', UnquoteSingleToken('"my file.txt"'), 'one quoted token unquoted');
   Assert.AreEqual('readme.md', UnquoteSingleToken('readme.md'), 'unquoted name unchanged');

@@ -15,6 +15,7 @@ type
     [Test] procedure TestExactSizeFormatAndFooter;
     [Test] procedure DirectorySlashFollowsTheSetting;
     [Test] procedure LinkMarkerFollowsTheSetting;
+    [Test] procedure TrailingDotIsShownAndHighlighted;
     [Test] procedure TestSeparatorAndTitle;
     [Test] procedure TestDriveLetterHit;
     [Test] [Category('WindowsOnly')] procedure TestDrivePreviewHelpers;
@@ -1389,6 +1390,56 @@ end;
 procedure TTestDualPanelPanelDraw.TestTabCloseMarkContrast;
 begin
   TestDualPanelPanelDraw.TestTabCloseMarkContrast;
+end;
+
+procedure TTestDualPanelPanelDraw.TrailingDotIsShownAndHighlighted;
+var
+  SavedSlash: Boolean;
+  WithDot, Plain, DirDot, Parent: TPanelRow;
+begin
+  WithDot := Default(TPanelRow);
+  WithDot.Text := 'AquaSnap Pro 1.24.1 Portable.';
+  Plain := Default(TPanelRow);
+  Plain.Text := 'AquaSnap Pro 1.24.1 Portable';
+  DirDot := Default(TPanelRow);
+  DirDot.Text := 'folder./';
+  DirDot.IsDirectory := True;
+  Parent := Default(TPanelRow);
+  Parent.Text := '..';
+  Parent.IsDirectory := True;
+  Parent.IsParent := True;
+
+  SavedSlash := GDirSlash;
+  try
+    GDirSlash := True;
+    Assert.AreEqual('AquaSnap Pro 1.24.1 Portable.', PanelRowDisplayText(WithDot),
+      'trailing dot stays visible so it differs from plain name');
+    Assert.AreNotEqual(PanelRowDisplayText(WithDot), PanelRowDisplayText(Plain),
+      'trailing-dot and plain files stay distinguishable');
+    Assert.AreEqual(Length('AquaSnap Pro 1.24.1 Portable.'),
+      TrailingDotMarkIndex(WithDot, 'AquaSnap Pro 1.24.1 Portable.   '),
+      'trailing dot position is highlighted even with right padding');
+    Assert.AreEqual(0, TrailingDotMarkIndex(Plain, 'AquaSnap Pro 1.24.1 Portable   '),
+      'plain name has no trailing-dot highlight');
+    Assert.AreEqual(0, TrailingDotMarkIndex(Parent, '..'),
+      'parent row is never highlighted');
+    Assert.AreEqual(0, TrailingDotMarkIndex(WithDot, 'Aqua...'),
+      'ellipsis truncation is not mistaken for a trailing-dot mark');
+    Assert.AreEqual(Length('Aqua...ble.'),
+      TrailingDotMarkIndex(WithDot, 'Aqua...ble.'),
+      'ellipsized name keeps trailing-dot highlight');
+    Assert.AreEqual(Length('folder.'),
+      TrailingDotMarkIndex(DirDot, 'folder./'),
+      'directory trailing dot is located before slash');
+    GDirSlash := False;
+    Assert.AreEqual('folder.', PanelRowDisplayText(DirDot),
+      'directory without slash keeps trailing dot');
+    Assert.AreEqual(Length('folder.'),
+      TrailingDotMarkIndex(DirDot, 'folder.'),
+      'directory without slash highlights trailing dot');
+  finally
+    GDirSlash := SavedSlash;
+  end;
 end;
 
 initialization

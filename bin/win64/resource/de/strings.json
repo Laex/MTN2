@@ -1375,6 +1375,7 @@
     "delete.okDefault": "Löschen",
     "deleteError.recycleFolder": "Ordner kann nicht in den Papierkorb verschoben werden",
     "deleteError.recycleFile": "Datei kann nicht in den Papierkorb verschoben werden",
+    "deleteError.recycleBlankEnded": "Der Papierkorb unterstützt keine Namen, die mit einem Leerzeichen oder Punkt enden",
     "deleteError.permanentQuestion": "Endgültig löschen versuchen?",
     "deleteError.folder": "Ordner kann nicht gelöscht werden",
     "deleteError.file": "Datei kann nicht gelöscht werden",

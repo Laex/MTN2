@@ -1374,6 +1374,7 @@
     "delete.okDefault": "删除",
     "deleteError.recycleFolder": "无法将文件夹移到回收站",
     "deleteError.recycleFile": "无法将文件移到回收站",
+    "deleteError.recycleBlankEnded": "回收站不支持以空格或句点结尾的名称",
     "deleteError.permanentQuestion": "尝试永久删除?",
     "deleteError.folder": "无法删除文件夹",
     "deleteError.file": "无法删除文件",
