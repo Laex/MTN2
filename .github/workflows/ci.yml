@@ -139,7 +139,10 @@ jobs:
 
       - name: Tests
         shell: pwsh
-        run: ./src/tests/run-tests.ps1
+        # Fewer groups at once: the ConPTY tests in the console group wait on
+        # real child processes and lose timing races when all nine groups
+        # compile and run in parallel.
+        run: ./src/tests/run-tests.ps1 -Jobs 4
 
       - name: Test reports
         if: ${{ !cancelled() }}
