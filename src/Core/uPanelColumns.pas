@@ -976,6 +976,9 @@ begin
   end;
   // ASCII only - Unicode arrows (->) break under Consolas/grid glyph path.
   Result := PanelRowDisplayText(ARow);
+  // PanelRowDisplayText already dropped a no-extension trailing-dot mark.
+  // StripExt still uses ARow.Text (with the mark); match against the drawn
+  // name only when the extension is a real suffix of what is shown.
   if ShouldStripPanelRowExt(ARow, AStripExt, Result) then
   begin
     Result := Copy(Result, 1, Length(Result) - PanelRowExtLength(ARow, Result));

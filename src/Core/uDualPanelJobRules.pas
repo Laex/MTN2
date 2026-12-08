@@ -38,10 +38,11 @@ function ConflictRuleDecision(AAction: TJobConflictAction; const ASrc,
 /// which AExists is False, next to APath.</summary>
 function UniqueConflictPath(const APath: string;
   const AExists: TFunc<string, Boolean>): string;
-/// <summary>File name of the first free "name (2).ext" next to ASourcePath.
-/// AExists reports whether a candidate path is taken. Empty when ASourcePath
-/// is empty. Confirming a copy under the item's own name is refused, so the
-/// name dialog starts here.</summary>
+/// <summary>File name of the first free copy next to ASourcePath. A file
+/// keeps the extension of that file ("report.pdf (2).txt"). A directory has
+/// no extension, so the counter follows the whole name ("My.Folder (2)").
+/// AExists reports whether a candidate path is taken. Empty when
+/// ASourcePath is empty.</summary>
 function SuggestCopyInPlaceName(const ASourcePath: string;
   const AExists: TFunc<string, Boolean>): string;
 
@@ -256,12 +257,22 @@ end;
 function UniqueConflictPath(const APath: string;
   const AExists: TFunc<string, Boolean>): string;
 var
-  Dir, Base, Ext: string;
+  Dir, Name, Base, Ext: string;
   N: Integer;
 begin
   Dir := ExtractFilePath(APath);
-  Ext := ExtractFileExt(APath);
-  Base := ChangeFileExt(ExtractFileName(APath), '');
+  Name := ExtractFileName(APath);
+  // A trailing-dot mark means "no extension"; keep it on the free name.
+  if NameMarksNoExtension(Name) then
+  begin
+    Base := StripNoExtensionMark(Name);
+    Ext := '.';
+  end
+  else
+  begin
+    Ext := ExtractFileExt(Name);
+    Base := ChangeFileExt(Name, '');
+  end;
   N := 2;
   repeat
     Result := Dir + Base + ' (' + IntToStr(N) + ')' + Ext;
@@ -272,13 +283,36 @@ end;
 function SuggestCopyInPlaceName(const ASourcePath: string;
   const AExists: TFunc<string, Boolean>): string;
 var
-  Path: string;
+  Path, Dir, Name, Mark, Candidate: string;
+  N: Integer;
 begin
   Result := '';
   Path := ExcludeTrailingPathDelimiter(ASourcePath);
   if (Path = '') or not Assigned(AExists) then
     Exit;
-  Result := ExtractFileName(UniqueConflictPath(Path, AExists));
+  // The extension belongs to the file on disk. A directory has none, so
+  // "My.Folder" is not split. A file "report.pdf.txt" keeps ".txt".
+  // A no-extension mark stays on the disk name for the free-name probe and is
+  // stripped from what the dialog shows.
+  if not TDirectory.Exists(WinApiPath(Path)) then
+  begin
+    Result := DialogNameFromDiskName(ExtractFileName(UniqueConflictPath(Path, AExists)));
+    Exit;
+  end;
+  Dir := ExtractFilePath(Path);
+  Name := ExtractFileName(Path);
+  Mark := '';
+  if NameMarksNoExtension(Name) then
+  begin
+    Name := StripNoExtensionMark(Name);
+    Mark := '.';
+  end;
+  N := 2;
+  repeat
+    Candidate := Name + ' (' + IntToStr(N) + ')';
+    Inc(N);
+  until not AExists(Dir + Candidate + Mark);
+  Result := Candidate;
 end;
 
 function JobKindTitle(AKind: TPanelJobKind; ADeleteToRecycleBin: Boolean): string;

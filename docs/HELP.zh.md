@@ -393,7 +393,9 @@ Modern Terminal Navigator 2 是一款双面板文件管理器,风格类似 NDN /
 | Alt+Shift+Ins | 把完整路径复制到剪贴板 |
 | Ctrl+Shift+Ins | 只把名称(不含路径)复制到剪贴板 |
 
-将单个文件或文件夹粘贴到它所在的文件夹时，会打开与 Shift+F5 相同的名称对话框，并填入第一个可用名称（`name (2).ext`）。按 Enter 开始复制。多个项目以及粘贴到其他文件夹仍打开复制对话框。
+新建文件 (Shift+F4) 或文件夹 (F7) 时，引号把名称的一部分当作一个整体。引号内的点留在这一部分里，引号本身不写入名称。引号外的最后一个点分隔扩展名（`file.pdf.txt` 和 `"file.pdf"."txt"` 是名称 `file.pdf` 加扩展名 `txt`；`"file.pdf.txt"` 和 `"AquaSnap Pro 1.24.1 Portable"` 是没有扩展名的名称）。不加引号时，`AquaSnap Pro 1.24.1 Portable` 是名称 `AquaSnap Pro 1.24` 加扩展名 `1 Portable`。
+
+将单个文件或文件夹粘贴到它所在的文件夹时，会打开与 Shift+F5 相同的名称对话框，并填入第一个可用名称。文件的编号加在扩展名之前（`report.pdf (2).txt`）；文件夹的编号加在名称末尾（`Folder.Name (2)`）。按 Enter 开始复制。多个项目以及粘贴到其他文件夹仍打开复制对话框。
 
 **Alt+Shift+Ins** 和 **Ctrl+Shift+Ins** 取所选项目(每行一个),没有选择时取光标处的项目; 在 `..` 上则取当前文件夹。结果可用 **Shift+Ins** / **Ctrl+V** 粘贴到任何地方。右下角会有一条简短通知确认复制(或说明没有可复制的内容); 可以在**选项 → 界面...**中关闭。
 

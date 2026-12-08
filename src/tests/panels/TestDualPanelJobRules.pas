@@ -654,11 +654,17 @@ begin
     'a name without an extension');
   Assert.AreEqual('C:\D\a.tar (2).gz', UniqueConflictPath('C:\D\a.tar.gz', Exists),
     'only the last extension is kept apart');
+  Assert.AreEqual('C:\D\AquaSnap Pro 1.24 (2).1 Portable',
+    UniqueConflictPath('C:\D\AquaSnap Pro 1.24.1 Portable', Exists),
+    'a last-dot extension stays after the counter');
+  Assert.AreEqual('C:\D\name only (2).',
+    UniqueConflictPath('C:\D\name only.', Exists),
+    'a no-extension mark stays on the free name');
 end;
 
 procedure TTestDualPanelJobRules.TestCopyInPlaceNameSkipsTakenNames;
 var
-  Dir, Source: string;
+  Dir, Source, Folder: string;
   Taken: TArray<string>;
   Exists: TFunc<string, Boolean>;
 begin
@@ -670,12 +676,21 @@ begin
       Result := False;
     end;
   Assert.AreEqual('report (2).pdf', SuggestCopyInPlaceName(Source, Exists),
-    'the first free name');
+    'a file keeps its extension');
+  Assert.AreEqual('report.pdf (2).txt',
+    SuggestCopyInPlaceName(TPath.Combine(Dir, 'report.pdf.txt'), Exists),
+    'only the file extension is set aside');
+  Assert.AreEqual('a.tar (2).gz',
+    SuggestCopyInPlaceName(TPath.Combine(Dir, 'a.tar.gz'), Exists),
+    'the last extension of a file is kept');
   Assert.AreEqual('notes (2)', SuggestCopyInPlaceName(TPath.Combine(Dir, 'notes'), Exists),
     'a name without an extension');
   Assert.AreEqual('notes (2)', SuggestCopyInPlaceName(
     IncludeTrailingPathDelimiter(TPath.Combine(Dir, 'notes')), Exists),
     'a trailing separator is not part of the name');
+  Assert.AreEqual('name only (2)',
+    SuggestCopyInPlaceName(TPath.Combine(Dir, 'name only.'), Exists),
+    'a no-extension mark is not shown in the suggested name');
   Assert.AreEqual('', SuggestCopyInPlaceName('', Exists), 'an empty path has no name');
   Assert.AreEqual('', SuggestCopyInPlaceName(Source, nil), 'no checker means no name');
   Taken := [TPath.Combine(Dir, 'report (2).pdf'), TPath.Combine(Dir, 'report (3).pdf')];
@@ -691,6 +706,21 @@ begin
     end;
   Assert.AreEqual('report (4).pdf', SuggestCopyInPlaceName(Source, Exists),
     'taken numbers are skipped');
+  Folder := TPath.Combine(TPath.GetTempPath, 'mtn2-copy-name-' +
+    TPath.GetGUIDFileName(False));
+  TDirectory.CreateDirectory(TPath.Combine(Folder, 'AquaSnap Pro 1.24.1 Portable'));
+  TDirectory.CreateDirectory(TPath.Combine(Folder, 'report.pdf.txt'));
+  try
+    Assert.AreEqual('AquaSnap Pro 1.24.1 Portable (2)',
+      SuggestCopyInPlaceName(
+        TPath.Combine(Folder, 'AquaSnap Pro 1.24.1 Portable'), Exists),
+      'a folder keeps the counter at the end');
+    Assert.AreEqual('report.pdf.txt (2)',
+      SuggestCopyInPlaceName(TPath.Combine(Folder, 'report.pdf.txt'), Exists),
+      'a folder is not split at a dot');
+  finally
+    TDirectory.Delete(Folder, True);
+  end;
 end;
 
 procedure TTestDualPanelJobRules.TestQueueActionFiresOnlyWhenIdleAndClean;

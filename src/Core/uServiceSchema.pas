@@ -24,7 +24,8 @@ function CheckServiceParams(const ASchemaJson, AParamsJson: string;
 implementation
 
 uses
-  System.SysUtils, System.JSON;
+  // TJSONArray.Items is inline and expands only with Generics.Collections in scope.
+  System.SysUtils, System.JSON, System.Generics.Collections;
 
 function TypeMatches(const AType: string; AValue: TJSONValue; out AKnown: Boolean): Boolean;
 var

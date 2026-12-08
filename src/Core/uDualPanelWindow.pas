@@ -157,6 +157,18 @@ type
     /// removed when the window goes away.</summary>
     FOpenTempDirs: TStringList;
     FPendingSelectSide: TPanelSide;
+    /// <summary>The pending name is a file or folder just created in
+    /// FPendingSelectFolder. A directory watch must not replace it with the
+    /// row under the cursor, and a listing that does not contain it yet must
+    /// not drop it: the file appears when it is saved, and the folder can be
+    /// listed once before CreateDirectory returns.</summary>
+    FPendingSelectPinned: Boolean;
+    FPendingSelectFolder: string;
+    FPendingSelectMisses: Integer;
+    /// <summary>Pinned folder: listings still show the old contents until
+    /// CreateDirectory reports success, so those listings must not drop the
+    /// request.</summary>
+    FPendingSelectUntilCreated: Boolean;
     /// <summary>True while a paired-folders step is being repeated in the other
     /// panel, so that the repeated step does not bounce back.</summary>
     FPairedBusy: Boolean;
@@ -939,6 +951,10 @@ type
     procedure OpenDirSync;
     procedure OpenSearchDialog;
     procedure CloseSearchUi;
+    procedure ArmPendingSelect(ASide: TPanelSide; const AName, AFolderUri: string;
+      APinned: Boolean);
+    procedure ClearPendingSelect;
+    function PendingCreateEditorOpen: Boolean;
     procedure ApplyPendingSelect(ASide: TPanelSide; const ARows: TPanelRows);
     /// <summary>Notes the row under the cursor of ASide's active tab, so the
     /// cursor can return to it once the list is read again.</summary>
@@ -2131,7 +2147,7 @@ begin
   end;
   FNextTabId := TDualPanelTabManager.NextIdAfterSession(FState);
   SetCmdFocused(False);
-  FPendingSelectName := '';
+  ClearPendingSelect;
   SyncWindowTitle;
   ReloadActiveRows;
   NotifyChanged;
@@ -3361,8 +3377,7 @@ begin
     Name := PendingSelectNameAtCursor(Rows, Tab.CursorIndex);
     if Name <> '' then
     begin
-      FPendingSelectName := Name;
-      FPendingSelectSide := Side;
+      ArmPendingSelect(Side, Name, '', False);
     end;
     TabClearSelection(Tab);
   end;
@@ -4049,7 +4064,7 @@ begin
   FCmdLineMgr.OnGetBaseDir := ActiveLocalPath;
   FCmdLineMgr.OnOpenHistoryPopup := OpenCmdHistoryPopup;
   FCmdLineMgr.OnSuggestHistory := ShowCmdHistorySuggestions;
-  FPendingSelectName := '';
+  ClearPendingSelect;
   FPendingSelectSide := psLeft;
   FSelHelper := TDualPanelSelectionHelper.Create;
   FConsoleMode := False;
@@ -4895,7 +4910,7 @@ end;
 procedure TDualPanelWindow.ModelInvalidated(AWindowId: Integer);
 var
   M: IPanelModel;
-  BothModelsIdle: Boolean;
+  BothModelsIdle, ApplyNow: Boolean;
   Sides: TArray<TPanelSide>;
   Side: TPanelSide;
 begin
@@ -4914,10 +4929,22 @@ begin
     RestoreTabCursorSide(Side);
   // Wait for the target side's list to finish - Open() first notifies with
   // LoadingRows, and applying then would clear FPendingSelectName too early.
+  // The other panel finishing its list is not evidence this name is missing.
+  // If the name is already on screen, land on it now.
   M := ModelForSide(FPendingSelectSide);
+  ApplyNow := False;
+  for Side in Sides do
+    if Side = FPendingSelectSide then
+      ApplyNow := True;
   if ModelInvalidatedShouldApplyPending(FPendingSelectName, Assigned(M),
     Assigned(M) and M.IsLoading) then
-    ApplyPendingSelect(FPendingSelectSide, RowsForSide(FPendingSelectSide))
+  begin
+    if not ApplyNow then
+      ApplyNow := PendingSelectMatchIndex(RowsForSide(FPendingSelectSide),
+        FPendingSelectName) >= 0;
+    if ApplyNow then
+      ApplyPendingSelect(FPendingSelectSide, RowsForSide(FPendingSelectSide));
+  end
   else if FPendingSelectName = '' then
   begin
     // After delete/move CursorIndex may be past EOF - without clamp the
@@ -5124,8 +5151,7 @@ begin
     FArchivePasswordRetry := False;
     if ArchPath <> '' then
     begin
-      FPendingSelectName := SafeFileName(ArchPath);
-      FPendingSelectSide := FArchivePasswordSide;
+      ArmPendingSelect(FArchivePasswordSide, SafeFileName(ArchPath), '', False);
     end;
     Parent := ArchiveBaseDirUri(FArchivePasswordUri);
     if Parent <> '' then
@@ -5591,18 +5617,18 @@ begin
   end;
   Rows := RowsForSide(ASide);
   if (Tab.CursorIndex >= 0) and (Tab.CursorIndex <= High(Rows)) and
-     (not Rows[Tab.CursorIndex].IsParent) then
+     (not Rows[Tab.CursorIndex].IsParent) and
+     DirWatchMayReplacePendingSelect(FPendingSelectPinned, FPendingSelectName,
+       FPendingSelectSide, ASide) then
   begin
-    // Do not overwrite a pending select aimed at the other panel (e.g. active
-    // side after delete while FlushDirWatch SoftReloads the inactive side).
-    if (FPendingSelectName = '') or (FPendingSelectSide = ASide) then
-    begin
-      Name := Rows[Tab.CursorIndex].Text;
-      if (Name <> '') and (Name[Length(Name)] = '/') then
-        Delete(Name, Length(Name), 1);
-      FPendingSelectName := Name;
-      FPendingSelectSide := ASide;
-    end;
+    // A request to land on a file or folder just created is left alone.
+    // An ordinary pending select for this panel follows the cursor; one for
+    // the other panel (active side after delete, inactive side reloaded by
+    // the watch) is left alone too.
+    Name := Rows[Tab.CursorIndex].Text;
+    if (Name <> '') and (Name[Length(Name)] = '/') then
+      Delete(Name, Length(Name), 1);
+    ArmPendingSelect(ASide, Name, '', False);
   end;
 
   FWatchPending[ASide] := False;
@@ -5681,6 +5707,10 @@ begin
     Exit;
   end;
 
+  // Leaving the folder drops a request to stand on an item created there.
+  if FPendingSelectPinned and (ASide = FPendingSelectSide) then
+    ClearPendingSelect;
+
   FindParent := '';
   if IsFindUri(Tab.CurrentURI) then
     FindParent := FindSessionParentFileUri(Tab.CurrentURI);
@@ -5700,8 +5730,7 @@ begin
   case Pending.Kind of
     npskSelect:
       begin
-        FPendingSelectName := Pending.Name;
-        FPendingSelectSide := ASide;
+        ArmPendingSelect(ASide, Pending.Name, '', False);
         if Pending.ApplyViewPos then
           FPendingViewPos := Pending.ViewPos;
       end;
@@ -5749,8 +5778,10 @@ var
   Ws: TDualPanelWorkspaceTab;
   Opp: TPanelSide;
   OppPanel: TPanelState;
-  Target, SavedName: string;
+  Target, SavedName, SavedFolder: string;
   SavedSide: TPanelSide;
+  SavedPinned, SavedUntilCreated: Boolean;
+  SavedMisses: Integer;
 begin
   if FPairedBusy then
     Exit;
@@ -5770,6 +5801,10 @@ begin
 
   SavedName := FPendingSelectName;
   SavedSide := FPendingSelectSide;
+  SavedPinned := FPendingSelectPinned;
+  SavedFolder := FPendingSelectFolder;
+  SavedMisses := FPendingSelectMisses;
+  SavedUntilCreated := FPendingSelectUntilCreated;
   FPairedBusy := True;
   try
     NavigateSideTo(Opp, Target, True);
@@ -5781,6 +5816,10 @@ begin
   begin
     FPendingSelectName := SavedName;
     FPendingSelectSide := SavedSide;
+    FPendingSelectPinned := SavedPinned;
+    FPendingSelectFolder := SavedFolder;
+    FPendingSelectMisses := SavedMisses;
+    FPendingSelectUntilCreated := SavedUntilCreated;
   end;
   // NavigateSideTo focuses the destination side - focus stays where it was.
   Ws := ActiveWorkspace;
@@ -5873,8 +5912,7 @@ begin
       Exit;
     if ArchPath <> '' then
     begin
-      FPendingSelectName := SafeFileName(ArchPath);
-      FPendingSelectSide := Side;
+      ArmPendingSelect(Side, SafeFileName(ArchPath), '', False);
     end;
     NavigateActiveTo(ArchDirURI);
     Exit;
@@ -6706,8 +6744,7 @@ begin
     Name := Copy(Name, LastDelimiter('/', Name) + 1, MaxInt);
     if Name = '' then
       Exit;
-    FPendingSelectName := Name;
-    FPendingSelectSide := ActiveWorkspace.State.ActiveSide;
+    ArmPendingSelect(ActiveWorkspace.State.ActiveSide, Name, '', False);
     NavigateActiveTo(ParentVfsUri(Trim(AFilePath)));
     Exit;
   end;
@@ -6721,8 +6758,7 @@ begin
   Name := ExtractFileName(Path);
   if (Dir = '') or (Name = '') then
     Exit;
-  FPendingSelectName := Name;
-  FPendingSelectSide := ActiveWorkspace.State.ActiveSide;
+  ArmPendingSelect(ActiveWorkspace.State.ActiveSide, Name, '', False);
   NavigateActiveTo(PathToFileUri(Dir));
 end;
 
@@ -7331,7 +7367,7 @@ procedure TDualPanelWindow.ConfirmNewFile(const AName: string);
 var
   Ws: TDualPanelWorkspaceTab;
   Panel: TPanelState;
-  URI, CleanName, SelectName, ErrorMsg, Path: string;
+  URI, Folder, CleanName, SelectName, ErrorMsg, Path, Select: string;
 begin
   if not TDualPanelOperationsController.ValidateFolderSegments(AName, CleanName, SelectName, ErrorMsg) then
   begin
@@ -7341,22 +7377,31 @@ begin
 
   Ws := ActiveWorkspace;
   Panel := ActivePanel(Ws);
-  URI := ActiveTab(Panel).CurrentURI;
-  if HasArchiveChain(URI) or IsFindUri(URI) then
+  Folder := ActiveTab(Panel).CurrentURI;
+  if HasArchiveChain(Folder) or IsFindUri(Folder) then
   begin
     OpenStub(skShellInfo, 'New file failed', 'Cannot create file here');
     Exit;
   end;
-  URI := JoinFileUri(URI, CleanName);
+  URI := JoinFileUri(Folder, CleanName);
   Path := FileUriToPath(URI);
   // Do not touch the disk here. Writing an empty file (and TEncoding.UTF8's
   // BOM) made Discard from AskSave leave the file behind. The editor opens
   // a not-yet-created path as an empty buffer; SaveAsync creates it.
-  if Path <> '' then
-    FPendingSelectName := ExtractFileName(Path)
-  else
-    FPendingSelectName := SelectName;
-  FPendingSelectSide := Ws.State.ActiveSide;
+  // Quotes are not part of the disk name, so a quoted name that matches a
+  // file already there opens that file.
+  if (Path <> '') and TFile.Exists(WinApiPath(Path)) then
+    OpenStub(skShellInfo, T('ui.newFile.existsTitle', 'New file'),
+      T('ui.newFile.existsMsg', 'File already exists'));
+  // A name with a separator is not a row of this folder.
+  if Pos(PathDelim, CleanName) = 0 then
+  begin
+    if Path <> '' then
+      Select := ExtractFileName(Path)
+    else
+      Select := SelectName;
+    ArmPendingSelect(Ws.State.ActiveSide, Select, Folder, True);
+  end;
   RequestOpenEditor(URI);
   NotifyChanged;
 end;
@@ -7370,7 +7415,7 @@ procedure TDualPanelWindow.ConfirmMkDir(const AName: string);
 var
   Ws: TDualPanelWorkspaceTab;
   Panel: TPanelState;
-  URI, CleanName, SelectName, ErrorMsg: string;
+  URI, Folder, CleanName, SelectName, ErrorMsg: string;
 begin
   if not TDualPanelOperationsController.ValidateFolderSegments(AName, CleanName, SelectName, ErrorMsg) then
   begin
@@ -7380,17 +7425,19 @@ begin
 
   Ws := ActiveWorkspace;
   Panel := ActivePanel(Ws);
-  URI := ActiveTab(Panel).CurrentURI;
-  if HasArchiveChain(URI) or IsFindUri(URI) then
+  Folder := ActiveTab(Panel).CurrentURI;
+  if HasArchiveChain(Folder) or IsFindUri(Folder) then
   begin
     OpenStub(skShellInfo, 'MkDir failed', 'Cannot create folder here');
     Exit;
   end;
-  URI := JoinFileUri(URI, CleanName);
+  URI := JoinFileUri(Folder, CleanName);
   if FJobs.RestoreCoveringJob([URI]) then
     Exit;
-  FPendingSelectName := SelectName;
-  FPendingSelectSide := Ws.State.ActiveSide;
+  // SelectName is the first segment: that is the new row of this folder,
+  // including when the name creates folders under it.
+  ArmPendingSelect(Ws.State.ActiveSide, SelectName, Folder, True);
+  FPendingSelectUntilCreated := True;
   RunMkDir(FVfs, URI, SelectName, True);
 end;
 
@@ -7398,8 +7445,12 @@ procedure TDualPanelWindow.RunMkDir(const AVfs: IVirtualFileSystem;
   const AURI, ASelectName: string; AMayElevate: Boolean);
 var
   Life: ILifeFlag;
+  Folder: string;
+  Side: TPanelSide;
 begin
   Life := FLife;
+  Folder := FPendingSelectFolder;
+  Side := FPendingSelectSide;
   AVfs.CreateDirectoryAsync(AURI, nil,
     procedure(const ASuccess: Boolean; const AError: TVfsError)
     begin
@@ -7407,16 +7458,25 @@ begin
         Exit;
       if ASuccess then
       begin
+        // The next listing is the one that can show the folder. Misses from
+        // the listings started before this return do not count.
+        if FPendingSelectPinned and (FPendingSelectSide = Side) and
+           SameText(FPendingSelectName, ASelectName) then
+        begin
+          FPendingSelectUntilCreated := False;
+          FPendingSelectMisses := 0;
+        end;
         ReloadPanelsTouching([FileUriToPath(AURI)]);
         NotifyChanged;
         Exit;
       end;
-      FPendingSelectName := '';
+      ClearPendingSelect;
       if AMayElevate and (AError.Code = vecAccessDenied) and CanElevateLocal(AURI) then
         OfferElevated(
           procedure
           begin
-            FPendingSelectName := ASelectName;
+            ArmPendingSelect(Side, ASelectName, Folder, True);
+            FPendingSelectUntilCreated := True;
             RunMkDir(FElevatedIntf, AURI, ASelectName, False);
           end)
       else if AError.Message <> '' then
@@ -7858,8 +7918,7 @@ begin
     end;
     TargetPath := Relative;
   end;
-  FPendingSelectName := SelectName;
-  FPendingSelectSide := Side;
+  ArmPendingSelect(Side, SelectName, '', False);
   // Link creation is a single fast filesystem-metadata call - not routed
   // through IVirtualFileSystem (local-disk only, no VFS scheme needs it) -
   // but still off the UI thread per the "no blocking I/O on the UI thread"
@@ -7878,7 +7937,7 @@ begin
             Exit;
           if not Ok then
           begin
-            FPendingSelectName := '';
+            ClearPendingSelect;
             if Err.Message <> '' then
               OpenStub(skShellInfo, LinkFailedTitle, Err.Message)
             else
@@ -8404,8 +8463,7 @@ begin
     Dir := ExcludeTrailingPathDelimiter(ExtractFilePath(Path));
     if Dir = '' then
       Exit;
-    FPendingSelectName := ExtractFileName(Path);
-    FPendingSelectSide := Opp;
+    ArmPendingSelect(Opp, ExtractFileName(Path), '', False);
     NavigateSideTo(Opp, PathToFileUri(Dir));
   end;
   Ws := ActiveWorkspace;
@@ -8458,8 +8516,7 @@ begin
     if Dir = '' then
       Exit;
   end;
-  FPendingSelectName := SelectName;
-  FPendingSelectSide := Opp;
+  ArmPendingSelect(Opp, SelectName, '', False);
   NavigateSideTo(Opp, PathToFileUri(Dir));
   Ws := ActiveWorkspace;
   Ws.State.ActiveSide := Saved;
@@ -8550,7 +8607,9 @@ begin
     OpenStub(skShellInfo, 'Rename failed', ErrorMsg);
     Exit;
   end;
-  CleanName := Trim(AName);
+  CleanName := DiskNameFromDialogName(AName, SafeFileName(FileUriToPath(FromURI)));
+  if CleanName = '' then
+    Exit;
   DirURI := ParentFileUri(FromURI);
   ToURI := JoinFileUri(DirURI, CleanName);
   if FromURI = ToURI then
@@ -8561,8 +8620,7 @@ begin
   if FJobs.RestoreCoveringJob([FromURI], [ToURI]) then
     Exit;
   Side := ActiveWorkspace.State.ActiveSide;
-  FPendingSelectName := CleanName;
-  FPendingSelectSide := Side;
+  ArmPendingSelect(Side, CleanName, '', False);
   // Only the letter case changes: the target "exists" because it is the
   // item itself, so there is no overwrite question.
   // The decoded paths are compared as well: a URI spells non-ASCII letters as
@@ -8616,13 +8674,13 @@ begin
         NotifyChanged;
         Exit;
       end;
-      FPendingSelectName := '';
+      ClearPendingSelect;
       if AMayElevate and (AError.Code = vecAccessDenied) and
          CanElevateLocal(AFromURI) and CanElevateLocal(AToURI) then
         OfferElevated(
           procedure
           begin
-            FPendingSelectName := ANewName;
+            ArmPendingSelect(FPendingSelectSide, ANewName, '', False);
             RunRename(FElevatedIntf, AFromURI, AToURI, ANewName, False);
           end)
       else
@@ -8648,7 +8706,9 @@ begin
     OpenStub(skShellInfo, 'Copy failed', ErrorMsg);
     Exit;
   end;
-  CleanName := Trim(AName);
+  CleanName := DiskNameFromDialogName(AName, SafeFileName(FileUriToPath(FromURI)));
+  if CleanName = '' then
+    Exit;
   DirURI := ParentFileUri(FromURI);
   ToURI := JoinFileUri(DirURI, CleanName);
   if SameText(FromURI, ToURI) then
@@ -8659,8 +8719,7 @@ begin
   if not CanBeginAnotherJob then
     Exit;
   Side := ActiveWorkspace.State.ActiveSide;
-  FPendingSelectName := CleanName;
-  FPendingSelectSide := Side;
+  ArmPendingSelect(Side, CleanName, '', False);
   // A job like F5: progress, the job list, Esc to cancel, and the usual
   // question when a file inside fails.
   FJobs.BeginJobPairs([FromURI], [ToURI], pjkCopy, jomAsk);
@@ -9086,6 +9145,44 @@ begin
   NotifyChanged;
 end;
 
+procedure TDualPanelWindow.ArmPendingSelect(ASide: TPanelSide;
+  const AName, AFolderUri: string; APinned: Boolean);
+begin
+  FPendingSelectName := AName;
+  FPendingSelectSide := ASide;
+  FPendingSelectPinned := APinned and (AName <> '');
+  FPendingSelectMisses := 0;
+  FPendingSelectUntilCreated := False;
+  if FPendingSelectPinned then
+    FPendingSelectFolder := AFolderUri
+  else
+    FPendingSelectFolder := '';
+end;
+
+procedure TDualPanelWindow.ClearPendingSelect;
+begin
+  FPendingSelectName := '';
+  FPendingSelectPinned := False;
+  FPendingSelectFolder := '';
+  FPendingSelectMisses := 0;
+  FPendingSelectUntilCreated := False;
+end;
+
+function TDualPanelWindow.PendingCreateEditorOpen: Boolean;
+var
+  URI: string;
+  I: Integer;
+begin
+  Result := False;
+  if (FPendingSelectFolder = '') or (FPendingSelectName = '') then
+    Exit;
+  URI := JoinFileUri(FPendingSelectFolder, FPendingSelectName);
+  for I := 0 to High(FState.WorkspaceTabs) do
+    if (FState.WorkspaceTabs[I].Kind = wkDocument) and
+       SameVfsUri(FState.WorkspaceTabs[I].DocURI, URI) then
+      Exit(True);
+end;
+
 procedure TDualPanelWindow.ApplyPendingSelect(ASide: TPanelSide;
   const ARows: TPanelRows);
 var
@@ -9096,13 +9193,34 @@ var
 begin
   if (FPendingSelectName = '') or (ASide <> FPendingSelectSide) then
     Exit;
+  // The editor workspace shares the panel models. Applying here would write
+  // the cursor into that workspace and drop the request before the file exists.
+  Ws := ActiveWorkspace;
+  if Ws.Kind <> wkPanels then
+    Exit;
+  if ASide = psLeft then
+    Panel := Ws.State.LeftPanel
+  else
+    Panel := Ws.State.RightPanel;
+  Tab := ActiveTab(Panel);
+  if (FPendingSelectFolder <> '') and
+     not SameVfsUri(Tab.CurrentURI, FPendingSelectFolder) then
+  begin
+    ClearPendingSelect;
+    Exit;
+  end;
   I := PendingSelectMatchIndex(ARows, FPendingSelectName);
-  FPendingSelectName := '';
   if I < 0 then
   begin
+    if PendingSelectSurvivesMiss(FPendingSelectPinned, PendingCreateEditorOpen,
+      FPendingSelectUntilCreated, FPendingSelectMisses) then
+      Inc(FPendingSelectMisses)
+    else
+      ClearPendingSelect;
     ClampCursorSide(ASide);
     Exit;
   end;
+  ClearPendingSelect;
   Ws := ActiveWorkspace;
   if ASide = psLeft then
     Panel := Ws.State.LeftPanel
@@ -10627,8 +10745,7 @@ begin
   Parent := ParentVfsUri(AURI);
   if Parent = '' then
     Exit;
-  FPendingSelectName := VfsUriTitle(AURI);
-  FPendingSelectSide := ActiveWorkspace.State.ActiveSide;
+  ArmPendingSelect(ActiveWorkspace.State.ActiveSide, VfsUriTitle(AURI), '', False);
   NavigateActiveTo(Parent);
 end;
 
@@ -11069,8 +11186,7 @@ var
     NavigateActiveTo(Target.URI);
     // Leaving find:// for its root selects an empty name. The row to stand
     // on is written after that, or the cursor stays on the first line.
-    FPendingSelectName := Target.SelectName;
-    FPendingSelectSide := Ws.State.ActiveSide;
+    ArmPendingSelect(Ws.State.ActiveSide, Target.SelectName, '', False);
     if Target.ApplyViewPos then
       FPendingViewPos := Target.ViewPos
     else
@@ -11595,8 +11711,7 @@ begin
 
   if SelectName <> '' then
   begin
-    FPendingSelectName := SelectName;
-    FPendingSelectSide := Other;
+    ArmPendingSelect(Other, SelectName, '', False);
   end;
   NavigateSideTo(Other, URI, True);
   // NavigateSideTo focuses the destination side - keep focus on the active panel.
@@ -11684,8 +11799,7 @@ begin
 
   if SelectName <> '' then
   begin
-    FPendingSelectName := SelectName;
-    FPendingSelectSide := Active;
+    ArmPendingSelect(Active, SelectName, '', False);
   end;
   NavigateSideTo(Active, URI, True);
   NotifyChanged;
@@ -12298,8 +12412,7 @@ begin
     Parent := ParentVfsUri(AURI);
     if Parent = '' then
       Exit;
-    FPendingSelectName := VfsUriTitle(AURI);
-    FPendingSelectSide := Side;
+    ArmPendingSelect(Side, VfsUriTitle(AURI), '', False);
     NavigateSideTo(Side, Parent, True);
     Exit(True);
   end;

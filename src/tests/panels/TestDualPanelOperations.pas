@@ -25,6 +25,8 @@ type
     [Test] procedure TestPluginPanelChainReturnsToStartFolder;
     [Test] procedure TestAppendTabHistoryNavigate;
     [Test] procedure PanelSidesAndModelInvalidateGates;
+    [Test] procedure PendingSelectForNewItemSurvivesDirectoryWatch;
+    [Test] procedure QuotedPartIsOneCreateName;
     [Test] procedure PluginListCommandClassification;
   end;
 
@@ -544,6 +546,100 @@ begin
   Assert.IsTrue(not ModelInvalidatedShouldApplyPending('x', True, True), 'loading');
   Assert.IsTrue(ModelInvalidatedShouldFlushWatch(True, False, True), 'flush');
   Assert.IsTrue(not ModelInvalidatedShouldFlushWatch(True, False, False), 'busy');
+end;
+
+procedure TTestDualPanelOperations.PendingSelectForNewItemSurvivesDirectoryWatch;
+begin
+  Assert.IsFalse(DirWatchMayReplacePendingSelect(True, 'New folder', psLeft, psLeft),
+    'a created item is not replaced by the row under the cursor');
+  Assert.IsTrue(DirWatchMayReplacePendingSelect(False, '', psLeft, psLeft),
+    'an empty pending select takes the cursor name');
+  Assert.IsTrue(DirWatchMayReplacePendingSelect(False, 'readme', psLeft, psLeft),
+    'the same side may refresh an ordinary pending select');
+  Assert.IsFalse(DirWatchMayReplacePendingSelect(False, 'readme', psLeft, psRight),
+    'the other side keeps a pending select');
+  Assert.IsTrue(PendingSelectSurvivesMiss(True, False, False, 0),
+    'the first listing may run before the new item exists');
+  Assert.IsTrue(PendingSelectSurvivesMiss(True, True, False, 2),
+    'a file kept open in the editor stays requested');
+  Assert.IsTrue(PendingSelectSurvivesMiss(True, False, True, 3),
+    'listings before the folder is created stay requested');
+  Assert.IsFalse(PendingSelectSurvivesMiss(True, False, False, 1),
+    'a later listing of a missing item drops the request');
+  Assert.IsFalse(PendingSelectSurvivesMiss(False, False, True, 0),
+    'an ordinary miss drops the pending select');
+end;
+
+procedure TTestDualPanelOperations.QuotedPartIsOneCreateName;
+var
+  Base, Ext, Err, Clean, Select: string;
+begin
+  Assert.IsTrue(QuotedCreateNameParts('"AquaSnap Pro 1.24.1 Portable"', Base, Ext, Err),
+    'a quoted name is accepted');
+  Assert.AreEqual('', Err, 'no error');
+  Assert.AreEqual('AquaSnap Pro 1.24.1 Portable', Base, 'the quoted text is the whole name');
+  Assert.AreEqual('', Ext, 'a quoted name has no extension');
+
+  Assert.IsTrue(QuotedCreateNameParts('AquaSnap Pro 1.24.1 Portable', Base, Ext, Err));
+  Assert.AreEqual('AquaSnap Pro 1.24', Base, 'the name stops at the last dot');
+  Assert.AreEqual('1 Portable', Ext, 'the tail after the last dot is the extension');
+
+  Assert.IsTrue(QuotedCreateNameParts('file.pdf.txt', Base, Ext, Err));
+  Assert.AreEqual('file.pdf', Base);
+  Assert.AreEqual('txt', Ext);
+
+  Assert.IsTrue(QuotedCreateNameParts('"file.pdf.txt"', Base, Ext, Err));
+  Assert.AreEqual('file.pdf.txt', Base, 'quotes keep every dot in the name');
+  Assert.AreEqual('', Ext);
+
+  Assert.IsTrue(QuotedCreateNameParts('"file.pdf"."txt"', Base, Ext, Err));
+  Assert.AreEqual('file.pdf', Base, 'a quoted piece is one part');
+  Assert.AreEqual('txt', Ext);
+
+  Assert.IsTrue(QuotedCreateNameParts('file."pdf.txt"', Base, Ext, Err));
+  Assert.AreEqual('file', Base);
+  Assert.AreEqual('pdf.txt', Ext, 'a quoted tail is one extension');
+
+  Assert.IsFalse(QuotedCreateNameParts('"open', Base, Ext, Err), 'an open quote is rejected');
+  Assert.AreEqual('A quote is not closed', Err);
+
+  Assert.IsTrue(TDualPanelOperationsController.ValidateFolderSegments(
+    '"file.pdf.txt"', Clean, Select, Err), 'a quoted file name is one name');
+{$IFDEF MSWINDOWS}
+  Assert.AreEqual('file.pdf.txt.', Clean,
+    'a quoted name with dots is stored without an extension');
+  Assert.AreEqual('file.pdf.txt.', Select);
+{$ELSE}
+  Assert.AreEqual('file.pdf.txt', Clean);
+  Assert.AreEqual('file.pdf.txt', Select);
+{$ENDIF}
+
+  Assert.IsTrue(TDualPanelOperationsController.ValidateFolderSegments(
+    'AquaSnap Pro 1.24.1 Portable', Clean, Select, Err),
+    'without quotes the last dot is the extension');
+  Assert.AreEqual('AquaSnap Pro 1.24.1 Portable', Clean);
+
+  Assert.IsTrue(TDualPanelOperationsController.ValidateFolderSegments(
+    '"AquaSnap Pro 1.24.1 Portable"', Clean, Select, Err));
+{$IFDEF MSWINDOWS}
+  Assert.AreEqual('AquaSnap Pro 1.24.1 Portable.', Clean,
+    'quotes make a name with no extension');
+{$ELSE}
+  Assert.AreEqual('AquaSnap Pro 1.24.1 Portable', Clean);
+{$ENDIF}
+
+  Assert.IsTrue(TDualPanelOperationsController.ValidateFolderSegments(
+    'dir\"file.pdf.txt"', Clean, Select, Err), 'quotes do not hide a real separator');
+{$IFDEF MSWINDOWS}
+  Assert.AreEqual('dir' + PathDelim + 'file.pdf.txt.', Clean);
+{$ELSE}
+  Assert.AreEqual('dir' + PathDelim + 'file.pdf.txt', Clean);
+{$ENDIF}
+  Assert.AreEqual('dir', Select);
+
+  Assert.IsFalse(TDualPanelOperationsController.ValidateFolderSegments(
+    '"a\b"', Clean, Select, Err), 'a separator inside quotes is not a new folder');
+  Assert.AreEqual('Name contains invalid characters', Err);
 end;
 
 procedure TTestDualPanelOperations.PluginListCommandClassification;

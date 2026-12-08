@@ -109,9 +109,10 @@ type
     procedure BeginRename;
     procedure BeginCopyInPlace;
     /// <summary>Copy-in-place name dialog for one item. The field starts at
-    /// the first free "name (2).ext" next to AUri, because confirming the
-    /// item's own name is refused. Shift+F5 and a same-folder paste of one
-    /// item both call this.</summary>
+    /// the first free name next to AUri: a file keeps its extension
+    /// ("report.pdf (2).txt"), a folder gets the counter at the end
+    /// ("My.Folder (2)"). Confirming the item's own name is refused.
+    /// Shift+F5 and a same-folder paste of one item both call this.</summary>
     procedure BeginCopyInPlaceOf(const AName, AUri: string);
     procedure BeginCreateLink;
     /// <summary>Opens the target of the symbolic link or junction under the
@@ -331,6 +332,7 @@ begin
   end;
   if (Name <> '') and (Name[Length(Name)] = '/') then
     Delete(Name, Length(Name), 1);
+  Name := DialogNameFromDiskName(Name);
   if Assigned(FOnRememberUri) then
     FOnRememberUri(Uri);
   OpenNamedInput(hdkRename, T('ui.rename.title', 'Rename'),
@@ -369,6 +371,7 @@ begin
   Name := AName;
   if Name[Length(Name)] = '/' then
     Delete(Name, Length(Name), 1);
+  Name := DialogNameFromDiskName(Name);
   if Name = '' then
     Exit;
   if Assigned(FOnRememberUri) then

@@ -44,6 +44,12 @@ type
     ViewPos: Integer;
   end;
 
+/// <summary>One typed file or folder name, split into the name and the
+/// extension. A quoted span is one part, so a dot inside it does not end the
+/// name. The last dot outside quotes separates the extension. The quote
+/// marks are not part of either piece.</summary>
+function QuotedCreateNameParts(const ASegment: string; out ABase, AExt: string;
+  out AError: string): Boolean;
 function ClassifyActivateCurrent(AFindHit, ALeaveSynthetic, AIsDirOrParent,
   AIsZip: Boolean; AAssoc: TAssocAction): TActivateCurrentKind;
 /// <summary>Maps a Plugin Manager dialog control id to its action.</summary>
@@ -124,6 +130,19 @@ function ModelInvalidatedShouldApplyPending(const APendingName: string;
 function ModelInvalidatedShouldFlushWatch(ALeftWatch, ARightWatch,
   ABothModelsIdle: Boolean): Boolean;
 
+/// <summary>A directory-watch reload may store the name under the cursor as
+/// the pending select. A pinned request (the file or folder just created)
+/// has to survive that reload, and so does a request for the other panel.</summary>
+function DirWatchMayReplacePendingSelect(APinned: Boolean;
+  const APendingName: string; APendingSide, AReloadSide: TPanelSide): Boolean;
+
+/// <summary>A listing that does not contain the requested name. An ordinary
+/// request is dropped. A pinned one is kept while the editor for that file is
+/// still open, while a new folder has not been created yet, and through the
+/// first listing after that (it can finish before the item exists).</summary>
+function PendingSelectSurvivesMiss(APinned, AKeepWaiting, AHold: Boolean;
+  AMissCount: Integer): Boolean;
+
 implementation
 
 uses
@@ -172,11 +191,105 @@ begin
     (Pos('*', ASeg) > 0);
 end;
 
+function RemoveQuoteMarks(const AText: string): string;
+begin
+  Result := StringReplace(AText, '"', '', [rfReplaceAll]);
+end;
+
+function QuotedCreateNameParts(const ASegment: string; out ABase, AExt: string;
+  out AError: string): Boolean;
+var
+  I, LastDot: Integer;
+  InQuote: Boolean;
+begin
+  ABase := '';
+  AExt := '';
+  AError := '';
+  InQuote := False;
+  LastDot := 0;
+  for I := 1 to Length(ASegment) do
+    if ASegment[I] = '"' then
+      InQuote := not InQuote
+    else if (ASegment[I] = '.') and not InQuote then
+      LastDot := I;
+  if InQuote then
+  begin
+    AError := 'A quote is not closed';
+    Exit(False);
+  end;
+  if LastDot = 0 then
+    ABase := RemoveQuoteMarks(ASegment)
+  else
+  begin
+    ABase := RemoveQuoteMarks(Copy(ASegment, 1, LastDot - 1));
+    AExt := RemoveQuoteMarks(Copy(ASegment, LastDot + 1, MaxInt));
+  end;
+  Result := True;
+end;
+
+// Name and extension joined for the disk. A name with no extension that still
+// contains dots gets a trailing-dot mark on Windows so the panel does not
+// treat the last dot as an extension; the mark is not drawn.
+function ComposeCreateDiskName(const ABase, AExt: string): string;
+begin
+  if AExt <> '' then
+    Exit(ABase + '.' + AExt);
+{$IFDEF MSWINDOWS}
+  if Pos('.', ABase) > 0 then
+    Exit(ABase + '.');
+{$ENDIF}
+  Result := ABase;
+end;
+
+// Path separators inside quotes stay in that part. An unclosed quote is an
+// error: the mark is syntax, not a character of the name.
+function SplitQuotedCreateName(const AName: string; out ARaw: TArray<string>;
+  out AError: string): Boolean;
+var
+  I: Integer;
+  InQuote: Boolean;
+  Cur: string;
+
+  procedure Push;
+  begin
+    if Cur = '' then
+      Exit;
+    SetLength(ARaw, Length(ARaw) + 1);
+    ARaw[High(ARaw)] := Cur;
+    Cur := '';
+  end;
+
+begin
+  AError := '';
+  SetLength(ARaw, 0);
+  InQuote := False;
+  Cur := '';
+  for I := 1 to Length(AName) do
+  begin
+    if AName[I] = '"' then
+    begin
+      InQuote := not InQuote;
+      Cur := Cur + '"';
+    end
+    else if (not InQuote) and ((AName[I] = '/') or (AName[I] = '\')) then
+      Push
+    else
+      Cur := Cur + AName[I];
+  end;
+  if InQuote then
+  begin
+    AError := 'A quote is not closed';
+    Exit(False);
+  end;
+  Push;
+  Result := True;
+end;
+
 class function TDualPanelOperationsController.ValidateFolderSegments(const AName: string;
   out ACleanName, ASelectName, AErrorMsg: string): Boolean;
 var
-  Name, Norm, Seg: string;
-  Parts: TArray<string>;
+  Name, Norm, Seg, Base, Ext: string;
+  Raw, Parts: TArray<string>;
   I: Integer;
 begin
   ACleanName := '';
@@ -190,13 +303,33 @@ begin
     AErrorMsg := 'Name is empty';
     Exit(False);
   end;
-  Norm := StringReplace(Name, '/', PathDelim, [rfReplaceAll]);
+  if not SplitQuotedCreateName(Name, Raw, AErrorMsg) then
+    Exit(False);
+  // Rooted is decided on the name the folder will have, quote marks aside.
+  Norm := StringReplace(RemoveQuoteMarks(Name), '/', PathDelim, [rfReplaceAll]);
   if TPath.IsPathRooted(Norm) then
   begin
     AErrorMsg := 'Name must be relative to the current folder';
     Exit(False);
   end;
-  Parts := Norm.Split([PathDelim], TStringSplitOptions.ExcludeEmpty);
+  SetLength(Parts, 0);
+  for I := 0 to High(Raw) do
+  begin
+    if not QuotedCreateNameParts(Raw[I], Base, Ext, AErrorMsg) then
+      Exit(False);
+    Seg := ComposeCreateDiskName(Base, Ext);
+    if Seg = '' then
+      Continue;
+    // A separator that was quoted did not start a new folder. It also cannot
+    // be a character of the name.
+    if (Pos('/', Seg) > 0) or (Pos('\', Seg) > 0) then
+    begin
+      AErrorMsg := 'Name contains invalid characters';
+      Exit(False);
+    end;
+    SetLength(Parts, Length(Parts) + 1);
+    Parts[High(Parts)] := Seg;
+  end;
   if Length(Parts) = 0 then
   begin
     AErrorMsg := 'Name is empty';
@@ -650,6 +783,24 @@ function ModelInvalidatedShouldFlushWatch(ALeftWatch, ARightWatch,
   ABothModelsIdle: Boolean): Boolean;
 begin
   Result := (ALeftWatch or ARightWatch) and ABothModelsIdle;
+end;
+
+function DirWatchMayReplacePendingSelect(APinned: Boolean;
+  const APendingName: string; APendingSide, AReloadSide: TPanelSide): Boolean;
+begin
+  if APinned then
+    Exit(False);
+  Result := (APendingName = '') or (APendingSide = AReloadSide);
+end;
+
+function PendingSelectSurvivesMiss(APinned, AKeepWaiting, AHold: Boolean;
+  AMissCount: Integer): Boolean;
+begin
+  if not APinned then
+    Exit(False);
+  if AKeepWaiting or AHold then
+    Exit(True);
+  Result := AMissCount = 0;
 end;
 
 end.

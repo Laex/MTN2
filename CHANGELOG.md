@@ -6,6 +6,18 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.15.14 – 2026-12-08
+
+### New
+
+- Creating a file (Shift+F4) or a folder (F7) treats a quoted part of the name as one part. Dots inside the quotes stay in that part, and the quotes themselves are not written into the name. The last dot outside quotes separates the extension (`file.pdf.txt` is name `file.pdf` and extension `txt`). A fully quoted name with dots (`"file.pdf.txt"`, `"AquaSnap Pro 1.24.1 Portable"`) is created without an extension.
+
+### Fixed
+
+- Copying a file into the same folder puts the counter before that file's extension (`report.pdf (2).txt`). Copying a folder puts it at the end of the folder name (`Folder.Name (2)`).
+- After Make directory (F7) the cursor stands on the new folder. After Create new file (Shift+F4) it stands on the file once that file is listed.
+- Rename (Shift+F6) and copy into the same folder (Shift+F5, Ctrl+V) no longer put a trailing dot into the name field for a file created without an extension.
+
 ## Dev v0.5.15.13 – 2026-12-07
 
 ### New

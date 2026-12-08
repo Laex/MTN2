@@ -533,6 +533,8 @@ begin
     Base := Copy(Base, 1, Length(Base) - 1);
   if AIsDir or AIsParent then
     Result.Extension := ''
+  else if NameMarksNoExtension(Base) then
+    Result.Extension := ''
   else
     Result.Extension := LowerCase(SafeExtension(Base));
 end;
@@ -551,9 +553,14 @@ begin
   // name itself, not just the fake extension).
   if not AEntry.IsDirectory then
   begin
-    Result.Extension := AEntry.Extension;
-    if Result.Extension = '' then
-      Result.Extension := LowerCase(SafeExtension(AEntry.Name));
+    if NameMarksNoExtension(AEntry.Name) then
+      Result.Extension := ''
+    else
+    begin
+      Result.Extension := AEntry.Extension;
+      if Result.Extension = '' then
+        Result.Extension := LowerCase(SafeExtension(AEntry.Name));
+    end;
   end;
   Result.CreatedText := FormatFileDate(AEntry.CreationTime);
   Result.AccessedText := FormatFileDate(AEntry.AccessTime);
@@ -1491,6 +1498,9 @@ begin
   Result := ARow.Text;
   if (not GDirSlash) and ARow.IsDirectory and not ARow.IsParent and
      (Result <> '') and (Result[Length(Result)] = '/') then
+    SetLength(Result, Length(Result) - 1);
+  // A trailing-dot mark means "no extension"; it is not drawn.
+  if NameMarksNoExtension(Result) then
     SetLength(Result, Length(Result) - 1);
   if GMarkLinks and ARow.IsLink and not ARow.IsParent then
     Result := LinkMarkChar(ARow.IsDirectory) + Result;

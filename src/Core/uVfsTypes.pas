@@ -348,6 +348,17 @@ procedure MoveOverFile(const AStaged, ATarget: string);
 /// the neighbour without it; such a path goes through WinApiPath and the raw
 /// API calls.</summary>
 function PathHasBlankEndedName(const APath: string): Boolean;
+/// <summary>True when AName ends with a trailing dot that marks "no
+/// extension" (a blank-ended Win32 name), not "." or "..".</summary>
+function NameMarksNoExtension(const AName: string): Boolean;
+/// <summary>AName without a trailing no-extension mark.</summary>
+function StripNoExtensionMark(const AName: string): string;
+/// <summary>Name shown in rename / copy-in-place: the no-extension mark is
+/// hidden, same as in the panel.</summary>
+function DialogNameFromDiskName(const AName: string): string;
+/// <summary>Name written after rename / copy-in-place. When the source had a
+/// no-extension mark and the typed name still has dots, the mark is put back.</summary>
+function DiskNameFromDialogName(const ATyped, ASourceDiskName: string): string;
 /// <summary>Why the items of one folder, as another system names them, cannot
 /// be written here as separate items; '' when they can.</summary>
 function LocalNamesProblem(const AItems: TArray<TVfsEntry>): string;
@@ -517,6 +528,11 @@ function CompareFileTimes(const A, B: TDateTime): Integer;
 implementation
 
 uses
+  // SysUtils.RenameFile is inline and expands only when Winapi.Windows is in
+  // scope. Listed first so it does not hide names from the units below.
+  // DeleteFile at the call is qualified: Windows.DeleteFile still hides
+  // System.SysUtils.DeleteFile, which is only in the interface uses.
+  {$IFDEF MSWINDOWS}Winapi.Windows,{$ENDIF}
   System.StrUtils, System.Math, uCharWidth, uPlatformPaths,
   uSourceStream;
 
@@ -879,6 +895,36 @@ begin
   Result := HasBlankEndedSegment(APath + '\');
 end;
 
+function NameMarksNoExtension(const AName: string): Boolean;
+begin
+  Result := (Length(AName) >= 2) and (AName[Length(AName)] = '.') and
+    (AName <> '..');
+end;
+
+function StripNoExtensionMark(const AName: string): string;
+begin
+  Result := AName;
+  if NameMarksNoExtension(Result) then
+    SetLength(Result, Length(Result) - 1);
+end;
+
+function DialogNameFromDiskName(const AName: string): string;
+begin
+  Result := StripNoExtensionMark(AName);
+end;
+
+function DiskNameFromDialogName(const ATyped, ASourceDiskName: string): string;
+begin
+  Result := Trim(ATyped);
+  if Result = '' then
+    Exit;
+  // Keep "no extension" when the source had the mark and the typed name still
+  // contains dots (a rename to a name without dots needs no mark).
+  if NameMarksNoExtension(ASourceDiskName) and not NameMarksNoExtension(Result) and
+     (Pos('.', Result) > 0) then
+    Result := Result + '.';
+end;
+
 // A name the disk changes, takes for a device or a stream, or cannot hold.
 function IsUnwritableName(const AName: string): Boolean;
 const
@@ -1162,7 +1208,7 @@ begin
   begin
     if RenameFile(WinApiPath(AStaged), WinApiPath(ATarget)) then
     begin
-      DeleteFile(WinApiPath(Aside));
+      System.SysUtils.DeleteFile(WinApiPath(Aside));
       Exit;
     end;
     RenameFile(WinApiPath(Aside), WinApiPath(ATarget));

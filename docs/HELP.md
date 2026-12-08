@@ -394,7 +394,9 @@ The column modes menu lists the named column sets after the preset modes. Choosi
 | Alt+Shift+Ins | copy the full path to the clipboard |
 | Ctrl+Shift+Ins | copy only the name (no path) to the clipboard |
 
-Pasting one file or folder into the folder it is already in opens the same name dialog as Shift+F5, with the first free name filled in (`name (2).ext`). Enter starts the copy. Several items, and a paste into another folder, still open the Copy dialog.
+Creating a file (Shift+F4) or a folder (F7): quotes make one part of the name. Dots inside the quotes stay in that part, and the quote marks are not written into the name. The last dot outside quotes separates the extension (`file.pdf.txt` and `"file.pdf"."txt"` become the name `file.pdf` with extension `txt`; `"file.pdf.txt"` and `"AquaSnap Pro 1.24.1 Portable"` are names without an extension). Without quotes, `AquaSnap Pro 1.24.1 Portable` is the name `AquaSnap Pro 1.24` with extension `1 Portable`.
+
+Pasting one file or folder into the folder it is already in opens the same name dialog as Shift+F5, with the first free name filled in. A file keeps its extension (`report.pdf (2).txt`); a folder gets the number at the end of its name (`Folder.Name (2)`). Enter starts the copy. Several items, and a paste into another folder, still open the Copy dialog.
 
 **Alt+Shift+Ins** and **Ctrl+Shift+Ins** take the selected items (one per line) or, with nothing selected, the item under the cursor; on `..` – the current folder. Paste the result anywhere with **Shift+Ins** / **Ctrl+V**. A short notice in the bottom right corner confirms the copy (or says there is nothing to copy); it can be turned off in **Options → User interface...**.
 

@@ -78,7 +78,9 @@ function FindHitWithinBounds(const AOptions: TFindOptions; const AHit: TFindHit)
 implementation
 
 uses
-  System.JSON, System.DateUtils, System.IOUtils, uJsonRpc, uVfsTypes, uTextEncoding;
+  // TJSONArray.Items is inline and expands only with this unit in scope.
+  System.JSON, System.Generics.Collections, System.DateUtils, System.IOUtils,
+  uJsonRpc, uVfsTypes, uTextEncoding;
 
 function IsLocalRoot(const APath: string): Boolean;
 begin

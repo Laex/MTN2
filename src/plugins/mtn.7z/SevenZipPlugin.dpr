@@ -5,7 +5,8 @@ library SevenZipPlugin;
   Archives open like folders; entries are listed, read, unpacked and packed. }
 
 uses
-  System.SysUtils, System.Classes, System.IOUtils, System.JSON, System.Math, System.SyncObjs,
+  System.SysUtils, System.Classes, System.IOUtils, System.JSON,
+  System.Generics.Collections, System.Math, System.SyncObjs,
   uPluginHostAbi in '..\..\Core\uPluginHostAbi.pas',
   uPluginSdk in '..\..\Core\uPluginSdk.pas',
   uSevenZipApi,

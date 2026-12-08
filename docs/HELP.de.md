@@ -393,7 +393,9 @@ Das Menü der Spaltenmodi führt nach den voreingestellten Modi die benannten Sp
 | Alt+Shift+Ins | den vollständigen Pfad in die Zwischenablage kopieren |
 | Ctrl+Shift+Ins | nur den Namen (ohne Pfad) in die Zwischenablage kopieren |
 
-Einfügen einer einzelnen Datei oder eines Ordners in den Ordner, in dem sie schon liegen, öffnet denselben Namensdialog wie Shift+F5 und trägt den ersten freien Namen ein (`name (2).ext`). Enter startet das Kopieren. Mehrere Elemente und Einfügen in einen anderen Ordner öffnen weiter den Kopieren-Dialog.
+Beim Erstellen einer Datei (Shift+F4) oder eines Ordners (F7) fassen Anführungszeichen einen Teil des Namens zusammen. Punkte innerhalb der Anführungszeichen bleiben in diesem Teil; die Anführungszeichen selbst gehören nicht zum Namen. Der letzte Punkt außerhalb trennt die Erweiterung (`file.pdf.txt` und `"file.pdf"."txt"` ergeben den Namen `file.pdf` mit Erweiterung `txt`; `"file.pdf.txt"` und `"AquaSnap Pro 1.24.1 Portable"` sind Namen ohne Erweiterung). Ohne Anführungszeichen ist `AquaSnap Pro 1.24.1 Portable` der Name `AquaSnap Pro 1.24` mit Erweiterung `1 Portable`.
+
+Einfügen einer einzelnen Datei oder eines Ordners in den Ordner, in dem sie schon liegen, öffnet denselben Namensdialog wie Shift+F5 und trägt den ersten freien Namen ein. Eine Datei behält ihre Erweiterung (`bericht.pdf (2).txt`); ein Ordner erhält die Nummer am Ende des Namens (`Ordner.Name (2)`). Enter startet das Kopieren. Mehrere Elemente und Einfügen in einen anderen Ordner öffnen weiter den Kopieren-Dialog.
 
 **Alt+Shift+Ins** und **Ctrl+Shift+Ins** übernehmen die ausgewählten Elemente (eines pro Zeile) oder, ohne Auswahl, das Element unter dem Cursor; bei `..` – den aktuellen Ordner. Das Ergebnis lässt sich überall mit **Shift+Ins** / **Ctrl+V** einfügen. Ein kurzer Hinweis unten rechts bestätigt das Kopieren (oder meldet, dass nichts zu kopieren ist); er lässt sich unter **Optionen → Oberfläche...** ausschalten.
 

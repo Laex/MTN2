@@ -18,6 +18,7 @@ type
     [Test] procedure TestControlCharsWithoutExtensionOrFolder;
     [Test] procedure TestCombineWithControlChars;
     [Test] procedure TestJoinedUriWithControlChars;
+    [Test] procedure NoExtensionMarkHelpers;
   end;
 
 implementation
@@ -73,6 +74,36 @@ begin
   Assert.AreEqual('/data' + PathDelim + cOdd, SafeCombinePath('/data', cOdd));
   Assert.AreEqual('/data/' + cOdd, SafeCombinePath('/data/', cOdd));
   Assert.AreEqual('/abs/' + cOdd, SafeCombinePath('/data', '/abs/' + cOdd));
+end;
+
+procedure TTestSafePath.NoExtensionMarkHelpers;
+begin
+  Assert.IsTrue(NameMarksNoExtension('AquaSnap Pro 1.24.1 Portable.'),
+    'a trailing dot marks no extension');
+  Assert.IsFalse(NameMarksNoExtension('AquaSnap Pro 1.24.1 Portable'),
+    'without the mark the last dot is an extension');
+  Assert.IsFalse(NameMarksNoExtension('.'), 'dot alone is not a mark');
+  Assert.IsFalse(NameMarksNoExtension('..'), 'parent is not a mark');
+  Assert.AreEqual('AquaSnap Pro 1.24.1 Portable',
+    StripNoExtensionMark('AquaSnap Pro 1.24.1 Portable.'),
+    'the mark is removed for display');
+  Assert.AreEqual('AquaSnap Pro 1.24.1 Portable',
+    DialogNameFromDiskName('AquaSnap Pro 1.24.1 Portable.'),
+    'the dialog does not show the mark');
+  Assert.AreEqual('report.pdf', DialogNameFromDiskName('report.pdf'),
+    'a normal name is unchanged');
+  Assert.AreEqual('AquaSnap Pro 1.24.1 Portable.',
+    DiskNameFromDialogName('AquaSnap Pro 1.24.1 Portable',
+      'AquaSnap Pro 1.24.1 Portable.'),
+    'confirm puts the mark back when the source had it');
+  Assert.AreEqual('plain',
+    DiskNameFromDialogName('plain', 'AquaSnap Pro 1.24.1 Portable.'),
+    'a typed name without dots needs no mark');
+  Assert.AreEqual('report.pdf',
+    DiskNameFromDialogName('report.pdf', 'report.pdf'),
+    'a source without the mark stays as typed');
+  Assert.AreEqual('.1 Portable', SafeExtension('AquaSnap Pro 1.24.1 Portable'),
+    'a space in the extension is still an extension');
 end;
 
 procedure TTestSafePath.TestJoinedUriWithControlChars;
