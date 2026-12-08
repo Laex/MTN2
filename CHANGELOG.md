@@ -6,6 +6,17 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.15.17 – 2026-12-08
+
+### Changed
+
+- Files and folders whose name ends with a dot keep that trailing dot visible in the file panel and highlight it with an accent color, so they stay distinct from neighboring items without the dot.
+
+### Fixed
+
+- A command with a URL argument in the panel command line (such as `git clone https://...`) now runs in the shell instead of trying to open a virtual file system. Direct URIs (`sftp://...`, `cd sftp://...`) still navigate the panel.
+- The Recycle Bin error shown when trying to delete a file or folder whose name ends with a space or a dot is now localized.
+
 ## Dev v0.5.15.14 – 2026-12-08
 
 ### New
