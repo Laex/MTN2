@@ -6,7 +6,7 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
-## Dev v0.5.15.19 – 2026-12-09
+## v0.5.16 – 2026-12-09
 
 ### New
 
@@ -14,70 +14,31 @@ This file describes what changes for the user from version to version: new featu
   - JWT inspector finds a JSON Web Token in the selection, the cursor line, the document or the clipboard and shows the algorithm, the dates of `iat`, `nbf` and `exp` with the time left or passed, the decoded header and payload. The signature is not checked.
   - Byte map (entropy) reads the file under the cursor (or the open document) in blocks, draws the entropy of each block as a row of characters and lists the regions that look compressed or encrypted. The scan runs in the background and can be cancelled in the job list.
   - Check JSON/XML/YAML checks the open document and shows the first error with its line and column. JSON is checked in full, XML for well-formedness only (no DTD or schema), YAML only for tabs in the indentation, unclosed quotes and unbalanced brackets.
-
-## Dev v0.5.15.17 – 2026-12-08
+- Creating a file (Shift+F4) or a folder (F7) treats a quoted part of the name as one part. Dots inside the quotes stay in that part, and the quotes themselves are not written into the name. The last dot outside quotes separates the extension (`file.pdf.txt` is name `file.pdf` and extension `txt`). A fully quoted name with dots (`"file.pdf.txt"`, `"AquaSnap Pro 1.24.1 Portable"`) is created without an extension.
+- Copying one file or folder into the folder it is already in (Ctrl+V and Shift+F5) fills in the first free name, such as `name (2).ext`. Enter starts the copy; the name can be changed. Pasting several items, or into another folder, still opens the Copy dialog.
+- Ctrl+B again in the flat view opens the folder of the file under the cursor and places the cursor on that file. On .. it returns to the folder the list was opened from, on the same row. In search results (Alt+F7) the view is still reported as unavailable for that location.
+- Settings, Behavior: "Open registered file types in the shell" (off by default). Enter opens a file in its registered program. F3 and F4 still view and edit; folders, archives and a file association of your own stay as they are.
+- Links can be relative, as in Midnight Commander, so that they still resolve when the tree is seen from another root (chroot, jails, a copied or mounted folder). The Create link dialog has a checkbox to write the target relative to the link folder; Alt+Shift+F6 (Files, Edit link) changes the target of the link under the cursor, with buttons that turn it relative or absolute; Files, Make links relative and Make links absolute rewrite all marked links at once. A junction keeps an absolute target.
 
 ### Changed
 
 - Files and folders whose name ends with a dot keep that trailing dot visible in the file panel and highlight it with an accent color, so they stay distinct from neighboring items without the dot.
+- The command palette (Shift+F9) also finds the commands that cannot run now, grey as in the menu. They are listed only for a search and after the others; Enter does not run them, and the line under the list says the command is not available now.
 
 ### Fixed
 
 - A command with a URL argument in the panel command line (such as `git clone https://...`) now runs in the shell instead of trying to open a virtual file system. Direct URIs (`sftp://...`, `cd sftp://...`) still navigate the panel.
 - The Recycle Bin error shown when trying to delete a file or folder whose name ends with a space or a dot is now localized.
-
-## Dev v0.5.15.14 – 2026-12-08
-
-### New
-
-- Creating a file (Shift+F4) or a folder (F7) treats a quoted part of the name as one part. Dots inside the quotes stay in that part, and the quotes themselves are not written into the name. The last dot outside quotes separates the extension (`file.pdf.txt` is name `file.pdf` and extension `txt`). A fully quoted name with dots (`"file.pdf.txt"`, `"AquaSnap Pro 1.24.1 Portable"`) is created without an extension.
-
-### Fixed
-
 - Copying a file into the same folder puts the counter before that file's extension (`report.pdf (2).txt`). Copying a folder puts it at the end of the folder name (`Folder.Name (2)`).
 - After Make directory (F7) the cursor stands on the new folder. After Create new file (Shift+F4) it stands on the file once that file is listed.
 - Rename (Shift+F6) and copy into the same folder (Shift+F5, Ctrl+V) no longer put a trailing dot into the name field for a file created without an extension.
-
-## Dev v0.5.15.13 – 2026-12-07
-
-### New
-
-- Copying one file or folder into the folder it is already in (Ctrl+V and Shift+F5) fills in the first free name, such as `name (2).ext`. Enter starts the copy; the name can be changed. Pasting several items, or into another folder, still opens the Copy dialog.
-
-### Fixed
-
 - A long current folder in the status line is shortened with `...`, and the end of the path stays visible.
 - The English description of the flat/branch view command in the command palette fits the hint area again.
 - A file panel row that shows a path keeps the file name visible when the name column is too narrow. The start of the path is shortened, so search results stay readable.
 - A name search in a folder that Everything does not index uses the built-in walk, so a mask such as python*.exe still finds the files on disk.
-
-## Dev v0.5.15.9 – 2026-12-06
-
-### New
-
-- Ctrl+B again in the flat view opens the folder of the file under the cursor and places the cursor on that file. On .. it returns to the folder the list was opened from, on the same row. In search results (Alt+F7) the view is still reported as unavailable for that location.
-
-### Fixed
-
 - The flat view (Ctrl+B) of a folder that Everything does not index lists the files with the built-in walk instead of an empty list. A search for a particular mask that matches nothing stays empty.
 - Copying and moving into a folder that is not on a local disk (rclone and other such folders) asks before replacing a file or folder that already has that name.
 - In the Change Drive dialog, plugin entries that share a priority stay in place when one of them is chosen.
-
-## Dev v0.5.15.5 – 2026-12-06
-
-### New
-
-- Settings, Behavior: "Open registered file types in the shell" (off by default). Enter opens a file in its registered program. F3 and F4 still view and edit; folders, archives and a file association of your own stay as they are.
-
-## Dev v0.5.15.2 – 2026-12-06
-
-### New
-
-- Links can be relative, as in Midnight Commander, so that they still resolve when the tree is seen from another root (chroot, jails, a copied or mounted folder). The Create link dialog has a checkbox to write the target relative to the link folder; Alt+Shift+F6 (Files, Edit link) changes the target of the link under the cursor, with buttons that turn it relative or absolute; Files, Make links relative and Make links absolute rewrite all marked links at once. A junction keeps an absolute target.
-
-### Changed
-
-- The command palette (Shift+F9) also finds the commands that cannot run now, grey as in the menu. They are listed only for a search and after the others; Enter does not run them, and the line under the list says the command is not available now.
 
 ## v0.5.15 – 2026-12-04
 
