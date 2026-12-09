@@ -91,6 +91,13 @@ end;
 
 procedure TTestDriveUnc.TestUncServerRootDetection;
 begin
+  if PlatformPosixPaths then
+  begin
+    Assert.IsFalse(IsUncServerRoot('\\srv'));
+    Assert.AreEqual('', UncServerOf('\\srv\share'));
+    Exit;
+  end;
+
   Assert.IsTrue(IsUncServerRoot('\\srv'));
   Assert.IsTrue(IsUncServerRoot('\\srv\'));
   Assert.IsTrue(IsUncServerRoot('\\192.168.1.10'));
@@ -114,6 +121,9 @@ procedure TTestDriveUnc.TestUncServerNavigation;
 var
   ServerUri, ShareUri: string;
 begin
+  if PlatformPosixPaths then
+    Exit;
+
   ServerUri := PathToFileUri('\\srv');
   Assert.AreEqual('file://srv', ServerUri);
   Assert.AreEqual('\\srv', FileUriToPath(ServerUri));
