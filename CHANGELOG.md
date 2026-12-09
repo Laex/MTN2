@@ -6,6 +6,15 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.15.19 – 2026-12-09
+
+### New
+
+- The new `mtn.devtools` plugin adds three commands to the Plugins menu. Each result opens in a new viewer tab.
+  - JWT inspector finds a JSON Web Token in the selection, the cursor line, the document or the clipboard and shows the algorithm, the dates of `iat`, `nbf` and `exp` with the time left or passed, the decoded header and payload. The signature is not checked.
+  - Byte map (entropy) reads the file under the cursor (or the open document) in blocks, draws the entropy of each block as a row of characters and lists the regions that look compressed or encrypted. The scan runs in the background and can be cancelled in the job list.
+  - Check JSON/XML/YAML checks the open document and shows the first error with its line and column. JSON is checked in full, XML for well-formedness only (no DTD or schema), YAML only for tabs in the indentation, unclosed quotes and unbalanced brackets.
+
 ## Dev v0.5.15.17 – 2026-12-08
 
 ### Changed

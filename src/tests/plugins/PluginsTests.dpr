@@ -74,6 +74,7 @@ uses
   TestYamlLite in 'TestYamlLite.pas',
   TestJsonTree in 'TestJsonTree.pas',
   TestMetaFormat in 'TestMetaFormat.pas',
+  TestDevTools in 'TestDevTools.pas',
   TestWasmHost in 'TestWasmHost.pas',
   TestHighlightPlugin in 'TestHighlightPlugin.pas',
   TestWorkspacePlugin in 'TestWorkspacePlugin.pas',
@@ -93,3 +94,4 @@ uses
 begin
   RunRegisteredTests;
 end.
+

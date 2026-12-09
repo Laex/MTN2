@@ -154,6 +154,12 @@ section h2 { font-size: 1.6rem; margin: 0 0 20px; }
   gap: 16px;
 }
 
+.more-features {
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);

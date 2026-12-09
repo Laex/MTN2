@@ -11,10 +11,10 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Sort modes** – `Ctrl+F12` menu and `Ctrl+F3`...`F9`: by name, extension, modification, creation or access date, size, or unsorted; choosing the same mode again reverses the direction, the letter in the corner of the panel shows the mode.
 - **List grouping** – `Ctrl+Alt+G`: groups by file type or modification date with captions and alternating background; the mode is kept per panel.
 - **Paired folders** – `Ctrl+Alt+P`: entering a subfolder or going up is repeated in the other panel when it has a folder with the same name.
-- **Flat view** – `Ctrl+B`: all files of the current folder and its subfolders in one list of the panel, to sort, select or copy them together. `Ctrl+B` again opens the folder of the file under the cursor; on `..` it returns to the folder and the row where the list was opened.
+- **Flat view** – `Ctrl+B`: all files of the current folder and its subfolders in one list of the panel, to sort, select or copy them together. `Ctrl+B` again opens the folder of the file under the cursor; on `..` it returns to the folder and the row where the list was opened. When a folder is not indexed by Everything, the built-in directory walk lists the files automatically.
 - **NDN-style panel footer** – the line for the file under the cursor, totals for the selection, and free disk space with a fill bar.
 - **Folder tree** – `Alt+F10` over the panel: branches expand with the arrow keys, the other panel follows the cursor, folders are read in the background.
-- **Drive selection** – `Alt+F1` / `Alt+F2`: drives with fill bars, recent network shares, plugin entries; `F4` shows volume details, `Del` ejects a removable or network drive.
+- **Drive selection** – `Alt+F1` / `Alt+F2`: drives with fill bars, recent network shares, plugin entries (entries sharing a priority keep their order); `F4` shows volume details, `Del` ejects a removable or network drive.
 - **Folder hotlist** – `Ctrl+D`: groups, manual order, quick letters via `&` in the name and `Ctrl+1`...`Ctrl+0`; the list is protected against loss on a failed write.
 - **Frequent folders** – `Ctrl+Shift+F12`: a list ranked by visits and recency, typing narrows it.
 - **Folder and navigation history** – `Alt+F12` with type-to-filter, `Alt+Left` / `Alt+Right` move back and forward; `Del` and `Ctrl+Del` clear entries.
@@ -24,6 +24,8 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Context-aware ".."** – from a folder opened through a link it returns to where the link is; from the Recycle Bin, system folders and plugin folders it returns to where you came from.
 - **Cursor sync** – `Ctrl+Alt+M` puts the passive panel's cursor on the file with the same name, `Alt+Shift+F3` shows the item under the cursor in the other panel.
 - **Panel control** – `Ctrl+P` hides the inactive panel, `Ctrl+U` swaps panels, `Ctrl+L` shows the info panel with fill bars.
+- **Resizable panels** – the border between panels can be dragged with the mouse to give one panel more width; `Ctrl+Alt+Left` and `Ctrl+Alt+Right` move it one column at a time; `Ctrl+Num5` or Commands > Equal panel widths resets them to equal width. Each workspace tab keeps its own widths across restarts.
+- **Trailing dot display** – files and folders whose names end with a dot keep that dot visible in the panel and highlight it with an accent color so they stay distinct from neighboring items without a dot.
 - **Vim keys in panels** – optional: `j`/`k`, `h`/`l`, `g`/`G`, `/` for quick search, `:` for the command line.
 - **Wide characters** – Chinese, Japanese and Korean characters take two columns in panels, the console and interface lines.
 - **Smooth scrolling** – one redraw per frame while keys are held, including at Windows scaling of 125% and above.
@@ -49,8 +51,10 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Job list** – `Ctrl+Shift+J`: columns, pause, queue order, copy speed limit; operations on the same disk run one after another; "When the queue ends" puts the computer to sleep, shuts it down or closes the program after the last job (30 seconds to cancel).
 - **Windows taskbar progress** – a bar on the program button colored by state; a notification when a job finishes.
 - **Safe copying** – data is written to a temporary `name.mtnpart` and renamed after a complete write; copying in 256 KB blocks.
+- **Same-folder copy** – copying a file or folder into the folder it is already in (`Ctrl+V`, `Shift+F5`) suggests the first free name (`name (2).ext` or `Folder (2)`).
+- **Quoted name creation** – creating a file (`Shift+F4`) or folder (`F7`) treats quoted parts as a single unit without splitting on dots, and strips the quotes; a fully quoted name (`"file.pdf.txt"`) is created without an extension.
 - **Cloud placeholders** – the copy, move and pack confirmation warns when the items include files that exist only in the cloud (OneDrive, Dropbox and similar) and would be downloaded first.
-- **Error resilience** – automatic read retries, per-file "Skip" and "Skip all", confirmation before aborting an operation.
+- **Error resilience and partial operations** – automatic read retries, per-file "Skip" and "Skip all", confirmation before aborting an operation; after an operation that was cancelled or skipped items, the finished items are deselected while unfinished items stay selected so the remaining work is visible, and `Ctrl+M` brings the full selection back.
 - **Administrator helper** – on "Access denied" the "Admin" button repeats the copy, move, delete, folder creation or extraction with a single UAC prompt.
 - **Folder sizes** – `F3` on a folder (or the selected folders) calculates the size into the Size column, `F3` on the `..` row does it for all folders of the panel; the sizes are kept while a folder is unchanged.
 - **Folder merge** – copying or moving a folder onto an existing one merges the contents; the "File already exists" prompt offers overwrite, skip, rename, append, overwrite if newer, overwrite if the size differs and automatic rename (`name (2).ext`), and a Compare button that opens both files in the comparison view; the same rules can be picked in the copy dialog in advance.
@@ -63,6 +67,7 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Multi-rename** (`mtn.multirename` plugin) – `Ctrl+Alt+N`: `[N]`, `[E]`, `[C]` masks, date, parent, size and metadata tags, text replacement and regular expressions, case changes, preview with conflict checks; "In editor" types the new names by hand, "Undo last" takes the previous batch back.
 - **Attributes** – `Ctrl+A`: three-state check boxes for a group of files, extended NTFS attributes, owner, dates; on Linux – permissions, owner and `chattr` flags.
 - **Link creation** – `Alt+F6`: a symbolic link, junction or hard link depending on rights and source.
+- **Relative links** – links can be relative, as in Midnight Commander, resolving correctly across chroot or mounted trees. The Create link dialog has a checkbox for a relative target; `Alt+Shift+F6` (Files > Edit link) changes the target of the link under the cursor, with buttons to convert between relative and absolute; Files > Make links relative and Make links absolute rewrite all marked links at once. Junctions keep absolute targets.
 - **Link copying** – symbolic links and junctions are copied as links, their contents only on request.
 - **Link markers** – links in the panels carry a marker before the name: `~` for a folder, `@` for a file; the "Mark links" option turns it off.
 - **Apply command to selection** – `Ctrl+G` runs a command on the selected files with user menu substitutions (`!.!`, `!&`, `!\`, `!#`).
@@ -83,7 +88,7 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Results to workspace** – `Ctrl+Alt+F7` saves found files as links in a working set: add, replace or create a new one.
 - **Quick search** – `Alt+letter` by name; optionally the field stays open after `Alt` is released, and there is a variant without `Alt`.
 - **Panel filtering during quick search** – only matching names remain, with a fuzzy "letters in order" mode and an option to keep the filter across folders.
-- **Panel filter** – `Ctrl+I`: ready-made filters, recent masks and a custom mask.
+- **Panel filter** – `Ctrl+I`: ready-made filters, recent masks and a custom mask; `Del` removes the selected mask from history and `Shift+Del` clears all recent masks; each panel keeps its own filter. In plugin lists (services, processes) the filter searches across all columns, hidden ones included, matching any substring without wildcards.
 
 ## Comparison and synchronization
 
@@ -114,7 +119,9 @@ A short overview of the features; details are in the help (F1), the other docume
 - **JSON and YAML tree** – `Enter` on `.json`, `.yaml`, `.yml` opens the file as a folder tree with values; `F5` copies a branch as text.
 - **Docker and Kubernetes** – containers and pods as folders with `info.txt`, `logs.txt` and their file system; start, stop and restart from the Plugins menu.
 - **Android devices** – through `adb`: the connected devices and their files as panel folders, with copying, viewing, editing, renaming and deleting.
-- **Registry, processes and services** – the Windows registry with value editing, processes with details and termination, services with start and stop control.
+- **Process list** (Windows) – dedicated columns for CPU %, memory, start time, PID, priority, thread count, owner and executable path; menu commands adjust priority, suspend and resume a process, terminate an entire process tree, jump between a process and its service, and auto-refresh. Quick View (`Ctrl+Q`) shows memory counters, GDI/USER objects, loaded modules and open TCP/UDP endpoints; `F8` terminates the selected process.
+- **Service list** (Windows and Linux) – dedicated columns for state, start type, PID, description, account and executable path; keys start (`Ctrl+Alt+F5`), stop (`Ctrl+Alt+F9`), restart (`Ctrl+Alt+F10`) and configure startup type (automatic, manual, disabled). Quick View (`Ctrl+Q`) shows dependent services and, on Linux, recent systemd journal entries.
+- **Windows registry** – Windows registry navigation as panel folders with value viewing and editing.
 - **Recycle Bin and system folders** – as panel folders, with restore and ".." navigation.
 
 ## Terminal, console and command line
@@ -123,12 +130,12 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Terminal tabs** – `Ctrl+Shift+N`: shell profiles with numbers, a key mode (auto, while running, terminal, host) and their own environment; programs that ask for the mouse (Far, `htop`, `mc`) receive it, `Shift` keeps text selection.
 - **Terminal emulation** – full-screen programs (`htop`, `mc`, `vim`, `less`) with application cursor mode, scroll regions, and function keys and shortcuts passed through.
 - **Environment profiles** – `environment.json`: named variable sets for new shells with substitution of current values.
-- **Command line** – running a file by name, `Ctrl+Enter` / `Ctrl+F` insert the name and path, `Esc` step by step clears the line and shows the console.
+- **Command line** – running a file by name, `Ctrl+Enter` / `Ctrl+F` insert the name and path, `Esc` step by step clears the line and shows the console; commands with URL arguments (such as `git clone https://...`) run in the shell instead of opening a virtual file system.
 - **Command history** – `Alt+F8` and drop-down suggestions while typing, without duplicates; `Del` removes an entry.
 - **Run in a new tab or in the background** – `Ctrl+Alt+Enter` in a new terminal tab, `Alt+Shift+Enter` in the console with a short display and return to the panels.
 - **Console programs from the panel** – `.exe`, `.bat`, `.cmd`, `.ps1` on `Enter` run in the built-in console or a terminal tab, and the output stays on screen.
 - **Search in output** – `Ctrl+Shift+F` in the console and terminal with highlighted matches, `F3` / `Shift+F3` for next and previous.
-- **Output handling** – saving and clearing the console buffer, configurable history size, confirmation before pasting several lines.
+- **Output handling** – saving and clearing the console buffer, configurable history size, confirmation before pasting several lines; long wrapped lines in the console prompt and history are read whole without truncation.
 - **WSL commands** – `wsl`, `wsl -d ...` open a terminal tab, management commands run in the console.
 - **Shell integration** – `--shell-init bash|zsh|fish|powershell` prints an `mtn` function; on exit the shell changes to the active panel's folder.
 - **Typing without moving focus** – optionally characters typed on the panel go to the command line while focus stays on the panel.
@@ -162,7 +169,9 @@ A short overview of the features; details are in the help (F1), the other docume
 ## Menus, keys and command palette
 
 - **Main menu** – `F9` or a single `Alt`, a Plugins menu with the commands of all plugins, scrolling for long menus; while a menu is open, the status line explains the item under the cursor.
-- **Command palette** – `Shift+F9`: search over menu items and keys with synonyms in several languages, command descriptions, `Ctrl+K` changes a command's key, a plugin command's too; the fields of the Settings window are listed as well, and Enter opens the window on that field. The numbered items of the Change Drive list (Android, Docker, Recycle bin) are listed too and open in the active panel.
+- **Go menu** – a dedicated Go menu between Edit and Commands brings together file search, folder and file histories, the hotlist, drive root, Recycle Bin, SSH connections and workspaces; the Commands menu focuses on folder comparison, sync, user menu, panel view and console.
+- **Context-aware menus** – the Plugins and Files menus adapt to the active panel: Git commands appear only in Git repositories, process and service commands only in process and service lists, Docker commands only in Docker panels, and unsupported file actions are hidden or greyed out.
+- **Command palette** – `Shift+F9`: search over menu items and keys with synonyms in several languages, command descriptions, `Ctrl+K` changes a command's key, a plugin command's too; the fields of the Settings window are listed as well, and Enter opens the window on that field. The numbered items of the Change Drive list (Android, Docker, Recycle bin) are listed too and open in the active panel; commands currently unavailable are also found and shown in grey with a note explaining why.
 - **Key bindings** – Settings → Key Bindings and `keymap.json` for panels, viewer, editor, console and global keys; only changes are stored.
 - **Ready-made keymaps** – Far, Midnight Commander and Total Commander-style samples in `docs/keymap-presets`.
 - **Function key bar** – captions for all modifiers, mouse clicks, only available actions shown.
@@ -198,7 +207,7 @@ A short overview of the features; details are in the help (F1), the other docume
 
 ## Settings and configuration
 
-- **Settings window** – "Font / Display...", "Interface..." and "Console..." open one window: sections on the left (Font, Text, Display, Window, Panels, Behavior, Keyboard, Editor, Console, Notices), the fields of the chosen section on the right in titled frames; Up and Down switch sections, typing narrows the list to sections whose name, field captions or descriptions contain the text; a short description of the field under the focus or the mouse pointer is shown below the fields. Plugin settings stay in the plugins' own dialogs (Plugins window).
+- **Settings window** – "Font / Display...", "Interface..." and "Console..." open one window: sections on the left (Font, Text, Display, Window, Panels, Behavior, Keyboard, Editor, Console, Notices), the fields of the chosen section on the right in titled frames; Up and Down switch sections, typing narrows the list to sections whose name, field captions or descriptions contain the text; a short description of the field under the focus or the mouse pointer is shown below the fields. Behavior settings include "Open registered file types in the shell" (Enter opens files in their registered application while F3 and F4 view and edit). On screens below 24 rows, the section list and buttons remain fixed while only the fields scroll. Plugin settings stay in the plugins' own dialogs (Plugins window).
 - **Settings export and import** – a single zip with the session, keys, user menu, folder hotlist, connections and themes.
 - **Settings location** – moving between the user folder and portable mode next to the program; the `MTN2_CONFIG_DIR` variable sets a custom folder.
 - **Command line arguments** – paths open as tabs, `--view` and `--edit`, paths are passed to an already open window.

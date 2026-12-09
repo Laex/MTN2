@@ -1,0 +1,23 @@
+{
+  "id": "mtn.devtools",
+  "name": "JWT inspector, byte map and syntax check",
+  "version": "0.1.0",
+  "abi": 7,
+  "declarative": true,
+  "commands": [
+    {"id": "devtools.jwt", "label": {"en": "JWT inspector", "ru": "Разбор JWT"}},
+    {"id": "devtools.bytemap", "label": {"en": "Byte map (entropy)", "ru": "Карта байтов (энтропия)"}},
+    {"id": "devtools.struct", "label": {"en": "Check JSON/XML/YAML", "ru": "Проверка JSON/XML/YAML"}, "when": {"panel": "editor"}}
+  ],
+  "menuItems": [
+    {"id": "devtools.jwt", "caption": {"en": "JWT inspector", "ru": "Разбор JWT"}, "priority": 60},
+    {"id": "devtools.bytemap", "caption": {"en": "Byte map (entropy)", "ru": "Карта байтов (энтропия)"}, "priority": 61},
+    {"id": "devtools.struct", "caption": {"en": "Check JSON/XML/YAML", "ru": "Проверка JSON/XML/YAML"}, "priority": 62, "when": {"panel": "editor"}}
+  ],
+  "description": {
+    "en": "JWT inspector: finds a JSON Web Token in the selection, the cursor line, the document or the clipboard and shows its header, payload and the dates of the claims (the signature is not checked). Byte map: shows the entropy of every block of the file under the cursor as rows of characters and lists the regions that look compressed or encrypted. Syntax check: checks the open document as JSON, XML or YAML (YAML only for tabs in the indentation, unclosed quotes and unbalanced brackets) and reports the first error with its line and column. The results open in a new viewer tab.",
+    "ru": "Разбор JWT: находит JSON Web Token в выделении, строке с курсором, документе или буфере обмена и показывает заголовок, содержимое и даты утверждений (подпись не проверяется). Карта байтов: показывает энтропию каждого блока файла под курсором строками символов и перечисляет области, похожие на сжатые или зашифрованные данные. Проверка синтаксиса: проверяет открытый документ как JSON, XML или YAML (YAML только на табуляцию в отступе, незакрытые кавычки и непарные скобки) и сообщает о первой ошибке со строкой и столбцом. Результаты открываются в новой вкладке просмотра."
+  },
+  "author": "MTN2",
+  "help": "help.md"
+}
