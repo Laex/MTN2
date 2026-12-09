@@ -24,7 +24,7 @@ type
 implementation
 
 uses
-  System.SysUtils, uDriveInfo, uDriveTypes, uVfsTypes;
+  System.SysUtils, uDriveInfo, uDriveTypes, uVfsTypes, uPlatformPaths;
 
 function MappedDrive(ALetter: Char; const AUnc: string): TDriveInfo;
 begin
