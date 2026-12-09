@@ -17,12 +17,14 @@ type
     [Test] procedure TestSharesAreAppendedOnceInOrder;
     [Test] procedure TestMappedShareIsNotListedTwice;
     [Test] procedure TestShareCountIsLimited;
+    [Test] procedure TestUncServerRootDetection;
+    [Test] procedure TestUncServerNavigation;
   end;
 
 implementation
 
 uses
-  System.SysUtils, uDriveInfo, uDriveTypes;
+  System.SysUtils, uDriveInfo, uDriveTypes, uVfsTypes;
 
 function MappedDrive(ALetter: Char; const AUnc: string): TDriveInfo;
 begin
@@ -85,6 +87,43 @@ begin
   Assert.AreEqual<Integer>(2, Length(Res));
   Assert.AreEqual('\\s\a', Res[0].LabelOrPath);
   Assert.AreEqual('\\s\b', Res[1].LabelOrPath);
+end;
+
+procedure TTestDriveUnc.TestUncServerRootDetection;
+begin
+  Assert.IsTrue(IsUncServerRoot('\\srv'));
+  Assert.IsTrue(IsUncServerRoot('\\srv\'));
+  Assert.IsTrue(IsUncServerRoot('\\192.168.1.10'));
+
+  Assert.IsFalse(IsUncServerRoot('\\srv\share'));
+  Assert.IsFalse(IsUncServerRoot('\\?\C:\Work'));
+  Assert.IsFalse(IsUncServerRoot('\\?'));
+  Assert.IsFalse(IsUncServerRoot('\\.'));
+  Assert.IsFalse(IsUncServerRoot('\\'));
+  Assert.IsFalse(IsUncServerRoot('C:\Work'));
+  Assert.IsFalse(IsUncServerRoot(''));
+
+  Assert.AreEqual('\\srv', UncServerOf('\\srv'));
+  Assert.AreEqual('\\srv', UncServerOf('\\srv\share'));
+  Assert.AreEqual('\\srv', UncServerOf('\\srv\share\dir'));
+  Assert.AreEqual('', UncServerOf('\\?\C:\Work'));
+  Assert.AreEqual('', UncServerOf('C:\Work'));
+end;
+
+procedure TTestDriveUnc.TestUncServerNavigation;
+var
+  ServerUri, ShareUri: string;
+begin
+  ServerUri := PathToFileUri('\\srv');
+  Assert.AreEqual('file://srv', ServerUri);
+  Assert.AreEqual('\\srv', FileUriToPath(ServerUri));
+  Assert.IsTrue(IsVfsUriNavigationRoot(ServerUri), 'UNC server root hides ..');
+  Assert.AreEqual(ServerUri, ParentVfsUri(ServerUri), 'UNC server root parent stays');
+
+  ShareUri := JoinVfsUri(ServerUri, 'share');
+  Assert.AreEqual('file://srv/share', ShareUri);
+  Assert.IsFalse(IsVfsUriNavigationRoot(ShareUri), 'UNC share root allows .. to server');
+  Assert.AreEqual(ServerUri, ParentVfsUri(ShareUri), 'UNC share root steps up to server');
 end;
 
 initialization

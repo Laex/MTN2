@@ -82,6 +82,14 @@ begin
   Assert.AreEqual('"a b" "c"', UnquoteSingleToken('"a b" "c"'), 'two quoted tokens stay a command');
   Resolved := TryResolvePanelCommandPath(UnquoteSingleToken('"D:\My Dir\a.txt"'), 'C:\', URI);
   Assert.IsTrue(Resolved, 'a quoted full path resolves like an unquoted one');
+
+  Resolved := TryResolvePanelCommandPath('cd \\hostname', 'C:\', URI);
+  Assert.IsTrue(Resolved, 'cd to UNC server resolves');
+  Assert.AreEqual('file://hostname', URI);
+
+  Resolved := TryResolvePanelCommandPath('\\hostname', 'C:\', URI);
+  Assert.IsTrue(Resolved, 'bare UNC server resolves');
+  Assert.AreEqual('file://hostname', URI);
 end;
 
 procedure TestCompletionHelpers;

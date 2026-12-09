@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.1 – 2026-12-09
+
+### New
+
+- Navigating to a UNC host (`\\hostname` or `cd \\hostname` in the command line) on Windows now lists the disk shares exported by that server. Stepping up from a share root (`\\hostname\share`) returns to the server's share list.
+
 ## v0.5.16 – 2026-12-09
 
 ### New

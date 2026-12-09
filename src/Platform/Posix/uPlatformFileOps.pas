@@ -97,6 +97,12 @@ function PlatformFileStreams(const APath: string; out ANames: TArray<string>): B
 /// <summary>True when the volume of the open file keeps extra data streams.</summary>
 function PlatformKeepsStreams(AHandle: THandle): Boolean;
 
+/// <summary>Lists the file shares exported by UNC host AServer; always False
+/// on POSIX.</summary>
+function PlatformListUncShares(const AServer: string;
+  out ANames: TArray<string>; out ADenied: Boolean;
+  out AErrorText: string): Boolean;
+
 implementation
 
 uses
@@ -323,6 +329,16 @@ end;
 
 function PlatformKeepsStreams(AHandle: THandle): Boolean;
 begin
+  Result := False;
+end;
+
+function PlatformListUncShares(const AServer: string;
+  out ANames: TArray<string>; out ADenied: Boolean;
+  out AErrorText: string): Boolean;
+begin
+  SetLength(ANames, 0);
+  ADenied := False;
+  AErrorText := 'Not supported';
   Result := False;
 end;
 

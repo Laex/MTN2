@@ -389,6 +389,12 @@ function LocalPathRootOf(const APath: string): string;
 /// <summary>True for a path that starts at a root of the local file system
 /// (drive path or UNC share on Windows, leading "/" elsewhere).</summary>
 function IsLocalAbsolutePath(const APath: string): Boolean;
+/// <summary>True for a UNC host path without a share segment (such as
+/// "\\server" or "\\server\"). Always False on POSIX.</summary>
+function IsUncServerRoot(const APath: string): Boolean;
+/// <summary>The UNC host prefix ("\\server") of APath, or '' when APath is
+/// not a UNC path (or is a Win32 device/extended prefix).</summary>
+function UncServerOf(const APath: string): string;
 /// <summary>The target of the link at ALinkPath as an absolute path: a relative
 /// target is read from the folder that holds the link. "." and ".." are folded
 /// by text, without following links. '' when the target cannot be placed (a
@@ -1179,6 +1185,41 @@ begin
   Result := (Length(APath) >= 2) and (APath[1] = '\') and (APath[2] = '\');
 end;
 
+function IsUncServerRoot(const APath: string): Boolean;
+var
+  Rest: string;
+begin
+  if PlatformPosixPaths then
+    Exit(False);
+  if (Length(APath) < 3) or (APath[1] <> '\') or (APath[2] <> '\') then
+    Exit(False);
+  Rest := ExcludeTrailingPathDelimiter(Copy(APath, 3, MaxInt));
+  if (Rest = '') or (Rest = '?') or (Rest = '.') then
+    Exit(False);
+  Result := (Pos('\', Rest) = 0) and (Pos('/', Rest) = 0);
+end;
+
+function UncServerOf(const APath: string): string;
+var
+  Rest: string;
+  P: Integer;
+begin
+  Result := '';
+  if PlatformPosixPaths or (Length(APath) < 3) or
+     (APath[1] <> '\') or (APath[2] <> '\') then
+    Exit;
+  Rest := ExcludeTrailingPathDelimiter(Copy(APath, 3, MaxInt));
+  if (Rest = '') or (Rest = '?') or (Rest = '.') then
+    Exit;
+  P := Pos('\', Rest);
+  if P = 0 then
+    P := Pos('/', Rest);
+  if P > 0 then
+    Rest := Copy(Rest, 1, P - 1);
+  if (Rest <> '') and (Rest <> '?') and (Rest <> '.') then
+    Result := '\\' + Rest;
+end;
+
 function FreeSiblingPath(const APath, ASuffix: string): string;
 var
   N: Integer;
@@ -1566,7 +1607,7 @@ begin
   // root. (Keeping mapped drive roots as letters also keeps URI round-trip
   // working: expanding one via GetFinalPathName yields UNC, which fails with
   // "Path not found".)
-  if IsWindowsDriveRoot(P) then
+  if IsWindowsDriveRoot(P) or IsUncServerRoot(P) then
     Exit;
   if not LocalPathIsDirectory(P) then
     Exit;
@@ -2644,14 +2685,21 @@ end;
 
 function ParentVfsUriOfLocalPath(const AURI: string): string;
 var
-  Path, Parent: string;
+  Path, Parent, Server: string;
 begin
   Path := FileUriToPath(AURI);
-  if IsLocalRoot(Path) then
+  if IsLocalRoot(Path) or IsUncServerRoot(Path) then
     Exit(PathToFileUri(Path));
   Parent := SafeDirectoryName(ExcludeTrailingPathDelimiter(Path));
   if (Parent = '') or SameLocalPath(NormalizeLocalPath(Parent), NormalizeLocalPath(Path)) then
-    Result := PathToFileUri(Path)
+  begin
+    // UNC share root ("\\server\share") steps up to the server ("\\server")
+    // so Backspace / ".." reveals the host's share list.
+    Server := UncServerOf(Path);
+    if (Server <> '') and not SameLocalPath(Server, NormalizeLocalPath(Path)) then
+      Exit(PathToFileUri(Server));
+    Result := PathToFileUri(Path);
+  end
   else
     Result := PathToFileUri(Parent);
 end;
@@ -2986,7 +3034,7 @@ begin
   if HasArchiveChain(AURI) or IsFindUri(AURI) or IsSystemFoldersUri(AURI) or
      IsRecycleBinUri(AURI) or IsTmpPanelUri(AURI) then
     Exit(False);
-  Result := IsLocalRoot(FileUriToPath(AURI));
+  Result := IsLocalRoot(FileUriToPath(AURI)) or IsUncServerRoot(FileUriToPath(AURI));
 end;
 
 end.

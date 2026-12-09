@@ -1348,6 +1348,44 @@ begin
   end;
 end;
 
+// Lists the disk shares exported by UNC host AServer into AList.
+procedure CollectUncShares(const AServer, AURI: string; ACancel: IJobCancelToken;
+  AList: TList<TVfsEntry>; var AErr: TVfsError);
+var
+  Names: TArray<string>;
+  Denied: Boolean;
+  ErrText, ShareName: string;
+  Entry: TVfsEntry;
+begin
+  if JobCancelRequested(ACancel) then
+  begin
+    AErr := TVfsError.Make(vecCancelled, 'Cancelled', AURI);
+    Exit;
+  end;
+  if not PlatformListUncShares(AServer, Names, Denied, ErrText) then
+  begin
+    if Denied then
+      AErr := TVfsError.Make(vecAccessDenied, ErrText, AURI)
+    else
+      AErr := TVfsError.Make(vecNotFound, ErrText, AURI);
+    Exit;
+  end;
+  for ShareName in Names do
+  begin
+    if JobCancelRequested(ACancel) then
+    begin
+      AErr := TVfsError.Make(vecCancelled, 'Cancelled', AURI);
+      Exit;
+    end;
+    Entry := Default(TVfsEntry);
+    Entry.Name := ShareName;
+    Entry.IsDirectory := True;
+    Entry.Size := -1;
+    Entry.IsHidden := ShareName.EndsWith('$');
+    AList.Add(Entry);
+  end;
+end;
+
 // Lists the local directory AURI names, sorted; AItems stays empty on failure.
 procedure ListLocalDirectory(const AURI: string; ACancel: IJobCancelToken;
   var AItems: TArray<TVfsEntry>; var AErr: TVfsError);
@@ -1365,6 +1403,21 @@ begin
   if Path = '' then
   begin
     AErr := TVfsError.Make(vecInvalidURI, 'Invalid file URI', AURI);
+    Exit;
+  end;
+  if IsUncServerRoot(Path) then
+  begin
+    List := TList<TVfsEntry>.Create;
+    try
+      CollectUncShares(Path, AURI, ACancel, List, AErr);
+      if AErr.Code = vecOk then
+      begin
+        List.Sort(TVfsEntryComparer.Create);
+        AItems := List.ToArray;
+      end;
+    finally
+      List.Free;
+    end;
     Exit;
   end;
   if not LocalPathIsDirectory(Path) then
@@ -2075,9 +2128,10 @@ begin
   TThread.CreateAnonymousThread(
     procedure
     var
-      Path: string;
+      Path, ErrText: string;
+      Shares: TArray<string>;
       Err, DoneErr: TVfsError;
-      Ok, IsDir, DoneOk, DoneIsDir: Boolean;
+      Ok, IsDir, Denied, DoneOk, DoneIsDir: Boolean;
     begin
       Err := TVfsError.Ok;
       Err.URI := URI;
@@ -2091,6 +2145,13 @@ begin
           Path := FileUriToPath(URI);
           if Path = '' then
             Err := TVfsError.Make(vecInvalidURI, 'Invalid file URI', URI)
+          else if IsUncServerRoot(Path) then
+          begin
+            IsDir := PlatformListUncShares(Path, Shares, Denied, ErrText);
+            Ok := IsDir;
+            if not Ok and Denied then
+              Err := TVfsError.Make(vecAccessDenied, ErrText, URI);
+          end
           else
           begin
             IsDir := LocalPathIsDirectory(Path);

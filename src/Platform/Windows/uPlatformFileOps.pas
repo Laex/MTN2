@@ -98,6 +98,13 @@ function PlatformFileStreams(const APath: string; out ANames: TArray<string>): B
 /// <summary>True when the volume of the open file keeps extra data streams.</summary>
 function PlatformKeepsStreams(AHandle: THandle): Boolean;
 
+/// <summary>Lists the file shares exported by UNC host AServer (such as
+/// "\\host") into ANames; returns False when the host cannot be queried and
+/// sets ADenied when the server refused access.</summary>
+function PlatformListUncShares(const AServer: string;
+  out ANames: TArray<string>; out ADenied: Boolean;
+  out AErrorText: string): Boolean;
+
 implementation
 
 uses
@@ -118,6 +125,21 @@ function GetVolumeInformationByHandleW(AFile: THandle; AVolumeName: PWideChar;
   AVolumeNameSize: DWORD; ASerial: PDWORD; var AMaxComponent, AFlags: DWORD;
   AFileSystemName: PWideChar; AFileSystemNameSize: DWORD): BOOL; stdcall;
   external kernel32 name 'GetVolumeInformationByHandleW';
+
+type
+  PSHARE_INFO_1 = ^TSHARE_INFO_1;
+  TSHARE_INFO_1 = record
+    shi1_netname: PWideChar;
+    shi1_type: DWORD;
+    shi1_remark: PWideChar;
+  end;
+
+function NetShareEnum(AServerName: PWideChar; ALevel: DWORD;
+  out ABufPtr: Pointer; APrefMaxLen: DWORD; out AEntriesRead,
+  ATotalEntries: DWORD; AResumeHandle: PDWORD): DWORD; stdcall;
+  external 'netapi32.dll' name 'NetShareEnum';
+function NetApiBufferFree(ABuffer: Pointer): DWORD; stdcall;
+  external 'netapi32.dll' name 'NetApiBufferFree';
 
 function PlatformFlushFile(AHandle: THandle): Boolean;
 var
@@ -513,6 +535,70 @@ begin
     AError := TVfsError.Make(vecAccessDenied, SysErrorMessage(Code), PathToFileUri(APath))
   else
     AError := TVfsError.Make(vecIOError, SysErrorMessage(Code), PathToFileUri(APath));
+end;
+
+function PlatformListUncShares(const AServer: string;
+  out ANames: TArray<string>; out ADenied: Boolean;
+  out AErrorText: string): Boolean;
+const
+  cMaxPreferredLength = DWORD(-1);
+  cNerrSuccess = 0;
+  cStypeMask = $FF;
+  cStypeDiskTree = 0;
+var
+  Buf: Pointer;
+  EntriesRead, TotalEntries, ResumeHandle, Res, I: DWORD;
+  Entry: PSHARE_INFO_1;
+  Count: Integer;
+  ShareName: string;
+begin
+  SetLength(ANames, 0);
+  ADenied := False;
+  AErrorText := '';
+  if AServer = '' then
+    Exit(False);
+
+  Count := 0;
+  ResumeHandle := 0;
+  repeat
+    Buf := nil;
+    EntriesRead := 0;
+    TotalEntries := 0;
+    Res := NetShareEnum(PWideChar(AServer), 1, Buf, cMaxPreferredLength,
+      EntriesRead, TotalEntries, @ResumeHandle);
+    try
+      if (Res = cNerrSuccess) or (Res = ERROR_MORE_DATA) then
+      begin
+        Entry := PSHARE_INFO_1(Buf);
+        if (Entry <> nil) and (EntriesRead > 0) then
+        begin
+          for I := 0 to EntriesRead - 1 do
+          begin
+            if (Entry^.shi1_type and cStypeMask) = cStypeDiskTree then
+            begin
+              ShareName := string(Entry^.shi1_netname);
+              if ShareName <> '' then
+              begin
+                SetLength(ANames, Count + 1);
+                ANames[Count] := ShareName;
+                Inc(Count);
+              end;
+            end;
+            Inc(Entry);
+          end;
+        end;
+      end;
+    finally
+      if Buf <> nil then
+        NetApiBufferFree(Buf);
+    end;
+  until Res <> ERROR_MORE_DATA;
+
+  if Res = cNerrSuccess then
+    Exit(True);
+  ADenied := Res = ERROR_ACCESS_DENIED;
+  AErrorText := SysErrorMessage(Res);
+  Result := False;
 end;
 
 end.

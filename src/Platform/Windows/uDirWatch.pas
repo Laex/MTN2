@@ -115,7 +115,7 @@ var
   Gen: Integer;
 begin
   Path := ExcludeTrailingPathDelimiter(APath);
-  if Path = '' then
+  if (Path = '') or IsUncServerRoot(Path) then
   begin
     FPath := '';
     Exit;
