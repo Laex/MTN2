@@ -985,7 +985,7 @@ begin
   SetLength(FJob.DestURIs, 0);
   FJob.DestDirURI := ADestDirURI;
   FJob.OverwriteMode := jomAsk;
-  FJob.PreserveTimestamps := False;
+  FJob.PreserveTimestamps := AKind in [pjkCopy, pjkMove];
   FJob.OnlyNewer := False;
   FJob.VerifyCopy := False;
   FJob.FollowSymlinks := False;

@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.4 – 2026-12-10
+
+### Changed
+
+- F5 copy and F6 cross-drive move now preserve file and folder timestamps by default.
+
 ## Dev v0.5.16.1 – 2026-12-09
 
 ### New

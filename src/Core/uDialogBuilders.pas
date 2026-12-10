@@ -53,7 +53,7 @@ function BuildSearchDialog(const AMask, AContaining: string;
 function BuildPipelineDialog(const ANameItems, ATextItems: TArray<string>;
   ANameIdx, ATextIdx: Integer): TDialogDeclaration;
 function BuildCopyMoveDialog(const ATitle, APrompt, ADestPath: string;
-  AOverwriteIndex: Integer = 0; APreserveTimestamps: Boolean = False;
+  AOverwriteIndex: Integer = 0; APreserveTimestamps: Boolean = True;
   AOnlyNewer: Boolean = False; AFollowSymlinks: Boolean = False;
   ARetryIndex: Integer = 1; AFilterEnabled: Boolean = False;
   const AExcludeMask: string = '*.tmp;*.bak;~*'): TDialogDeclaration;

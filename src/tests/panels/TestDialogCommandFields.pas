@@ -15,6 +15,7 @@ type
     [Test] procedure NilDialogYieldsDefaults;
     [Test] procedure SearchDialogFields;
     [Test] procedure CopyMoveDialogFields;
+    [Test] procedure CopyMoveTimestampsEnabledByDefault;
     [Test] procedure PackDialogFields;
   end;
 
@@ -97,6 +98,21 @@ begin
     Assert.IsFalse(Fields.FollowSymlinks, 'symlinks');
     Assert.IsTrue(Fields.UseExclude, 'filter');
     Assert.AreEqual('*.bak', Fields.ExcludeMask, 'exclude');
+  finally
+    Host.Free;
+  end;
+end;
+
+procedure TTestDialogCommandFields.CopyMoveTimestampsEnabledByDefault;
+var
+  Host: TDialogHost;
+  Fields: TDialogCommandFields;
+begin
+  Host := TDialogHost.Create(nil);
+  try
+    Host.Open(BuildCopyMoveDialog('Copy', 'prompt', 'D:\out'), nil);
+    Fields := ReadDialogCommandFields(Host);
+    Assert.IsTrue(Fields.PreserveTs, 'timestamps');
   finally
     Host.Free;
   end;

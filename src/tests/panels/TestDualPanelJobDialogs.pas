@@ -10,6 +10,7 @@ type
   TTestDualPanelJobDialogs = class
   public
     [Test] procedure TestJobOptionMaps;
+    [Test] procedure TestCopyAndMovePreserveTimestampsByDefault;
     [Test] [Category('WindowsOnly')] procedure TestDestAndPack;
     [Test] procedure TestCollectSources;
     [Test] procedure TestPanelFoldersAreSame;
@@ -503,6 +504,26 @@ begin
     procedure(const AOriginSrc: string; const AKeep: TArray<string>) begin end);
 end;
 
+procedure TestCopyAndMovePreserveTimestampsByDefault;
+var
+  Kind: TPanelJobKind;
+  Kinds: TArray<TPanelJobKind>;
+  Jobs: TPanelJobList;
+begin
+  Kinds := [pjkCopy, pjkMove];
+  for Kind in Kinds do
+  begin
+    Jobs := MakeIdleJobs;
+    try
+      Jobs.BeginJob(TArray<string>.Create('file:///source'), 'file:///dest', Kind);
+      Assert.IsTrue(Jobs.State.PreserveTimestamps,
+        'copy and move preserve timestamps by default');
+    finally
+      Jobs.Free;
+    end;
+  end;
+end;
+
 procedure TestCloseProgressOnlyWhenProgress;
 var
   Host: TDialogHost;
@@ -984,6 +1005,11 @@ end;
 procedure TTestDualPanelJobDialogs.TestJobOptionMaps;
 begin
   TestDualPanelJobDialogs.TestJobOptionMaps;
+end;
+
+procedure TTestDualPanelJobDialogs.TestCopyAndMovePreserveTimestampsByDefault;
+begin
+  TestDualPanelJobDialogs.TestCopyAndMovePreserveTimestampsByDefault;
 end;
 
 procedure TTestDualPanelJobDialogs.TestDestAndPack;
