@@ -279,38 +279,18 @@ end;
 
 procedure ShowOptions;
 var
-  Decl: TJSONObject;
-  Kids, Names: TJSONArray;
-  Drop: TJSONObject;
+  Names: TArray<string>;
   A: TChecksumAlgo;
   Saved: Integer;
 begin
   Saved := StrToIntDef(GetSettingText(cSettingAlgo), cDefaultAlgo);
   Saved := EnsureRange(Saved, 0, Ord(High(TChecksumAlgo)));
-  Decl := NewDialog(Tr('dlg.title', 'Checksums'), 44, 9, Kids);
-  try
-    AddControl(Kids, 'label', 'lbl_algo', Tr('dlg.algorithm', 'Algorithm:'), 1, 1, 12, 1);
-    Drop := TJSONObject.Create;
-    Drop.AddPair('type', 'dropdown');
-    Drop.AddPair('id', 'algo');
-    Drop.AddPair('selected', TJSONNumber.Create(Saved));
-    Names := TJSONArray.Create;
-    for A := Low(TChecksumAlgo) to High(TChecksumAlgo) do
-      Names.Add(cChecksumAlgoNames[A]);
-    Drop.AddPair('items', Names);
-    Drop.AddPair('col', TJSONNumber.Create(14));
-    Drop.AddPair('row', TJSONNumber.Create(1));
-    Drop.AddPair('width', TJSONNumber.Create(27));
-    Drop.AddPair('height', TJSONNumber.Create(1));
-    Kids.AddElement(Drop);
-    AddControl(Kids, 'separator', '', '', 0, 3, 42, 1);
-    AddControl(Kids, 'button', 'ok', Tr('dlg.ok', 'OK'), 8, 5, 12, 1, True);
-    AddControl(Kids, 'button', 'cancel', Tr('dlg.cancel', 'Cancel'), 22, 5, 12, 1, False, True);
-    if not ShowDeclaration(Decl, @OnOptionsDialog) then
-      Notice(Tr('msg.noDialog', 'The dialog cannot be shown now.'), 1);
-  finally
-    Decl.Free;
-  end;
+  SetLength(Names, Ord(High(TChecksumAlgo)) + 1);
+  for A := Low(TChecksumAlgo) to High(TChecksumAlgo) do
+    Names[Ord(A)] := cChecksumAlgoNames[A];
+  if not ShowDropDownChoice(Tr('dlg.title', 'Checksums'), Tr('dlg.algorithm', 'Algorithm:'),
+    'algo', Names, Saved, Tr('dlg.ok', 'OK'), Tr('dlg.cancel', 'Cancel'), @OnOptionsDialog) then
+    Notice(Tr('msg.noDialog', 'The dialog cannot be shown now.'), 1);
 end;
 
 { The files the command works on: the selection of the active panel, or the

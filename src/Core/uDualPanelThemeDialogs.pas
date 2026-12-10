@@ -1136,10 +1136,8 @@ begin
               Sel := I;
       end;
   end;
-  RequireDialogResource(cResDialogThemeChoice, Decl);
-  DialogSetLabelText(Decl, 'lbl_item', ItemTitle(Item));
-  DialogSetListItems(Decl, 'choice', Choices, Sel);
-  DialogSetLabelText(Decl, 'lbl_inherited', InheritedText(Item));
+  Decl := BuildDropDownChoiceDialog(dclStacked, '', ItemTitle(Item), 'choice',
+    Choices, Sel, '', '', InheritedText(Item));
   SetKind(hdkThemeChoice);
   FDialog.Open(Decl, FOnCommand);
   Notify;

@@ -263,11 +263,15 @@ Any control may carry `"hint": "text"`, the description a `hint_area` label show
 
 A standard request with kind `confirmation` takes a nonempty `message`. Optional fields are `title`, `detail` (an additional line), `okText`, `cancelText`, and the boolean `warning`. The optional `details` array takes precedence over `detail` and displays one row per string. Set `cancelDefault` to true to make Cancel the default button. The Delphi SDK wrapper for a single detail line is `ShowConfirmation`. The callback reports `ok` or `cancel`.
 
+Alternatively, supply `lines` as an array of up to six strings for the compact confirmation layout. Blank lines are kept, including a blank first line. An empty array shows just the buttons. `lines` takes precedence over `message`, `detail`, and `details`.
+
 A standard request with kind `text-input` takes a nonempty field `id` with no leading or trailing whitespace. The IDs `prompt`, `ok`, and `cancel` are reserved regardless of case. Optional fields are `title`, `prompt` (up to six lines separated by LF or CRLF), `value` (initial text), `okText`, and `cancelText`. An optional `detail` adds a line below the field. Set `layout` to `compact` for a 12-cell field, such as a permissions mode. The optional integer `minFieldWidth` requests a field width of up to 96 cells. The string value uses the supplied field ID in the values snapshot. The Delphi SDK wrapper is `ShowTextInput`.
 
 A standard request with kind `result-list` takes an `items` array of strings and optional `title` and `status` text. The scrollable list has ID `lines` and starts on the first row. The `close` button handles both the default action and Esc. Set `closeText` to change its caption. Nonempty `copyText` and `saveText` add the `copy` and `save` commands, which the plugin handles in its callback. The Delphi SDK wrapper is `ShowResultList`.
 
 A standard request with kind `message` accepts `title`, `message` (the first line), `detail` (the second line), and `okText` (the button caption). Enter and Esc both dismiss the dialog with command `ok`.
+
+For a compact message, supply `lines` as an array of one to six strings in place of `message` and `detail`. Optional `width` sets the frame width (24 to 78, default 46), and `textWidth` sets the label width (1 to `width - 5`, default `width - 6`).
 
 A standard request with kind `list-choice` takes an `items` array of strings and a nonempty `id` without leading or trailing whitespace. The IDs `ok` and `cancel` are reserved regardless of case. Optional fields are `title`, `prompt` (one line above the list), `selected` (zero-based initial selection), `rows` (1 to 12 visible rows, with 0 or omission sizing the list to its contents), `okText`, and `cancelText`. The chosen string uses the supplied ID in the values snapshot. The Delphi SDK wrapper is `ShowListChoice`.
 
@@ -275,7 +279,13 @@ A standard request with kind `secret-input` accepts `title`, `prompt`, `okText`,
 
 A standard request with kind `fingerprint-confirmation` takes a nonempty `fingerprint` and a `details` array of one or two strings. It accepts `title`, `message` (the first line), `fingerprintLabel`, `trustText`, and `cancelText`. The fingerprint field has ID `fp` and can be copied. The buttons report `trust` or `cancel`. Cancel handles both the default action and Esc. The plugin decides whether to trust the fingerprint it presented.
 
+A standard request with kind `certificate-confirmation` takes a `details` array of two strings for the certificate error and guidance. It accepts `title`, `message` (the first line), `trustText`, and `cancelText`. The buttons report `trust` or `cancel`. Cancel handles both the default action and Esc.
+
 A standard request with kind `input-form` takes one or two objects in `fields`, in display order. Each field requires a nonempty `id` with no leading or trailing whitespace. IDs must be unique regardless of case, and `status`, `ok`, and `cancel` are reserved. Optional field properties are `prompt`, `value`, and `history` (the edit history name). Optional request properties are `title`, `status` (the line beneath the inputs), `okText`, and `cancelText`. The plugin receives `ok` or `cancel` and field values under their IDs.
+
+A standard request with kind `hotkey-input` captures one key combination. It accepts `title`, `prompt`, `value` (the initial combination), `hint` (the line below the field), `okText`, and `cancelText`. The buttons report `ok` or `cancel`. The combination is returned under `key` in the values snapshot.
+
+A standard request with kind `dropdown-choice` takes a nonempty `items` array of strings and a nonempty field `id` without leading or trailing whitespace. The IDs `ok` and `cancel` are reserved regardless of case. It accepts `title`, `prompt`, `selected` (zero-based initial selection), `okText`, and `cancelText`. The callback receives `ok` or `cancel` and the selected string under the field ID. The Delphi SDK wrapper is `ShowDropDownChoice`.
 
 ## 4. Commands and input (current)
 

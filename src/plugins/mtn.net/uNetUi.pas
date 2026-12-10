@@ -529,23 +529,32 @@ end;
 function TNetUiPrompter.TrustCertificate(const ASession: TNetSession; const AMessage: string;
   AOp: TNetOp): Boolean;
 var
-  D: TDlg;
+  Request: TJSONObject;
+  Details: TJSONArray;
+  Json: UTF8String;
   Control, Values, Msg: string;
 begin
   Msg := AMessage;
   if Length(Msg) > 64 then
     Msg := Copy(Msg, 1, 61) + '...';
-  D := TDlg.Create(Tr('ui.cert.title', 'Untrusted certificate'), 72, 12);
+  Request := TJSONObject.Create;
   try
-    D.Text(Format(Tr('ui.cert.server', 'The certificate of %s is not trusted.'), [ASession.Host]), 2, 1);
-    D.Text(Msg, 2, 3);
-    D.Text(Tr('ui.cert.hint', 'Continue only if you know the server.'), 2, 5);
-    D.Button('trust', ' ' + Tr('ui.cert.continue', 'Continue anyway') + ' ', 14, 8, 28, False, False);
-    D.Button('cancel', Tr('ui.cancel', 'Cancel'), 44, 8, 12, True, True);
-    Result := AskDialog(D.Json, AOp, Control, Values) and (Control = 'trust');
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'certificate-confirmation');
+    Request.AddPair('title', Tr('ui.cert.title', 'Untrusted certificate'));
+    Request.AddPair('message',
+      Format(Tr('ui.cert.server', 'The certificate of %s is not trusted.'), [ASession.Host]));
+    Details := TJSONArray.Create;
+    Request.AddPair('details', Details);
+    Details.Add(Msg);
+    Details.Add(Tr('ui.cert.hint', 'Continue only if you know the server.'));
+    Request.AddPair('trustText', ' ' + Tr('ui.cert.continue', 'Continue anyway') + ' ');
+    Request.AddPair('cancelText', Tr('ui.cancel', 'Cancel'));
+    Json := UTF8String(Request.ToJSON);
   finally
-    D.Free;
+    Request.Free;
   end;
+  Result := AskDialog(Json, AOp, Control, Values) and (Control = 'trust');
 end;
 
 { the session editor }

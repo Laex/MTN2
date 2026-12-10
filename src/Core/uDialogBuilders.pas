@@ -10,6 +10,19 @@ uses
   uDialogTypes, uFileFind;
 
 function BuildConfirmDialog(const ATitle, AMessage: string): TDialogDeclaration;
+function BuildCompactMessageDialog(const ATitle: string; const ALines: TArray<string>;
+  AWidth, ATextWidth: Integer; const AOkText: string): TDialogDeclaration;
+function BuildCompactConfirmationDialog(const ATitle: string; const ALines: TArray<string>;
+  const AOkText, ACancelText: string): TDialogDeclaration;
+type
+  TDropDownChoiceLayout = (dclInline, dclStacked);
+
+function BuildDropDownChoiceDialog(ALayout: TDropDownChoiceLayout;
+  const ATitle, APrompt, AId: string; const AItems: TArray<string>; ASelected: Integer;
+  const AOkText, ACancelText, ADetail: string): TDialogDeclaration;
+function BuildTrustDialog(const ATitle, AMessage: string; const ADetails: TArray<string>;
+  const ATrustText, ACancelText: string; const AFingerprintLabel: string = '';
+  const AFingerprint: string = ''): TDialogDeclaration;
 /// <summary>The exit question: AQuestion, then one line per thing the exit ends
 /// (ALines). With lines the dialog takes the warning color.</summary>
 function BuildExitDialog(const ATitle, AQuestion: string;
@@ -22,7 +35,8 @@ function BuildDeleteNameDialog(const ATitle, APrefix, AName, ASuffix, AOkText: s
   AWarning: Boolean = False): TDialogDeclaration;
 function BuildHelpDialog: TDialogDeclaration;
 type
-  TInputDialogLayout = (idlStandard, idlGotoLine, idlThemeName, idlSettingsFile, idlCompact);
+  TInputDialogLayout = (idlStandard, idlGotoLine, idlThemeName, idlSettingsFile, idlCompact,
+    idlArchivePassword, idlSecret, idlKeymap, idlHotkey);
 
   TInputDialogOptions = record
     Layout: TInputDialogLayout;
@@ -32,6 +46,7 @@ type
     MinFieldWidth: Integer;
     OverrideButtonCaptions: Boolean;
     OkText, CancelText: string;
+    SaveSecretText: string;
   end;
 
 function BuildInputDialog(const ATitle, APrompt, AValue: string): TDialogDeclaration; overload;
@@ -342,6 +357,128 @@ begin
   end;
 end;
 
+function CompactTextDialog(const ATitle: string; const ALines: TArray<string>;
+  AWidth, ATextWidth, AHeight, AButtonCount: Integer): TDialogDeclaration;
+var
+  I: Integer;
+begin
+  Result := Default(TDialogDeclaration);
+  Result.Version := cDialogProtocolV2;
+  Result.Title := ATitle;
+  Result.Width := AWidth;
+  Result.Height := AHeight;
+  SetLength(Result.Controls, Length(ALines) + AButtonCount);
+  for I := 0 to High(ALines) do
+    Result.Controls[I] := WithControlBox(MakeLabel(ALines[I]), 2, I + 1, ATextWidth, 1);
+end;
+
+function BuildCompactMessageDialog(const ATitle: string; const ALines: TArray<string>;
+  AWidth, ATextWidth: Integer; const AOkText: string): TDialogDeclaration;
+var
+  ButtonRow: Integer;
+begin
+  ButtonRow := Length(ALines) + 3;
+  Result := CompactTextDialog(ATitle, ALines, AWidth, ATextWidth, ButtonRow + 4, 1);
+  Result.Controls[High(Result.Controls)] := WithControlBox(MakeButton(cDlgCmdOk, AOkText, True, True),
+    (AWidth - 12) div 2, ButtonRow, 10, 1);
+end;
+
+function BuildCompactConfirmationDialog(const ATitle: string; const ALines: TArray<string>;
+  const AOkText, ACancelText: string): TDialogDeclaration;
+var
+  ButtonRow: Integer;
+begin
+  ButtonRow := Length(ALines) + 2;
+  Result := CompactTextDialog(ATitle, ALines, 64, 58, ButtonRow + 4, 2);
+  Result.Controls[High(Result.Controls) - 1] :=
+    WithControlBox(MakeButton(cDlgCmdOk, AOkText, True), 18, ButtonRow, 12, 1);
+  Result.Controls[High(Result.Controls)] :=
+    WithControlBox(MakeButton(cDlgCmdCancel, ACancelText, False, True), 33, ButtonRow, 12, 1);
+end;
+
+function BuildDropDownChoiceDialog(ALayout: TDropDownChoiceLayout;
+  const ATitle, APrompt, AId: string; const AItems: TArray<string>; ASelected: Integer;
+  const AOkText, ACancelText, ADetail: string): TDialogDeclaration;
+var
+  PromptId, FieldId: string;
+begin
+  FieldId := AId;
+  case ALayout of
+    dclInline:
+      begin
+        Result := Default(TDialogDeclaration);
+        Result.Version := cDialogProtocolV2;
+        Result.Title := ATitle;
+        Result.Width := 44;
+        Result.Height := 9;
+        PromptId := 'lbl_' + AId;
+        Result.Controls := [
+          WithControlBox(MakeLabel('', PromptId), 1, 1, 12, 1),
+          WithControlBox(MakeDropDown(FieldId, nil), 14, 1, 27, 1),
+          WithControlBox(MakeHRule(42), 0, 3, 42, 1),
+          WithControlBox(MakeButton(cDlgCmdOk, AOkText, True), 8, 5, 12, 1),
+          WithControlBox(MakeButton(cDlgCmdCancel, ACancelText, False, True), 22, 5, 12, 1)];
+      end;
+    dclStacked:
+      begin
+        RequireDialogResource(cResDialogThemeChoice, Result);
+        PromptId := 'lbl_item';
+        FieldId := 'choice';
+        DialogSetLabelText(Result, 'lbl_inherited', ADetail);
+      end;
+  end;
+  DialogSetLabelText(Result, PromptId, APrompt);
+  DialogSetListItems(Result, FieldId, AItems, ASelected);
+end;
+
+function BuildTrustDialog(const ATitle, AMessage: string; const ADetails: TArray<string>;
+  const ATrustText, ACancelText, AFingerprintLabel, AFingerprint: string): TDialogDeclaration;
+var
+  I, ButtonRow, DetailStep: Integer;
+  HasFingerprint: Boolean;
+  DetailControls: TArray<TDialogControl>;
+
+  function TextLine(const AText: string; ARow: Integer): TDialogControl;
+  var
+    Width: Integer;
+  begin
+    Width := Length(AText) + 1;
+    if HasFingerprint then
+      Width := 66;
+    Result := WithControlBox(MakeLabel(AText), 2, ARow, Width, 1);
+  end;
+
+begin
+  HasFingerprint := AFingerprint <> '';
+  ButtonRow := 8;
+  DetailStep := 2;
+  if HasFingerprint then
+  begin
+    ButtonRow := 10;
+    DetailStep := 1;
+  end;
+
+  Result := Default(TDialogDeclaration);
+  Result.Version := cDialogProtocolV2;
+  Result.Title := ATitle;
+  Result.Width := 72;
+  Result.Height := ButtonRow + 4;
+  Result.Controls := [TextLine(AMessage, 1)];
+  SetLength(DetailControls, Length(ADetails));
+  for I := 0 to High(ADetails) do
+    DetailControls[I] := TextLine(ADetails[I], 3 + I * DetailStep);
+  if HasFingerprint then
+    Result.Controls := Result.Controls + [TextLine(AFingerprintLabel, 6),
+      WithControlBox(MakeInput('fp', AFingerprint), 2, 7, 66, 1)]
+  else
+    Result.Controls := Result.Controls + DetailControls;
+  Result.Controls := Result.Controls + [
+    WithControlBox(MakeButton('trust', ATrustText), 14, ButtonRow, 28, 1),
+    WithControlBox(MakeButton(cDlgCmdCancel, ACancelText, True, True), 44, ButtonRow, 12, 1)];
+  if HasFingerprint then
+    Result.Controls := Result.Controls + DetailControls;
+end;
+
 function BuildExitDialog(const ATitle, AQuestion: string;
   const ALines: TArray<string>): TDialogDeclaration;
 var
@@ -442,15 +579,58 @@ begin
   Result := BuildInputDialog(ATitle, AValue, [APrompt], Default(TInputDialogOptions));
 end;
 
-function InputDialogTemplate(ALayout: TInputDialogLayout;
+function SecretInputTemplate(const ASaveText: string): TDialogDeclaration;
+var
+  Input: TDialogControl;
+begin
+  Result := Default(TDialogDeclaration);
+  Result.Version := cDialogProtocolV2;
+  Result.Width := 66;
+  Result.Height := 10;
+  Input := MakeInput('secret', '');
+  Input.Password := True;
+  Result.Controls := [
+    WithControlBox(MakeLabel('', 'prompt'), 2, 1, 60, 1),
+    WithControlBox(Input, 2, 2, 60, 1)];
+  if ASaveText <> '' then
+    Result.Controls := Result.Controls +
+      [WithControlBox(MakeCheckbox('save', ASaveText, False), 2, 4, 40, 1)];
+  Result.Controls := Result.Controls + [
+    WithControlBox(MakeButton(cDlgCmdOk, '', True), 18, 6, 12, 1),
+    WithControlBox(MakeButton(cDlgCmdCancel, '', False, True), 34, 6, 12, 1)];
+end;
+
+function HotkeyInputTemplate: TDialogDeclaration;
+var
+  Input: TDialogControl;
+begin
+  Result := Default(TDialogDeclaration);
+  Result.Version := cDialogProtocolV2;
+  Result.Width := 60;
+  Result.Height := 11;
+  Input := MakeInput('key', '');
+  Input.HotKey := True;
+  Result.Controls := [
+    WithControlBox(MakeLabel('', 'prompt'), 2, 1, 54, 1),
+    WithControlBox(Input, 2, 2, 54, 1),
+    WithControlBox(MakeLabel('', 'status'), 2, 4, 54, 1),
+    WithControlBox(MakeButton(cDlgCmdOk, '', True), 16, 7, 12, 1),
+    WithControlBox(MakeButton(cDlgCmdCancel, '', False, True), 31, 7, 12, 1)];
+end;
+
+function InputDialogTemplate(const AOptions: TInputDialogOptions;
   const APromptLines: array of string): TDialogDeclaration;
 var
   PromptWidth: Integer;
 begin
-  case ALayout of
+  case AOptions.Layout of
     idlGotoLine: RequireDialogResource(cResDialogGotoLine, Result);
     idlThemeName: RequireDialogResource(cResDialogThemeName, Result);
     idlSettingsFile: RequireDialogResource(cResDialogSettingsFile, Result);
+    idlArchivePassword: RequireDialogResource(cResDialogArchivePassword, Result);
+    idlSecret: Result := SecretInputTemplate(AOptions.SaveSecretText);
+    idlKeymap: RequireDialogResource(cResDialogKeymapEdit, Result);
+    idlHotkey: Result := HotkeyInputTemplate;
     idlCompact:
       begin
         Result := Default(TDialogDeclaration);
@@ -477,8 +657,8 @@ var
   I, ExtraRows, PromptCol, PromptWidth, ControlCount: Integer;
   DetailRow, DetailRows, WidthDelta: Integer;
 begin
-  Result := InputDialogTemplate(AOptions.Layout, APromptLines);
-  if not (AOptions.Layout in [idlGotoLine, idlThemeName]) then
+  Result := InputDialogTemplate(AOptions, APromptLines);
+  if not (AOptions.Layout in [idlGotoLine, idlThemeName, idlArchivePassword, idlKeymap]) then
     DialogSetTitle(Result, ATitle);
   if Length(APromptLines) > 0 then
     DialogSetLabelText(Result, 'prompt', APromptLines[0]);
@@ -606,11 +786,13 @@ begin
 end;
 
 function BuildArchivePasswordDialog(const AArchiveName, APrompt: string): TDialogDeclaration;
+var
+  Options: TInputDialogOptions;
 begin
-  RequireDialogResource(cResDialogArchivePassword, Result);
+  Options := Default(TInputDialogOptions);
+  Options.Layout := idlArchivePassword;
+  Result := BuildInputDialog('', '', [APrompt], Options);
   DialogSetLabelText(Result, 'archive', AArchiveName);
-  DialogSetLabelText(Result, 'prompt', APrompt);
-  DialogSetInputValue(Result, 'password', '');
 end;
 
 function BuildAskSaveDialog(const AFileName: string): TDialogDeclaration;
@@ -1659,10 +1841,13 @@ end;
 
 function BuildKeymapEditDialog(const AActionName, AKeysText,
   AStatus: string): TDialogDeclaration;
+var
+  Options: TInputDialogOptions;
 begin
-  RequireDialogResource(cResDialogKeymapEdit, Result);
+  Options := Default(TInputDialogOptions);
+  Options.Layout := idlKeymap;
+  Result := BuildInputDialog('', AKeysText, [], Options);
   DialogSetLabelText(Result, 'km_action', T('ui.keymap.editAction', 'Action: %s', [AActionName]));
-  DialogSetInputValue(Result, 'km_keys', AKeysText);
   DialogSetLabelText(Result, 'km_status', AStatus);
 end;
 

@@ -49,6 +49,7 @@ $Fixtures = @{
         (Join-Path $Src 'plugins\mtn.describe\DescribePlugin.dpr'),
         (Join-Path $Src 'plugins\mtn.thumbs\ThumbsPlugin.dpr'),
         (Join-Path $Src 'plugins\mtn.net\NetPlugin.dpr')
+        (Join-Path $Src 'plugins\mtn.lua\LuaPlugin.dpr')
         (Join-Path $Src 'plugins\mtn.pdf\PdfPlugin.dpr'))
 }
 

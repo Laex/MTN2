@@ -47,7 +47,6 @@ const
   cDefaultExecSeconds = 10;
   cMaxExecSeconds = 60;
   cMaxOutputChars = 1024 * 1024;
-  cDialogWidth = 64;
   cMaxTextLines = 6;
 
 type
@@ -333,27 +332,13 @@ end;
 
 { ---- dialogs ---- }
 
-function Control(const AType, AId, AText: string; ACol, ARow, AWidth, AHeight: Integer): TJSONObject;
-begin
-  Result := TJSONObject.Create;
-  Result.AddPair('type', AType);
-  if AId <> '' then
-    Result.AddPair('id', AId);
-  if AText <> '' then
-    Result.AddPair('text', AText);
-  Result.AddPair('col', TJSONNumber.Create(ACol));
-  Result.AddPair('row', TJSONNumber.Create(ARow));
-  Result.AddPair('width', TJSONNumber.Create(AWidth));
-  Result.AddPair('height', TJSONNumber.Create(AHeight));
-end;
-
 function BuildDialog(const AKind, ATitle, AText, ADefault: string;
   const AItems: TArray<string>): string;
 var
-  Root, Obj: TJSONObject;
-  Kids, Items: TJSONArray;
+  Root: TJSONObject;
+  Items: TJSONArray;
   Lines: TArray<string>;
-  Row, I: Integer;
+  I: Integer;
   Item: string;
 begin
   Root := TJSONObject.Create;
@@ -388,45 +373,26 @@ begin
       Root.AddPair('cancelText', LocalText('dlg.cancel', 'Cancel'));
       Exit(Root.ToJSON);
     end;
-    if AKind = 'confirm' then
-    begin
-      Lines := AText.Split([#10]);
-      if (Length(Lines) > 0) and (Trim(Lines[0]) <> '') then
-      begin
-        Root.AddPair('type', 'standard-dialog');
-        Root.AddPair('kind', 'confirmation');
-        Root.AddPair('title', ATitle);
-        Root.AddPair('message', TrimRight(Lines[0]));
-        Root.AddPair('okText', LocalText('dlg.ok', 'OK'));
-        Root.AddPair('cancelText', LocalText('dlg.cancel', 'Cancel'));
-        Items := TJSONArray.Create;
-        Root.AddPair('details', Items);
-        for I := 1 to Min(High(Lines), cMaxTextLines - 1) do
-          Items.Add(TrimRight(Lines[I]));
-        Exit(Root.ToJSON);
-      end;
-    end;
-    Root.AddPair('type', 'dialog');
-    Root.AddPair('version', '2.0');
-    Root.AddPair('title', ATitle);
-    Root.AddPair('width', TJSONNumber.Create(cDialogWidth));
-    Kids := TJSONArray.Create;
-    Root.AddPair('children', Kids);
-    Row := 1;
     Lines := AText.Split([#10]);
-    for I := 0 to Min(High(Lines), cMaxTextLines - 1) do
+    Root.AddPair('type', 'standard-dialog');
+    Root.AddPair('kind', 'confirmation');
+    Root.AddPair('title', ATitle);
+    Root.AddPair('okText', LocalText('dlg.ok', 'OK'));
+    Root.AddPair('cancelText', LocalText('dlg.cancel', 'Cancel'));
+    Items := TJSONArray.Create;
+    if (AKind = 'confirm') and (Length(Lines) > 0) and (Trim(Lines[0]) <> '') then
     begin
-      Kids.AddElement(Control('label', '', TrimRight(Lines[I]), 2, Row, cDialogWidth - 6, 1));
-      Inc(Row);
+      Root.AddPair('details', Items);
+      Root.AddPair('message', TrimRight(Lines[0]));
+      for I := 1 to Min(High(Lines), cMaxTextLines - 1) do
+        Items.Add(TrimRight(Lines[I]));
+    end
+    else
+    begin
+      Root.AddPair('lines', Items);
+      for I := 0 to Min(High(Lines), cMaxTextLines - 1) do
+        Items.Add(TrimRight(Lines[I]));
     end;
-    Inc(Row);
-    Obj := Control('button', 'ok', LocalText('dlg.ok', 'OK'), 18, Row, 12, 1);
-    Obj.AddPair('default', TJSONBool.Create(True));
-    Kids.AddElement(Obj);
-    Obj := Control('button', 'cancel', LocalText('dlg.cancel', 'Cancel'), 33, Row, 12, 1);
-    Obj.AddPair('cancel', TJSONBool.Create(True));
-    Kids.AddElement(Obj);
-    Root.AddPair('height', TJSONNumber.Create(Row + 4));
     Result := Root.ToJSON;
   finally
     Root.Free;

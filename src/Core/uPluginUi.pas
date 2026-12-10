@@ -214,40 +214,42 @@ begin
   end;
 end;
 
+function TryReadDialogStrings(AValue: TJSONValue; out Lines: TArray<string>): Boolean; forward;
+
 function TryBuildConfirmation(ARequest: TJSONObject;
   out ADecl: TDialogDeclaration): Boolean;
 var
   Title, MessageText, Detail: string;
   Details: TArray<string>;
   Lines: TJSONValue;
-  Line: TJSONValue;
   I, OkIndex, CancelIndex: Integer;
   Control: TDialogControl;
 begin
   Result := False;
-  MessageText := ARequest.GetValue<string>('message', '');
-  if Trim(MessageText) = '' then
-    Exit;
   Title := ARequest.GetValue<string>('title', T('dialogs.DIALOG_CONFIRM.$title', 'Confirm'));
-  Detail := ARequest.GetValue<string>('detail', '');
-  Lines := ARequest.GetValue('details');
+  Lines := ARequest.Values['lines'];
   if Lines <> nil then
   begin
-    if not (Lines is TJSONArray) then
+    if not TryReadDialogStrings(Lines, Details) or (Length(Details) > 6) then
       Exit;
-    SetLength(Details, TJSONArray(Lines).Count);
-    I := 0;
-    for Line in TJSONArray(Lines) do
-    begin
-      if not (Line is TJSONString) then
-        Exit;
-      Details[I] := Line.Value;
-      Inc(I);
-    end;
+    ADecl := BuildCompactConfirmationDialog(Title, Details, '', '');
   end
-  else if Detail <> '' then
-    Details := [Detail];
-  ADecl := BuildExitDialog(Title, MessageText, Details);
+  else
+  begin
+    MessageText := ARequest.GetValue<string>('message', '');
+    if Trim(MessageText) = '' then
+      Exit;
+    Detail := ARequest.GetValue<string>('detail', '');
+    Lines := ARequest.GetValue('details');
+    if Lines <> nil then
+    begin
+      if not TryReadDialogStrings(Lines, Details) then
+        Exit;
+    end
+    else if Detail <> '' then
+      Details := [Detail];
+    ADecl := BuildExitDialog(Title, MessageText, Details);
+  end;
   if ARequest.GetValue<Boolean>('cancelDefault', False) then
   begin
     OkIndex := -1;
@@ -429,73 +431,112 @@ begin
   Result := True;
 end;
 
-function BuildPluginMessage(ARequest: TJSONObject): TDialogDeclaration;
+function TryBuildDropDownChoice(ARequest: TJSONObject;
+  out ADecl: TDialogDeclaration): Boolean;
+var
+  Id: string;
+  Items: TArray<string>;
 begin
-  Result := BuildUpdateMessageDialog(ARequest.GetValue<string>('message', ''),
-    ARequest.GetValue<string>('detail', ''), ARequest.GetValue<string>('okText', ''), False);
-  DialogSetTitle(Result, ARequest.GetValue<string>('title', ''));
+  Result := False;
+  Id := ARequest.GetValue<string>('id', '');
+  if (Id = '') or (Id <> Trim(Id)) or SameText(Id, cDlgCmdOk) or SameText(Id, cDlgCmdCancel) then
+    Exit;
+  if not TryReadDialogStrings(ARequest.Values['items'], Items) or (Length(Items) = 0) then
+    Exit;
+  ADecl := BuildDropDownChoiceDialog(dclInline, ARequest.GetValue<string>('title', ''),
+    ARequest.GetValue<string>('prompt', ''), Id, Items, ARequest.GetValue<Integer>('selected', 0),
+    ARequest.GetValue<string>('okText', TDialog(cResDialogConfirm, cDlgCmdOk, 'OK')),
+    ARequest.GetValue<string>('cancelText', TDialog(cResDialogConfirm, cDlgCmdCancel, 'Cancel')), '');
+  Result := True;
+end;
+
+function TryBuildPluginMessage(ARequest: TJSONObject; out ADecl: TDialogDeclaration): Boolean;
+var
+  Title, OkText: string;
+  Lines: TArray<string>;
+  Width, TextWidth: Integer;
+begin
+  Title := ARequest.GetValue<string>('title', '');
+  OkText := ARequest.GetValue<string>('okText', '');
+  if ARequest.Values['lines'] = nil then
+  begin
+    ADecl := BuildUpdateMessageDialog(ARequest.GetValue<string>('message', ''),
+      ARequest.GetValue<string>('detail', ''), OkText, False);
+    DialogSetTitle(ADecl, Title);
+    Exit(True);
+  end;
+  Result := False;
+  if not TryReadDialogStrings(ARequest.Values['lines'], Lines) or
+     (Length(Lines) < 1) or (Length(Lines) > 6) then
+    Exit;
+  Width := ARequest.GetValue<Integer>('width', 46);
+  if (Width < 24) or (Width > 78) then
+    Exit;
+  TextWidth := ARequest.GetValue<Integer>('textWidth', Width - 6);
+  if (TextWidth < 1) or (TextWidth > Width - 5) then
+    Exit;
+  if OkText = '' then
+    OkText := TDialog(cResDialogUpdateMsg, cDlgCmdOk, 'OK');
+  ADecl := BuildCompactMessageDialog(Title, Lines, Width, TextWidth, OkText);
+  Result := True;
 end;
 
 function BuildSecretInput(ARequest: TJSONObject): TDialogDeclaration;
 var
-  Input: TDialogControl;
-  SaveText: string;
+  Options: TInputDialogOptions;
 begin
-  Result := Default(TDialogDeclaration);
-  Result.Version := cDialogProtocolV2;
-  Result.Title := ARequest.GetValue<string>('title', '');
-  Result.Width := 66;
-  Result.Height := 10;
-  Input := MakeInput('secret', '');
-  Input.Password := True;
-  Result.Controls := [
-    WithControlBox(MakeLabel(ARequest.GetValue<string>('prompt', '')), 2, 1, 60, 1),
-    WithControlBox(Input, 2, 2, 60, 1),
-    WithControlBox(MakeButton(cDlgCmdOk, ARequest.GetValue<string>('okText',
-      TDialog(cResDialogInput, cDlgCmdOk, 'OK')), True), 18, 6, 12, 1),
-    WithControlBox(MakeButton(cDlgCmdCancel, ARequest.GetValue<string>('cancelText',
-      TDialog(cResDialogInput, cDlgCmdCancel, 'Cancel')), False, True), 34, 6, 12, 1)];
-  SaveText := ARequest.GetValue<string>('saveText', '');
-  if SaveText <> '' then
-  begin
-    SetLength(Result.Controls, 5);
-    Result.Controls[4] := Result.Controls[3];
-    Result.Controls[3] := Result.Controls[2];
-    Result.Controls[2] := WithControlBox(MakeCheckbox('save', SaveText, False), 2, 4, 40, 1);
-  end;
+  Options := Default(TInputDialogOptions);
+  Options.Layout := idlSecret;
+  Options.SaveSecretText := ARequest.GetValue<string>('saveText', '');
+  Options.OverrideButtonCaptions := True;
+  Options.OkText := ARequest.GetValue<string>('okText',
+    TDialog(cResDialogInput, cDlgCmdOk, 'OK'));
+  Options.CancelText := ARequest.GetValue<string>('cancelText',
+    TDialog(cResDialogInput, cDlgCmdCancel, 'Cancel'));
+  Result := BuildInputDialog(ARequest.GetValue<string>('title', ''), '',
+    [ARequest.GetValue<string>('prompt', '')], Options);
 end;
 
-function TryBuildFingerprintConfirmation(ARequest: TJSONObject;
+function BuildHotkeyInput(ARequest: TJSONObject): TDialogDeclaration;
+var
+  Options: TInputDialogOptions;
+begin
+  Options := Default(TInputDialogOptions);
+  Options.Layout := idlHotkey;
+  Options.Status := ARequest.GetValue<string>('hint', '');
+  Options.OverrideButtonCaptions := True;
+  Options.OkText := ARequest.GetValue<string>('okText',
+    TDialog(cResDialogInput, cDlgCmdOk, 'OK'));
+  Options.CancelText := ARequest.GetValue<string>('cancelText',
+    TDialog(cResDialogInput, cDlgCmdCancel, 'Cancel'));
+  Result := BuildInputDialog(ARequest.GetValue<string>('title', ''),
+    ARequest.GetValue<string>('value', ''), [ARequest.GetValue<string>('prompt', '')], Options);
+end;
+
+function TryBuildTrustConfirmation(ARequest: TJSONObject; AWithFingerprint: Boolean;
   out ADecl: TDialogDeclaration): Boolean;
 var
   Details: TArray<string>;
-  Fingerprint: string;
-  I: Integer;
+  Fingerprint, FingerprintLabel: string;
 begin
   Result := False;
-  Fingerprint := ARequest.GetValue<string>('fingerprint', '');
-  if (Trim(Fingerprint) = '') or
-     not TryReadDialogStrings(ARequest.Values['details'], Details) then
+  if not TryReadDialogStrings(ARequest.Values['details'], Details) then
     Exit;
-  if (Length(Details) < 1) or (Length(Details) > 2) then
+  if AWithFingerprint then
+  begin
+    Fingerprint := ARequest.GetValue<string>('fingerprint', '');
+    if (Trim(Fingerprint) = '') or (Length(Details) < 1) or (Length(Details) > 2) then
+      Exit;
+    FingerprintLabel := ARequest.GetValue<string>('fingerprintLabel', '');
+  end
+  else if Length(Details) <> 2 then
     Exit;
 
-  ADecl := Default(TDialogDeclaration);
-  ADecl.Version := cDialogProtocolV2;
-  ADecl.Title := ARequest.GetValue<string>('title', '');
-  ADecl.Width := 72;
-  ADecl.Height := 14;
-  ADecl.Controls := [
-    WithControlBox(MakeLabel(ARequest.GetValue<string>('message', '')), 2, 1, 66, 1),
-    WithControlBox(MakeLabel(ARequest.GetValue<string>('fingerprintLabel', '')), 2, 6, 66, 1),
-    WithControlBox(MakeInput('fp', Fingerprint), 2, 7, 66, 1),
-    WithControlBox(MakeButton('trust', ARequest.GetValue<string>('trustText', 'Trust')),
-      14, 10, 28, 1),
-    WithControlBox(MakeButton(cDlgCmdCancel, ARequest.GetValue<string>('cancelText',
-      TDialog(cResDialogConfirm, cDlgCmdCancel, 'Cancel')), True, True), 44, 10, 12, 1)];
-  SetLength(ADecl.Controls, 5 + Length(Details));
-  for I := 0 to High(Details) do
-    ADecl.Controls[5 + I] := WithControlBox(MakeLabel(Details[I]), 2, 3 + I, 66, 1);
+  ADecl := BuildTrustDialog(ARequest.GetValue<string>('title', ''),
+    ARequest.GetValue<string>('message', ''), Details,
+    ARequest.GetValue<string>('trustText', 'Trust'),
+    ARequest.GetValue<string>('cancelText', TDialog(cResDialogConfirm, cDlgCmdCancel, 'Cancel')),
+    FingerprintLabel, Fingerprint);
   Result := True;
 end;
 
@@ -575,18 +616,24 @@ begin
       Result := TryBuildResultList(Obj, ADecl)
     else if Obj.GetValue<string>('kind', '') = 'list-choice' then
       Result := TryBuildListChoice(Obj, ADecl)
+    else if Obj.GetValue<string>('kind', '') = 'dropdown-choice' then
+      Result := TryBuildDropDownChoice(Obj, ADecl)
     else if Obj.GetValue<string>('kind', '') = 'message' then
-    begin
-      ADecl := BuildPluginMessage(Obj);
-      Result := True;
-    end
+      Result := TryBuildPluginMessage(Obj, ADecl)
     else if Obj.GetValue<string>('kind', '') = 'secret-input' then
     begin
       ADecl := BuildSecretInput(Obj);
       Result := True;
     end
+    else if Obj.GetValue<string>('kind', '') = 'hotkey-input' then
+    begin
+      ADecl := BuildHotkeyInput(Obj);
+      Result := True;
+    end
     else if Obj.GetValue<string>('kind', '') = 'fingerprint-confirmation' then
-      Result := TryBuildFingerprintConfirmation(Obj, ADecl)
+      Result := TryBuildTrustConfirmation(Obj, True, ADecl)
+    else if Obj.GetValue<string>('kind', '') = 'certificate-confirmation' then
+      Result := TryBuildTrustConfirmation(Obj, False, ADecl)
     else if Obj.GetValue<string>('kind', '') = 'input-form' then
       Result := TryBuildInputForm(Obj, ADecl);
   finally

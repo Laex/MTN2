@@ -50,13 +50,9 @@ void show_stats(void *) {
     char json[768];
     std::snprintf(
         json, sizeof(json),
-        "{\"type\":\"dialog\",\"version\":\"2.0\",\"title\":\"Operations\","
-        "\"width\":40,\"height\":10,\"children\":["
-        "{\"type\":\"label\",\"text\":\"Copy:   %d\",\"col\":2,\"row\":1,\"width\":30,\"height\":1},"
-        "{\"type\":\"label\",\"text\":\"Move:   %d\",\"col\":2,\"row\":2,\"width\":30,\"height\":1},"
-        "{\"type\":\"label\",\"text\":\"Delete: %d\",\"col\":2,\"row\":3,\"width\":30,\"height\":1},"
-        "{\"type\":\"button\",\"id\":\"ok\",\"text\":\"  OK  \",\"default\":true,\"cancel\":true,"
-        "\"col\":14,\"row\":6,\"width\":10,\"height\":1}]}",
+        "{\"type\":\"standard-dialog\",\"kind\":\"message\",\"title\":\"Operations\","
+        "\"width\":40,\"textWidth\":30,\"lines\":[\"Copy:   %d\",\"Move:   %d\",\"Delete: %d\"],"
+        "\"okText\":\"  OK  \"}",
         g_copy, g_move, g_delete);
     g_host->show_dialog(kPluginId, json, on_dialog_answer, nullptr);
 }

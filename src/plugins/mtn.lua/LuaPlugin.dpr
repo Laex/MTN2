@@ -270,23 +270,15 @@ procedure AddControl(AChildren: TJSONArray; const AType, AId, AText, AValue: str
   ACancel: Boolean = False; AHeight: Integer = 1);
 var
   O: TJSONObject;
-  KeyCapture: Boolean;
 begin
-  // "hotkey" is an input that stores the pressed chord.
-  KeyCapture := AType = 'hotkey';
   O := TJSONObject.Create;
-  if KeyCapture then
-    O.AddPair('type', 'input')
-  else
-    O.AddPair('type', AType);
+  O.AddPair('type', AType);
   if AId <> '' then
     O.AddPair('id', AId);
   if AText <> '' then
     O.AddPair('text', AText);
-  if (AType = 'input') or KeyCapture then
+  if AType = 'input' then
     O.AddPair('value', AValue);
-  if KeyCapture then
-    O.AddPair('hotkey', TJSONBool.Create(True));
   if AType = 'checkbox' then
     O.AddPair('checked', TJSONBool.Create(AChecked));
   if ADefault then
@@ -804,25 +796,28 @@ end;
 
 procedure ShowKeyDialog(AMacro: TMacro);
 var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
+  Request: TJSONObject;
+  InitialKey: string;
 begin
   GDialogMacro := AMacro.Id;
-  Decl := DialogHeader(Tr('dlg.keyTitle', 'Macro key'), 60, 11, Kids);
+  InitialKey := GKeyDraft;
+  if InitialKey = '' then
+    InitialKey := AMacro.Key;
+  GKeyDraft := '';
+  Request := TJSONObject.Create;
   try
-    AddControl(Kids, 'label', '', Format(Tr('dlg.keyFor', 'Key for "%s":'), [AMacro.Name]), '', 2, 1, 54);
-    if GKeyDraft <> '' then
-      AddControl(Kids, 'hotkey', 'key', '', GKeyDraft, 2, 2, 54)
-    else
-      AddControl(Kids, 'hotkey', 'key', '', AMacro.Key, 2, 2, 54);
-    GKeyDraft := '';
-    AddControl(Kids, 'label', '', Tr('dlg.keyRule', 'Press the key combination; Backspace removes the key.'),
-      '', 2, 4, 54);
-    AddControl(Kids, 'button', 'ok', Tr('dlg.ok', 'OK'), '', 16, 7, 12, False, True);
-    AddControl(Kids, 'button', 'cancel', Tr('dlg.cancel', 'Cancel'), '', 31, 7, 12, False, False, True);
-    ShowDialogJson(Decl.ToJSON, OnKeyDialog);
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'hotkey-input');
+    Request.AddPair('title', Tr('dlg.keyTitle', 'Macro key'));
+    Request.AddPair('prompt', Format(Tr('dlg.keyFor', 'Key for "%s":'), [AMacro.Name]));
+    Request.AddPair('value', InitialKey);
+    Request.AddPair('hint',
+      Tr('dlg.keyRule', 'Press the key combination; Backspace removes the key.'));
+    Request.AddPair('okText', Tr('dlg.ok', 'OK'));
+    Request.AddPair('cancelText', Tr('dlg.cancel', 'Cancel'));
+    ShowDialogJson(Request.ToJSON, OnKeyDialog);
   finally
-    Decl.Free;
+    Request.Free;
   end;
 end;
 

@@ -88,6 +88,10 @@ function ShowListChoice(const ATitle, APrompt, AId: string; const AItems: array 
   ASelected, ARows: Integer; const AOkText, ACancelText: string;
   ACallback: THostDialogCommandCallback): Boolean;
 
+function ShowDropDownChoice(const ATitle, APrompt, AId: string; const AItems: array of string;
+  ASelected: Integer; const AOkText, ACancelText: string;
+  ACallback: THostDialogCommandCallback): Boolean;
+
 implementation
 
 uses
@@ -517,7 +521,7 @@ begin
   end;
 end;
 
-function ShowListChoice(const ATitle, APrompt, AId: string; const AItems: array of string;
+function ShowChoice(const AKind, ATitle, APrompt, AId: string; const AItems: array of string;
   ASelected, ARows: Integer; const AOkText, ACancelText: string;
   ACallback: THostDialogCommandCallback): Boolean;
 var
@@ -528,12 +532,13 @@ begin
   Request := TJSONObject.Create;
   try
     Request.AddPair('type', 'standard-dialog');
-    Request.AddPair('kind', 'list-choice');
+    Request.AddPair('kind', AKind);
     Request.AddPair('title', ATitle);
     Request.AddPair('prompt', APrompt);
     Request.AddPair('id', AId);
     Request.AddPair('selected', TJSONNumber.Create(ASelected));
-    Request.AddPair('rows', TJSONNumber.Create(ARows));
+    if AKind = 'list-choice' then
+      Request.AddPair('rows', TJSONNumber.Create(ARows));
     Request.AddPair('okText', AOkText);
     Request.AddPair('cancelText', ACancelText);
     Items := TJSONArray.Create;
@@ -544,6 +549,22 @@ begin
   finally
     Request.Free;
   end;
+end;
+
+function ShowListChoice(const ATitle, APrompt, AId: string; const AItems: array of string;
+  ASelected, ARows: Integer; const AOkText, ACancelText: string;
+  ACallback: THostDialogCommandCallback): Boolean;
+begin
+  Result := ShowChoice('list-choice', ATitle, APrompt, AId, AItems, ASelected, ARows,
+    AOkText, ACancelText, ACallback);
+end;
+
+function ShowDropDownChoice(const ATitle, APrompt, AId: string; const AItems: array of string;
+  ASelected: Integer; const AOkText, ACancelText: string;
+  ACallback: THostDialogCommandCallback): Boolean;
+begin
+  Result := ShowChoice('dropdown-choice', ATitle, APrompt, AId, AItems, ASelected, 0,
+    AOkText, ACancelText, ACallback);
 end;
 
 end.

@@ -15,6 +15,8 @@ type
     [Test] procedure TestInvalidCheckboxSettingsAreRefused;
     [Test] procedure TestStandardConfirmationKeepsDetailsAndCancellation;
     [Test] procedure TestStandardConfirmationCanDefaultToCancel;
+    [Test] procedure TestStandardConfirmationKeepsBlankLeadingLine;
+    [Test] procedure TestStandardConfirmationAcceptsAnEmptyLineArray;
     [Test] procedure TestStandardTextInputPreservesFieldAndPromptRows;
     [Test] procedure TestStandardTextInputRejectsReservedFieldId;
     [Test] procedure TestStandardTextInputPlacesDetailBelowField;
@@ -22,11 +24,15 @@ type
     [Test] procedure TestStandardResultListPreservesRowsAndActions;
     [Test] procedure TestStandardResultListRejectsInvalidItems;
     [Test] procedure TestStandardMessageHasOneDismissButton;
+    [Test] procedure TestStandardMessageKeepsCompactRowsAndDismissal;
     [Test] procedure TestStandardListChoiceKeepsSelectionAndCommands;
     [Test] procedure TestStandardListChoiceSizesItsList;
     [Test] procedure TestStandardSecretInputMasksAndStartsEmpty;
     [Test] procedure TestStandardSecretInputOffersUncheckedSaveOnRequest;
     [Test] procedure TestStandardFingerprintConfirmationDefaultsToCancel;
+    [Test] procedure TestStandardCertificateConfirmationPreservesLayoutAndDefault;
+    [Test] procedure TestStandardHotkeyInputCapturesOneChord;
+    [Test] procedure TestStandardDropDownChoiceUsesInitialSelection;
     [Test] procedure TestStandardInputFormKeepsHistoryAndStatus;
     [Test] procedure TestStandardInputFormRejectsDuplicateFields;
     [Test] procedure TestAnswerReachesThePluginOnce;
@@ -43,7 +49,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils,
-  uDialogTypes,
+  uDialogTypes, uDialogJson,
   uPluginUi;
 
 const
@@ -404,6 +410,54 @@ begin
   end;
 end;
 
+procedure TTestPluginUi.TestStandardConfirmationKeepsBlankLeadingLine;
+const
+  Raw = '{"type":"dialog","version":"2.0","title":"Confirm","width":64,"height":8,"children":[' +
+    '{"type":"label","col":2,"row":1,"width":58,"height":1},' +
+    '{"type":"label","text":"Continue?","col":2,"row":2,"width":58,"height":1},' +
+    '{"type":"button","id":"ok","text":"OK","default":true,"col":18,"row":4,"width":12,"height":1},' +
+    '{"type":"button","id":"cancel","text":"Cancel","cancel":true,"col":33,"row":4,"width":12,"height":1}]}';
+  Request = '{"type":"standard-dialog","kind":"confirmation","title":"Confirm",' +
+    '"lines":["","Continue?"],"okText":"OK","cancelText":"Cancel"}';
+var
+  Expected, Answer: string;
+  Callback: TPluginDialogCallback;
+begin
+  InstallHost(True);
+  try
+    Callback := procedure(const AControlId, AValuesJson: string) begin Answer := AControlId end;
+    Assert.IsTrue(PluginShowDialog('t.ui', Raw, Callback));
+    Expected := DeclarationToJson(GShownDecl);
+    GPending('cancel', '{}');
+    Assert.IsTrue(PluginShowDialog('t.ui', Request, Callback));
+    Assert.AreEqual(Expected, DeclarationToJson(GShownDecl));
+    GPending('ok', '{}');
+    Assert.AreEqual('ok', Answer);
+  finally
+    GPending := nil;
+    SetPluginDialogHost(nil);
+  end;
+end;
+
+procedure TTestPluginUi.TestStandardConfirmationAcceptsAnEmptyLineArray;
+const
+  Request = '{"type":"standard-dialog","kind":"confirmation","lines":[]}';
+begin
+  InstallHost(True);
+  try
+    Assert.IsTrue(PluginShowDialog('t.ui', Request,
+      procedure(const AControlId, AValuesJson: string) begin end));
+    Assert.AreEqual(6, GShownDecl.Height);
+    Assert.AreEqual<Integer>(2, Length(GShownDecl.Controls));
+    Assert.AreEqual(2, GShownDecl.Controls[0].Row);
+    Assert.IsTrue(GShownDecl.Controls[0].IsDefault);
+    Assert.IsTrue(GShownDecl.Controls[1].IsCancel);
+  finally
+    GPending := nil;
+    SetPluginDialogHost(nil);
+  end;
+end;
+
 procedure TTestPluginUi.TestStandardConfirmationCanDefaultToCancel;
 const
   Request = '{"type":"standard-dialog","kind":"confirmation","message":"Run this program?",' +
@@ -565,6 +619,36 @@ begin
       procedure(const AControlId, AValuesJson: string) begin end));
     Assert.AreEqual(0, GShown);
   finally
+    SetPluginDialogHost(nil);
+  end;
+end;
+
+procedure TTestPluginUi.TestStandardMessageKeepsCompactRowsAndDismissal;
+const
+  Request = '{"type":"standard-dialog","kind":"message","title":"Operations",' +
+    '"width":40,"textWidth":30,"lines":["Copy: 1","Move: 2","Delete: 3"],"okText":"  OK  "}';
+var
+  Button: TDialogControl;
+begin
+  InstallHost(True);
+  try
+    Assert.IsTrue(PluginShowDialog('t.ui', Request,
+      procedure(const AControlId, AValuesJson: string) begin end));
+    Assert.AreEqual('Operations', GShownDecl.Title);
+    Assert.AreEqual(40, GShownDecl.Width);
+    Assert.AreEqual(10, GShownDecl.Height);
+    Assert.AreEqual<Integer>(4, Length(GShownDecl.Controls));
+    Assert.AreEqual('Delete: 3', GShownDecl.Controls[2].Text);
+    Assert.AreEqual(3, GShownDecl.Controls[2].Row);
+    Assert.AreEqual(30, GShownDecl.Controls[2].BoxW);
+    Button := GShownDecl.Controls[3];
+    Assert.AreEqual('ok', Button.Id);
+    Assert.AreEqual('  OK  ', Button.Text);
+    Assert.AreEqual(6, Button.Row);
+    Assert.IsTrue(Button.IsDefault);
+    Assert.IsTrue(Button.IsCancel);
+  finally
+    GPending := nil;
     SetPluginDialogHost(nil);
   end;
 end;
@@ -808,6 +892,102 @@ begin
     Assert.IsTrue(GShownDecl.Controls[6].Row < Input.Row);
     GPending('cancel', '{}');
     Assert.AreEqual('cancel', Answer);
+  finally
+    GPending := nil;
+    SetPluginDialogHost(nil);
+  end;
+end;
+
+procedure TTestPluginUi.TestStandardCertificateConfirmationPreservesLayoutAndDefault;
+const
+  Request = '{"type":"standard-dialog","kind":"certificate-confirmation","title":"Certificate",' +
+    '"message":"Untrusted certificate","details":["Unknown issuer","Check the server."],' +
+    '"trustText":"Continue anyway","cancelText":"Cancel"}';
+var
+  Answer: string;
+  Trust, Cancel: TDialogControl;
+begin
+  InstallHost(True);
+  try
+    Assert.IsTrue(PluginShowDialog('t.ui', Request,
+      procedure(const AControlId, AValuesJson: string) begin Answer := AControlId end));
+    Assert.AreEqual('Certificate', GShownDecl.Title);
+    Assert.AreEqual(12, GShownDecl.Height);
+    Assert.AreEqual<Integer>(5, Length(GShownDecl.Controls));
+    Assert.AreEqual('Unknown issuer', GShownDecl.Controls[1].Text);
+    Assert.AreEqual(3, GShownDecl.Controls[1].Row);
+    Assert.AreEqual('Check the server.', GShownDecl.Controls[2].Text);
+    Assert.AreEqual(5, GShownDecl.Controls[2].Row);
+    Trust := GShownDecl.Controls[3];
+    Assert.AreEqual('trust', Trust.Id);
+    Assert.AreEqual('Continue anyway', Trust.Text);
+    Assert.AreEqual(8, Trust.Row);
+    Assert.IsFalse(Trust.IsDefault);
+    Cancel := GShownDecl.Controls[4];
+    Assert.AreEqual('cancel', Cancel.Id);
+    Assert.IsTrue(Cancel.IsDefault);
+    Assert.IsTrue(Cancel.IsCancel);
+    GPending('cancel', '{}');
+    Assert.AreEqual('cancel', Answer);
+  finally
+    GPending := nil;
+    SetPluginDialogHost(nil);
+  end;
+end;
+
+procedure TTestPluginUi.TestStandardHotkeyInputCapturesOneChord;
+const
+  Request = '{"type":"standard-dialog","kind":"hotkey-input","title":"Macro key",' +
+    '"prompt":"Key for macro:","value":"Ctrl+F6","hint":"Press a key combination.",' +
+    '"okText":"Apply","cancelText":"Back"}';
+var
+  Field: TDialogControl;
+begin
+  InstallHost(True);
+  try
+    Assert.IsTrue(PluginShowDialog('t.ui', Request,
+      procedure(const AControlId, AValuesJson: string) begin end));
+    Assert.AreEqual('Macro key', GShownDecl.Title);
+    Assert.AreEqual(11, GShownDecl.Height);
+    Assert.AreEqual('Key for macro:', GShownDecl.Controls[0].Text);
+    Field := GShownDecl.Controls[1];
+    Assert.AreEqual('key', Field.Id);
+    Assert.AreEqual('Ctrl+F6', Field.Edit.Text);
+    Assert.IsTrue(Field.HotKey);
+    Assert.IsFalse(Field.HotKeyMulti);
+    Assert.AreEqual('Press a key combination.', GShownDecl.Controls[2].Text);
+    Assert.AreEqual(4, GShownDecl.Controls[2].Row);
+    Assert.AreEqual('Apply', GShownDecl.Controls[3].Text);
+    Assert.IsTrue(GShownDecl.Controls[3].IsDefault);
+    Assert.AreEqual('Back', GShownDecl.Controls[4].Text);
+    Assert.IsTrue(GShownDecl.Controls[4].IsCancel);
+  finally
+    GPending := nil;
+    SetPluginDialogHost(nil);
+  end;
+end;
+
+procedure TTestPluginUi.TestStandardDropDownChoiceUsesInitialSelection;
+const
+  Request = '{"type":"standard-dialog","kind":"dropdown-choice","title":"Checksums",' +
+    '"prompt":"Algorithm:","id":"algo","items":["MD5","SHA-256"],"selected":1}';
+var
+  Field: TDialogControl;
+begin
+  InstallHost(True);
+  try
+    Assert.IsTrue(PluginShowDialog('t.ui', Request,
+      procedure(const AControlId, AValuesJson: string) begin end));
+    Assert.AreEqual('Checksums', GShownDecl.Title);
+    Assert.AreEqual(9, GShownDecl.Height);
+    Assert.AreEqual('Algorithm:', GShownDecl.Controls[0].Text);
+    Field := GShownDecl.Controls[1];
+    Assert.IsTrue(Field.Kind = dckDropDown);
+    Assert.AreEqual('algo', Field.Id);
+    Assert.AreEqual(1, Field.SelectedIndex);
+    Assert.AreEqual('SHA-256', Field.Items[Field.SelectedIndex]);
+    Assert.IsTrue(GShownDecl.Controls[3].IsDefault);
+    Assert.IsTrue(GShownDecl.Controls[4].IsCancel);
   finally
     GPending := nil;
     SetPluginDialogHost(nil);

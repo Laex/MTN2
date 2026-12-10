@@ -111,16 +111,11 @@ func goShowInfo() {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 	decl := map[string]any{
-		"type": "dialog", "version": "2.0", "title": "Go plugin", "width": 46, "height": 10,
-		"children": []map[string]any{
-			{"type": "label", "text": runtime.Version() + " " + runtime.GOOS + "/" + runtime.GOARCH,
-				"col": 2, "row": 1, "width": 40, "height": 1},
-			{"type": "label", "text": fmt.Sprintf("CPUs: %d   goroutines: %d", runtime.NumCPU(), runtime.NumGoroutine()),
-				"col": 2, "row": 2, "width": 40, "height": 1},
-			{"type": "label", "text": fmt.Sprintf("Heap: %d KiB", m.HeapAlloc/1024),
-				"col": 2, "row": 3, "width": 40, "height": 1},
-			{"type": "button", "id": "ok", "text": "  OK  ", "default": true, "cancel": true,
-				"col": 17, "row": 6, "width": 10, "height": 1},
+		"type": "standard-dialog", "kind": "message", "title": "Go plugin", "okText": "  OK  ",
+		"lines": []string{
+			runtime.Version() + " " + runtime.GOOS + "/" + runtime.GOARCH,
+			fmt.Sprintf("CPUs: %d   goroutines: %d", runtime.NumCPU(), runtime.NumGoroutine()),
+			fmt.Sprintf("Heap: %d KiB", m.HeapAlloc/1024),
 		},
 	}
 	data, err := json.Marshal(decl)
