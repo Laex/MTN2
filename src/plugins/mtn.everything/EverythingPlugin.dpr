@@ -165,30 +165,6 @@ begin
   Result := Ord(verNotSupported);
 end;
 
-procedure AddControl(AChildren: TJSONArray; const AType, AId, AText, AValue: string;
-  ACol, ARow, AWidth: Integer; ADefault: Boolean = False; ACancel: Boolean = False);
-var
-  O: TJSONObject;
-begin
-  O := TJSONObject.Create;
-  O.AddPair('type', AType);
-  if AId <> '' then
-    O.AddPair('id', AId);
-  if AText <> '' then
-    O.AddPair('text', AText);
-  if AType = 'input' then
-    O.AddPair('value', AValue);
-  if ADefault then
-    O.AddPair('default', TJSONBool.Create(True));
-  if ACancel then
-    O.AddPair('cancel', TJSONBool.Create(True));
-  O.AddPair('col', TJSONNumber.Create(ACol));
-  O.AddPair('row', TJSONNumber.Create(ARow));
-  O.AddPair('width', TJSONNumber.Create(AWidth));
-  O.AddPair('height', TJSONNumber.Create(1));
-  AChildren.AddElement(O);
-end;
-
 procedure OnSearchDialog(AUserData: Pointer; AControlId, AValuesJson: PAnsiChar); cdecl;
 var
   Root: TJSONValue;
@@ -219,33 +195,12 @@ begin
 end;
 
 procedure MenuSearch(AUserData: Pointer); cdecl;
-var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
-  Json, Plugin: UTF8String;
 begin
   try
     if not Assigned(GHostApi.ShowDialog) or not Assigned(GHostApi.PanelGoto) then
       Exit;
-    Decl := TJSONObject.Create;
-    try
-      Decl.AddPair('type', 'dialog');
-      Decl.AddPair('version', '2.0');
-      Decl.AddPair('title', Tr('dlg.title', 'Everything search'));
-      Decl.AddPair('width', TJSONNumber.Create(60));
-      Decl.AddPair('height', TJSONNumber.Create(8));
-      Kids := TJSONArray.Create;
-      Decl.AddPair('children', Kids);
-      AddControl(Kids, 'label', '', Tr('dlg.hint', 'Search for:'), '', 2, 1, 54);
-      AddControl(Kids, 'input', 'query', '', GLastQuery, 2, 2, 54);
-      AddControl(Kids, 'button', 'ok', Tr('dlg.ok', 'OK'), '', 16, 4, 12, True);
-      AddControl(Kids, 'button', 'cancel', Tr('dlg.cancel', 'Cancel'), '', 31, 4, 12, False, True);
-      Json := UTF8String(Decl.ToJSON);
-    finally
-      Decl.Free;
-    end;
-    Plugin := UTF8String(cPluginId);
-    GHostApi.ShowDialog(PAnsiChar(Plugin), PAnsiChar(Json), @OnSearchDialog, nil);
+    ShowTextInput(Tr('dlg.title', 'Everything search'), Tr('dlg.hint', 'Search for:'),
+      'query', GLastQuery, @OnSearchDialog, Tr('dlg.ok', 'OK'), Tr('dlg.cancel', 'Cancel'), 54);
   except
     // Never let an exception cross into the host.
   end;

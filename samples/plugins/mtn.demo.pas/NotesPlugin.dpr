@@ -18,12 +18,8 @@ const
   cPluginId: UTF8String = 'mtn.demo.pas';
   cCommandId: UTF8String = 'demo.pas.note';
   cDialog: UTF8String =
-    '{"type":"dialog","version":"2.0","title":"Quick note","width":56,"height":9,' +
-    '"children":[' +
-    '{"type":"label","text":"Note:","col":2,"row":1,"width":8,"height":1},' +
-    '{"type":"input","id":"note","value":"","col":10,"row":1,"width":42,"height":1},' +
-    '{"type":"button","id":"ok","text":"  OK  ","default":true,"col":16,"row":5,"width":10,"height":1},' +
-    '{"type":"button","id":"cancel","text":"Cancel","cancel":true,"col":29,"row":5,"width":10,"height":1}]}';
+    '{"type":"standard-dialog","kind":"text-input","title":"Quick note",' +
+    '"prompt":"Note:","id":"note","okText":"OK","cancelText":"Cancel"}';
 
 var
   GHost: PHostApiTable;
@@ -133,51 +129,22 @@ end;
 // "Settings" in the Plugins dialog: ask for the notes file (empty = default).
 procedure OnConfigure(AUserData: Pointer); cdecl;
 var
-  Decl: TJSONObject;
-  Children: TJSONArray;
-  Child: TJSONObject;
+  Request: TJSONObject;
   Json: UTF8String;
-
-  function Control(const AType: string; ACol, ARow, AWidth: Integer): TJSONObject;
-  begin
-    Result := TJSONObject.Create;
-    Result.AddPair('type', AType);
-    Result.AddPair('col', TJSONNumber.Create(ACol));
-    Result.AddPair('row', TJSONNumber.Create(ARow));
-    Result.AddPair('width', TJSONNumber.Create(AWidth));
-    Result.AddPair('height', TJSONNumber.Create(1));
-  end;
-
 begin
-  Decl := TJSONObject.Create;
+  Request := TJSONObject.Create;
   try
-    Decl.AddPair('type', 'dialog');
-    Decl.AddPair('version', '2.0');
-    Decl.AddPair('title', 'Notes settings');
-    Decl.AddPair('width', TJSONNumber.Create(64));
-    Decl.AddPair('height', TJSONNumber.Create(9));
-    Children := TJSONArray.Create;
-    Child := Control('label', 2, 1, 40);
-    Child.AddPair('text', 'Notes file (empty = mtn2-notes.txt in the profile):');
-    Children.Add(Child);
-    Child := Control('input', 2, 2, 58);
-    Child.AddPair('id', 'file');
-    Child.AddPair('value', NotesFile);
-    Children.Add(Child);
-    Child := Control('button', 20, 5, 10);
-    Child.AddPair('id', 'ok');
-    Child.AddPair('text', '  OK  ');
-    Child.AddPair('default', TJSONTrue.Create);
-    Children.Add(Child);
-    Child := Control('button', 33, 5, 10);
-    Child.AddPair('id', 'cancel');
-    Child.AddPair('text', 'Cancel');
-    Child.AddPair('cancel', TJSONTrue.Create);
-    Children.Add(Child);
-    Decl.AddPair('children', Children);
-    Json := UTF8String(Decl.ToJSON);
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'text-input');
+    Request.AddPair('title', 'Notes settings');
+    Request.AddPair('prompt', 'Notes file (empty = mtn2-notes.txt in the profile):');
+    Request.AddPair('id', 'file');
+    Request.AddPair('value', NotesFile);
+    Request.AddPair('okText', 'OK');
+    Request.AddPair('cancelText', 'Cancel');
+    Json := UTF8String(Request.ToJSON);
   finally
-    Decl.Free;
+    Request.Free;
   end;
   GHost.ShowDialog(PAnsiChar(cPluginId), PAnsiChar(Json), @OnSettingsAnswer, nil);
 end;

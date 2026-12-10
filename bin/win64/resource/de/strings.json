@@ -230,6 +230,16 @@
       "ok": "Löschen",
       "cancel": "Abbrechen"
     },
+    "DIALOG_DELETENAME": {
+      "background": "&Hintergrund",
+      "ok": "Löschen",
+      "cancel": "Abbrechen"
+    },
+    "DIALOG_CHECKBOXSETTINGS": {
+      "$title": "Einstellungen",
+      "ok": "Löschen",
+      "cancel": "Abbrechen"
+    },
     "DIALOG_DELETEERROR": {
       "$title": "Fehler",
       "delete": "Löschen",
@@ -871,6 +881,23 @@
     },
     "DIALOG_TERMINALPROFILE": {
       "$title": "Neues Terminal",
+      "ok": "OK",
+      "cancel": "Abbrechen",
+      "lbl_prompt": "Shell-Profil wählen:",
+      "hint_copy": "Ins - Profil kopieren   Del - Kopie löschen",
+      "hint_keys": "Ctrl+Up/Down - Reihenfolge  F4 - Tasten  F6 - Umgebung"
+    },
+    "DIALOG_CONSOLEPROFILE": {
+      "$title": "Hintergrundkonsole",
+      "ok": "OK",
+      "cancel": "Abbrechen",
+      "lbl_prompt": "Shell-Profil wählen:",
+      "start_on_launch": "&Shell beim Programmstart starten",
+      "cwd_to_panels": "&Panel folgt nach Befehlen dem Konsolenordner",
+      "programs_in_terminal": "Programme der Panels in einem &Terminal-Tab ausführen"
+    },
+    "DIALOG_TERMINALENV": {
+      "$title": "Umgebungsprofil",
       "ok": "OK",
       "cancel": "Abbrechen",
       "lbl_prompt": "Shell-Profil wählen:"

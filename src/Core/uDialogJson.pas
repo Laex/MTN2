@@ -5,22 +5,36 @@
 interface
 
 uses
-  System.SysUtils,
+  System.JSON, System.SysUtils,
   uDialogTypes;
 
 function TryParseDialogJson(const AJson: string; out ADecl: TDialogDeclaration): Boolean;
+function TryParseDialogObject(AObject: TJSONObject; out ADecl: TDialogDeclaration): Boolean;
 function DeclarationToJson(const ADecl: TDialogDeclaration): string;
 
 implementation
 
 uses
-  System.JSON, System.StrUtils, System.Generics.Collections,
+  System.StrUtils, System.Generics.Collections,
   uDialogJsonParse, uDialogJsonSerialize;
 
 function TryParseDialogJson(const AJson: string; out ADecl: TDialogDeclaration): Boolean;
 var
   Root: TJSONValue;
-  Obj: TJSONObject;
+begin
+  Root := TJSONObject.ParseJSONValue(AJson);
+  try
+    if Root is TJSONObject then
+      Result := TryParseDialogObject(TJSONObject(Root), ADecl)
+    else
+      Result := TryParseDialogObject(nil, ADecl);
+  finally
+    Root.Free;
+  end;
+end;
+
+function TryParseDialogObject(AObject: TJSONObject; out ADecl: TDialogDeclaration): Boolean;
+var
   Kids: TJSONArray;
   List: TList<TDialogControl>;
   I: Integer;
@@ -34,63 +48,52 @@ begin
   ADecl.IsWarning := False;
   ADecl.NoAutoLayout := False;
   SetLength(ADecl.Controls, 0);
-  if Trim(AJson) = '' then
+  if not Assigned(AObject) then
     Exit;
+  ADecl.Version := JsonStr(AObject, 'version', cDialogProtocolV1);
+  if Trim(ADecl.Version) = '' then
+    ADecl.Version := cDialogProtocolV1;
+  ADecl.Title := JsonStr(AObject, 'title', 'Dialog');
+  ADecl.Width := JsonInt(AObject, 'width', 48);
+  ADecl.Height := JsonInt(AObject, 'height', 8);
+  ADecl.IsWarning := SameText(JsonStr(AObject, 'style', ''), 'warning') or
+    SameText(JsonStr(AObject, 'style', ''), 'error');
+  if Assigned(AObject.Values['autoLayout']) then
+    ADecl.NoAutoLayout := AObject.Values['autoLayout'] is TJSONFalse;
+  if ADecl.Width < 28 then
+    ADecl.Width := 28;
+  if ADecl.Height < 6 then
+    ADecl.Height := 6;
 
-  Root := TJSONObject.ParseJSONValue(AJson);
-  if not Assigned(Root) then
-    Exit;
+  List := TList<TDialogControl>.Create;
   try
-    if not (Root is TJSONObject) then
+    Kids := AObject.Values['children'] as TJSONArray;
+    if Assigned(Kids) then
+      for I := 0 to Kids.Count - 1 do
+      begin
+        Child := Kids.Items[I];
+        if Child is TJSONObject then
+          ParseControlObject(TJSONObject(Child), List);
+      end
+    else
+      // Flat controls array fallback: { "controls": [ ... ] }
+      begin
+        Kids := AObject.Values['controls'] as TJSONArray;
+        if Assigned(Kids) then
+          for I := 0 to Kids.Count - 1 do
+          begin
+            Child := Kids.Items[I];
+            if Child is TJSONObject then
+              ParseControlObject(TJSONObject(Child), List);
+          end;
+      end;
+
+    if List.Count = 0 then
       Exit;
-    Obj := TJSONObject(Root);
-    ADecl.Version := JsonStr(Obj, 'version', cDialogProtocolV1);
-    if Trim(ADecl.Version) = '' then
-      ADecl.Version := cDialogProtocolV1;
-    ADecl.Title := JsonStr(Obj, 'title', 'Dialog');
-    ADecl.Width := JsonInt(Obj, 'width', 48);
-    ADecl.Height := JsonInt(Obj, 'height', 8);
-    ADecl.IsWarning := SameText(JsonStr(Obj, 'style', ''), 'warning') or
-      SameText(JsonStr(Obj, 'style', ''), 'error');
-    if Assigned(Obj.Values['autoLayout']) then
-      ADecl.NoAutoLayout := Obj.Values['autoLayout'] is TJSONFalse;
-    if ADecl.Width < 28 then
-      ADecl.Width := 28;
-    if ADecl.Height < 6 then
-      ADecl.Height := 6;
-
-    List := TList<TDialogControl>.Create;
-    try
-      Kids := Obj.Values['children'] as TJSONArray;
-      if Assigned(Kids) then
-        for I := 0 to Kids.Count - 1 do
-        begin
-          Child := Kids.Items[I];
-          if Child is TJSONObject then
-            ParseControlObject(TJSONObject(Child), List);
-        end
-      else
-        // Flat controls array fallback: { "controls": [ ... ] }
-        begin
-          Kids := Obj.Values['controls'] as TJSONArray;
-          if Assigned(Kids) then
-            for I := 0 to Kids.Count - 1 do
-            begin
-              Child := Kids.Items[I];
-              if Child is TJSONObject then
-                ParseControlObject(TJSONObject(Child), List);
-            end;
-        end;
-
-      if List.Count = 0 then
-        Exit;
-      ADecl.Controls := List.ToArray;
-      Result := True;
-    finally
-      List.Free;
-    end;
+    ADecl.Controls := List.ToArray;
+    Result := True;
   finally
-    Root.Free;
+    List.Free;
   end;
 end;
 

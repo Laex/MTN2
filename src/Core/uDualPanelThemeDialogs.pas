@@ -448,10 +448,7 @@ procedure TThemeDialogController.ShowNameDialog(const AName, AStatus: string);
 var
   Decl: TDialogDeclaration;
 begin
-  RequireDialogResource(cResDialogThemeName, Decl);
-  DialogSetInputValue(Decl, 'name', AName);
-  if AStatus <> '' then
-    DialogSetLabelText(Decl, 'status', AStatus);
+  Decl := BuildThemeNameDialog(AName, AStatus);
   SetKind(hdkThemeName);
   FDialog.Open(Decl, FOnCommand);
   FDialog.FocusControlById('name');

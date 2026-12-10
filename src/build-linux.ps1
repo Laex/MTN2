@@ -111,8 +111,10 @@ if (-not $NoPlugins) {
         }
         Get-ChildItem $Plugin.FullName -File | Where-Object { $_.Extension -in '.json', '.wat', '.wasm', '.md', '.txt' } |
             ForEach-Object { Copy-Item $_.FullName (Join-Path $Dest $_.Name) -Force }
-        $PluginRes = Join-Path $Plugin.FullName 'resource'
-        if (Test-Path $PluginRes) { Copy-Item $PluginRes $Dest -Recurse -Force }
+        foreach ($AssetDir in 'resource', 'dialogs') {
+            $PluginAsset = Join-Path $Plugin.FullName $AssetDir
+            if (Test-Path $PluginAsset) { Copy-Item $PluginAsset $Dest -Recurse -Force }
+        }
     }
     # The PDF viewer plugin draws pages with PDFium; it steps aside when libpdfium.so is missing.
     $PdfDest = Join-Path $PluginsOut 'mtn.pdf'

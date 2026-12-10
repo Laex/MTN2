@@ -140,13 +140,10 @@ func goShowInfo() {
 //export goConfigure
 func goConfigure() {
 	decl := map[string]any{
-		"type": "dialog", "version": "2.0", "title": "JSON viewer settings", "width": 44, "height": 9,
-		"children": []map[string]any{
-			{"type": "label", "text": "Indent width (1-8 spaces):", "col": 2, "row": 1, "width": 30, "height": 1},
-			{"type": "input", "id": "indent", "value": strconv.Itoa(indentWidth()), "col": 2, "row": 2, "width": 10, "height": 1},
-			{"type": "button", "id": "ok", "text": "  OK  ", "default": true, "col": 10, "row": 5, "width": 10, "height": 1},
-			{"type": "button", "id": "cancel", "text": "Cancel", "cancel": true, "col": 23, "row": 5, "width": 10, "height": 1},
-		},
+		"type": "standard-dialog", "kind": "text-input",
+		"title": "JSON viewer settings", "prompt": "Indent width (1-8 spaces):",
+		"id": "indent", "value": strconv.Itoa(indentWidth()),
+		"okText": "OK", "cancelText": "Cancel",
 	}
 	data, err := json.Marshal(decl)
 	if err != nil {

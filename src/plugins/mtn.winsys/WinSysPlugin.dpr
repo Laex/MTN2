@@ -354,7 +354,7 @@ var
   Name: string;
 begin
   try
-    if string(AControlId) <> 'kill' then
+    if string(AControlId) <> 'ok' then
       Exit;
     Pid := GKillPid;
     Name := GKillName;
@@ -379,22 +379,13 @@ begin
 end;
 
 procedure AskKillTree(APid: Cardinal; const AName: string);
-var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
 begin
   GKillPid := APid;
   GKillName := AName;
-  Decl := NewDialog(Tr('ui.kill.title', 'End process tree'), 60, 7, Kids);
-  try
-    AddControl(Kids, 'label', 'msg', Format(Tr('ui.kill.text', 'End %s and every process it started?'), [AName]), 2, 1, 56, 1);
-    AddControl(Kids, 'button', 'kill', Tr('ui.kill.ok', 'End tree'), 14, 4, 14, 1, True, False);
-    AddControl(Kids, 'button', 'cancel', Tr('ui.kill.cancel', 'Cancel'), 32, 4, 14, 1, False, True);
-    if not ShowDeclaration(Decl, @OnKillDialog) then
-      Notice(Tr('ui.msg.busy', 'Another dialog is open.'), 1);
-  finally
-    Decl.Free;
-  end;
+  if not ShowConfirmation(Tr('ui.kill.title', 'End process tree'),
+    Format(Tr('ui.kill.text', 'End %s and every process it started?'), [AName]),
+    Tr('ui.kill.ok', 'End tree'), Tr('ui.kill.cancel', 'Cancel'), @OnKillDialog) then
+    Notice(Tr('ui.msg.busy', 'Another dialog is open.'), 1);
 end;
 
 procedure RunProcessAction(AAction: TItemAction; APid: Cardinal; const AName: string);

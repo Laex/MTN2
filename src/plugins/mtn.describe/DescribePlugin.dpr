@@ -15,13 +15,11 @@ uses
 const
   cPluginId = 'mtn.describe';
   cCommandId = 'describe.run';
-  cDialogWidth = 60;
+  cDescriptionFieldWidth = 56;
 
 var
   GDir: string;
   GNames: TArray<string>;
-  GValue: string;
-  GPrompt: string;
 
 function StripSlash(const AName: string): string;
 begin
@@ -31,19 +29,6 @@ begin
 end;
 
 { ---- dialog ------------------------------------------------------------- }
-
-function BuildDeclaration: TJSONObject;
-var
-  Kids: TJSONArray;
-begin
-  Result := NewDialog(Tr('dlg.title', 'Describe'), cDialogWidth, 8, Kids);
-  AddItem(Kids, 'label', 'prompt', GPrompt, 1, 0, cDialogWidth - 4);
-  AddField(Kids, 'text', GValue, 1, 1, cDialogWidth - 4);
-  AddItem(Kids, 'separator', '', '', 0, 3, cDialogWidth - 2);
-  AddItem(Kids, 'button', 'ok', Tr('dlg.ok', 'OK'), cDialogWidth div 2 - 12, 5, 10, True);
-  AddItem(Kids, 'button', 'cancel', Tr('dlg.cancel', 'Cancel'), cDialogWidth div 2 + 2, 5, 10,
-    False, True);
-end;
 
 procedure OnDialogCommand(AUserData: Pointer; AControlId, AValuesJson: PAnsiChar); cdecl;
 var
@@ -123,33 +108,29 @@ end;
 
 procedure CmdRun(AUserData: Pointer); cdecl;
 var
-  Decl: TJSONObject;
+  Prompt, Value: string;
   Map: TDictionary<string, string>;
 begin
   try
     if not CollectNames then
       Exit;
-    GValue := '';
+    Value := '';
     if Length(GNames) = 1 then
     begin
-      GPrompt := GNames[0];
+      Prompt := GNames[0].Replace(#13#10, ' ').Replace(#13, ' ').Replace(#10, ' ');
       Map := LoadDescriptions(GDir);
       try
-        if not Map.TryGetValue(GNames[0], GValue) then
-          GValue := '';
+        if not Map.TryGetValue(GNames[0], Value) then
+          Value := '';
       finally
         Map.Free;
       end;
     end
     else
-      GPrompt := Format(Tr('dlg.many', '%d items'), [Length(GNames)]);
-    Decl := BuildDeclaration;
-    try
-      if not ShowDeclaration(Decl, @OnDialogCommand) then
-        Notice(Tr('msg.noDialog', 'The dialog cannot be shown now'), 1);
-    finally
-      Decl.Free;
-    end;
+      Prompt := Format(Tr('dlg.many', '%d items'), [Length(GNames)]);
+    if not ShowTextInput(Tr('dlg.title', 'Describe'), Prompt, 'text', Value, @OnDialogCommand,
+      Tr('dlg.ok', 'OK'), Tr('dlg.cancel', 'Cancel'), cDescriptionFieldWidth) then
+      Notice(Tr('msg.noDialog', 'The dialog cannot be shown now'), 1);
   except
     // Never let an exception cross into the host.
   end;

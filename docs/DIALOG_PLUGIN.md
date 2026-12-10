@@ -160,6 +160,12 @@ In **2.0** the Host does no flow layout and does not fit the window height to th
 - below the row – only the shadow line (`▀`) and the frame, that is, the buttons' `row` = `height - 4`;
 - to the left of the first button and to the right of the last button's shadow (`▄`) – at least one empty cell before the frame: `col` >= 1 and `col + width + 1` <= `dialog width - 3`.
 
+The following layout rules apply to built-in and plugin dialogs:
+
+- A fixed-size dialog measures at most 78 columns × 24 rows including its frame, even after fitting translated captions. An adaptive dialog, such as the help window, may exceed 78 × 24 cells when needed and resizes to fit the available application window area as the window changes size.
+- Reserve an empty client-area row immediately below every button group, including intermediate rows, for its shadow. Keep other controls off that row.
+- Leave at least one row of content between two horizontal separators. Blank rows between separators do not count as content.
+
 A button below the client area is not drawn at all (the Host skips controls that sit on the frame).
 
 **Labels and fields** (`TestDialogAlignment`, also on every resource in English and Russian): controls do not overlap and do not go beyond the frame; captions are not truncated (the label text fits its box; for a button / checkbox / radio – the caption and the brackets); between the label text and the field to its right – at least one empty cell; rows whose labels start in the same column also start their fields in the same column. A full-width control with `col` 1 has the width `width - 4`, with an indent cell on the right, as on the left.
@@ -232,6 +238,44 @@ Any control may carry `"hint": "text"`, the description a `hint_area` label show
 | `label` / `separator` / `button` / `status` / `tabs` | none |
 
 ---
+
+### 3.5. Standard plugin settings
+
+`ShowDialog` accepts a `standard-dialog` request with kind `checkbox-settings`. The `options` array contains 1 to 15 checkboxes in display order. Each option requires nonempty `id` and `text` and a boolean `checked` value. IDs must be unique regardless of case. `ok` and `cancel` are reserved for the buttons.
+
+```json
+{
+  "type": "standard-dialog",
+  "kind": "checkbox-settings",
+  "title": "Preview settings",
+  "description": "Select options:",
+  "options": [
+    {
+      "id": "showPreview",
+      "text": "&Show preview",
+      "checked": true
+    }
+  ]
+}
+```
+
+`title`, `description`, `okText`, and `cancelText` are optional. The application supplies translated button captions by default. The usual `ShowDialog` callback reports `ok` or `cancel` and boolean values keyed by checkbox ID. The plugin decides when to save them. The Delphi SDK wrapper is `ShowCheckboxSettings`. Full JSON declarations and file names are still accepted.
+
+A standard request with kind `confirmation` takes a nonempty `message`. Optional fields are `title`, `detail` (an additional line), `okText`, `cancelText`, and the boolean `warning`. The optional `details` array takes precedence over `detail` and displays one row per string. Set `cancelDefault` to true to make Cancel the default button. The Delphi SDK wrapper for a single detail line is `ShowConfirmation`. The callback reports `ok` or `cancel`.
+
+A standard request with kind `text-input` takes a nonempty field `id` with no leading or trailing whitespace. The IDs `prompt`, `ok`, and `cancel` are reserved regardless of case. Optional fields are `title`, `prompt` (up to six lines separated by LF or CRLF), `value` (initial text), `okText`, and `cancelText`. An optional `detail` adds a line below the field. Set `layout` to `compact` for a 12-cell field, such as a permissions mode. The optional integer `minFieldWidth` requests a field width of up to 96 cells. The string value uses the supplied field ID in the values snapshot. The Delphi SDK wrapper is `ShowTextInput`.
+
+A standard request with kind `result-list` takes an `items` array of strings and optional `title` and `status` text. The scrollable list has ID `lines` and starts on the first row. The `close` button handles both the default action and Esc. Set `closeText` to change its caption. Nonempty `copyText` and `saveText` add the `copy` and `save` commands, which the plugin handles in its callback. The Delphi SDK wrapper is `ShowResultList`.
+
+A standard request with kind `message` accepts `title`, `message` (the first line), `detail` (the second line), and `okText` (the button caption). Enter and Esc both dismiss the dialog with command `ok`.
+
+A standard request with kind `list-choice` takes an `items` array of strings and a nonempty `id` without leading or trailing whitespace. The IDs `ok` and `cancel` are reserved regardless of case. Optional fields are `title`, `prompt` (one line above the list), `selected` (zero-based initial selection), `rows` (1 to 12 visible rows, with 0 or omission sizing the list to its contents), `okText`, and `cancelText`. The chosen string uses the supplied ID in the values snapshot. The Delphi SDK wrapper is `ShowListChoice`.
+
+A standard request with kind `secret-input` accepts `title`, `prompt`, `okText`, and `cancelText`. The masked `secret` field starts empty and has no input history. A nonempty `saveText` adds an unchecked `save` checkbox. The plugin decides whether to offer saving and handles storage after confirmation.
+
+A standard request with kind `fingerprint-confirmation` takes a nonempty `fingerprint` and a `details` array of one or two strings. It accepts `title`, `message` (the first line), `fingerprintLabel`, `trustText`, and `cancelText`. The fingerprint field has ID `fp` and can be copied. The buttons report `trust` or `cancel`. Cancel handles both the default action and Esc. The plugin decides whether to trust the fingerprint it presented.
+
+A standard request with kind `input-form` takes one or two objects in `fields`, in display order. Each field requires a nonempty `id` with no leading or trailing whitespace. IDs must be unique regardless of case, and `status`, `ok`, and `cancel` are reserved. Optional field properties are `prompt`, `value`, and `history` (the edit history name). Optional request properties are `title`, `status` (the line beneath the inputs), `okText`, and `cancelText`. The plugin receives `ok` or `cancel` and field values under their IDs.
 
 ## 4. Commands and input (current)
 

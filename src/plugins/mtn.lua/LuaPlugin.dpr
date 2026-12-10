@@ -870,22 +870,13 @@ begin
 end;
 
 procedure ShowDeleteDialog(AMacro: TMacro);
-var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
 begin
   GDialogMacro := AMacro.Id;
-  Decl := DialogHeader(Tr('dlg.deleteTitle', 'Delete macro'), 60, 10, Kids);
-  try
-    AddControl(Kids, 'label', '', Format(Tr('dlg.deleteAsk', 'Delete the macro "%s"?'), [AMacro.Name]), '', 2, 1, 54);
-    AddControl(Kids, 'label', '', Format(Tr('dlg.deleteFile', 'The file %s will be removed.'),
-      [TPath.GetFileName(AMacro.Path)]), '', 2, 2, 54);
-    AddControl(Kids, 'button', 'ok', Tr('dlg.delete', '&Delete'), '', 16, 6, 12, False, True);
-    AddControl(Kids, 'button', 'cancel', Tr('dlg.cancel', 'Cancel'), '', 31, 6, 12, False, False, True);
-    ShowDialogJson(Decl.ToJSON, OnDeleteDialog);
-  finally
-    Decl.Free;
-  end;
+  ShowConfirmation(Tr('dlg.deleteTitle', 'Delete macro'),
+    Format(Tr('dlg.deleteAsk', 'Delete the macro "%s"?'), [AMacro.Name]),
+    Tr('dlg.delete', '&Delete'), Tr('dlg.cancel', 'Cancel'), @OnDeleteDialog,
+    Format(Tr('dlg.deleteFile', 'The file %s will be removed.'),
+      [TPath.GetFileName(AMacro.Path)]));
 end;
 
 { ---- import and export ---- }
@@ -1000,37 +991,28 @@ end;
 
 procedure ShowPathDialog(AImport: Boolean);
 var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
   Start, Title, Hint: string;
+  Callback: THostDialogCommandCallback;
 begin
   if AImport then
   begin
     Title := Tr('dlg.importTitle', 'Import macros');
     Hint := Tr('dlg.importHint', 'A macro file or a folder with macro files:');
     Start := GetSettingText('importPath');
+    Callback := OnImportDialog;
   end
   else
   begin
     Title := Tr('dlg.exportTitle', 'Export macros');
     Hint := Tr('dlg.exportHint', 'Folder to copy all macro files to:');
     Start := GetSettingText('exportPath');
+    Callback := OnExportDialog;
     if Start = '' then
       Start := TPath.Combine(TPath.GetDocumentsPath, 'MTN2 macros');
   end;
-  Decl := DialogHeader(Title, 70, 10, Kids);
-  try
-    AddControl(Kids, 'label', '', Hint, '', 2, 1, 64);
-    AddControl(Kids, 'input', 'path', '', Start, 2, 2, 64);
-    AddControl(Kids, 'button', 'ok', Tr('dlg.ok', 'OK'), '', 21, 6, 12, False, True);
-    AddControl(Kids, 'button', 'cancel', Tr('dlg.cancel', 'Cancel'), '', 36, 6, 12, False, False, True);
-    if AImport then
-      ShowDialogJson(Decl.ToJSON, OnImportDialog)
-    else
-      ShowDialogJson(Decl.ToJSON, OnExportDialog);
-  finally
-    Decl.Free;
-  end;
+  if not ShowTextInput(Title, Hint, 'path', Start, Callback,
+    Tr('dlg.ok', 'OK'), Tr('dlg.cancel', 'Cancel'), 64) then
+    Notice(Tr('msg.noDialog', 'The dialog cannot be shown now.'), 1);
 end;
 
 procedure OnManagerDialog(AUserData: Pointer; AControlId, AValuesJson: PAnsiChar); cdecl;

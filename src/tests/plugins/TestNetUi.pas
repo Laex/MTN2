@@ -21,6 +21,7 @@ type
     [Test] procedure TestPasswordQuestionReturnsTheTypedSecretAndSaveFlag;
     [Test] procedure TestPasswordQuestionCancelledReturnsFalse;
     [Test] procedure TestHostKeyQuestionShowsTheFingerprintAndNeedsTrust;
+    [Test] procedure TestPermissionsPromptUsesCompactInputWithJobContext;
     [Test] procedure TestBusyHostIsRetriedUntilTheDialogOpens;
     [Test] procedure TestEditorAddsANewSession;
     [Test] procedure TestTranslatedEditorHasNoOverlappingControls;
@@ -233,7 +234,8 @@ begin
     Assert.AreEqual('hunter2', Secret);
     Assert.AreEqual(SecretsAvailable, Save, 'saving is offered only where passwords can be sealed');
     Assert.IsTrue(Pos('bob@example.org', GDialogs[0]) > 0, 'the question names the account');
-    Assert.IsTrue(Pos('"password":true', GDialogs[0]) > 0, 'the field hides what is typed');
+    Assert.IsTrue(Pos('"kind":"secret-input"', GDialogs[0]) > 0);
+    Assert.IsTrue(SecretsAvailable = (Pos('"saveText":', GDialogs[0]) > 0));
   finally
     Op.Free;
   end;
@@ -279,6 +281,7 @@ begin
     GScriptControl := 'trust';
     GScriptValues := '{}';
     Assert.IsTrue(P.TrustHostKey(S, 'abcDEF123', False, Op));
+    Assert.IsTrue(Pos('"kind":"fingerprint-confirmation"', GDialogs[0]) > 0);
     Assert.IsTrue(Pos('SHA256:abcDEF123', GDialogs[0]) > 0, 'the fingerprint is shown');
     GScriptControl := 'cancel';
     Assert.IsFalse(P.TrustHostKey(S, 'abcDEF123', True, Op));
@@ -286,6 +289,19 @@ begin
   finally
     Op.Free;
   end;
+end;
+
+procedure TTestNetUi.TestPermissionsPromptUsesCompactInputWithJobContext;
+begin
+  GPanelJson := '{"active":"right","right":{"selected":["net://Box/test.txt"]}}';
+  GScriptControl := 'cancel';
+  GScriptValues := '{}';
+  ShowChangePermissions;
+  Assert.AreEqual(1, GDialogs.Count);
+  Assert.IsTrue(Pos('"kind":"text-input"', GDialogs[0]) > 0);
+  Assert.IsTrue(Pos('"layout":"compact"', GDialogs[0]) > 0);
+  Assert.IsTrue(Pos('"id":"mode"', GDialogs[0]) > 0);
+  Assert.IsTrue(GAnswerData <> nil);
 end;
 
 procedure TTestNetUi.TestBusyHostIsRetriedUntilTheDialogOpens;

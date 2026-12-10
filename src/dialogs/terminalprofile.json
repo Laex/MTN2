@@ -2,8 +2,8 @@
   "type": "dialog",
   "version": "2.0",
   "title": "New terminal",
-  "width": 48,
-  "height": 18,
+  "width": 60,
+  "height": 20,
   "children": [
     {
       "type": "label",
@@ -23,14 +23,14 @@
       ],
       "col": 1,
       "row": 2,
-      "width": 44,
+      "width": 56,
       "height": 10
     },
     {
       "type": "separator",
       "col": 0,
       "row": 12,
-      "width": 46,
+      "width": 58,
       "height": 1
     },
     {
@@ -38,8 +38,8 @@
       "id": "ok",
       "text": "OK",
       "default": true,
-      "col": 12,
-      "row": 14,
+      "col": 18,
+      "row": 16,
       "width": 10,
       "height": 1
     },
@@ -48,9 +48,27 @@
       "id": "cancel",
       "text": "Cancel",
       "cancel": true,
-      "col": 24,
-      "row": 14,
+      "col": 30,
+      "row": 16,
       "width": 10,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "Ins - copy profile   Del - delete copy",
+      "id": "hint_copy",
+      "col": 1,
+      "row": 13,
+      "width": 56,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "Ctrl+Up/Down - order  F4 - keys  F6 - env",
+      "id": "hint_keys",
+      "col": 1,
+      "row": 14,
+      "width": 56,
       "height": 1
     }
   ]

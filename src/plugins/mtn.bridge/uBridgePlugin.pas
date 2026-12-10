@@ -453,12 +453,14 @@ end;
 procedure ShowMessage(const AText: string);
 var
   Decl: TJSONObject;
-  Kids: TJSONArray;
 begin
-  Decl := DialogHead(Translated('bridge.title', 'Service bridge'), 80, 7, Kids);
+  Decl := TJSONObject.Create;
   try
-    Kids.AddElement(Ctl('label', '', Copy(AText, 1, 76), 2, 1, 76, False, False));
-    Kids.AddElement(Ctl('button', 'ok', Translated('bridge.ok', 'OK'), 34, 4, 12, True, True));
+    Decl.AddPair('type', 'standard-dialog');
+    Decl.AddPair('kind', 'message');
+    Decl.AddPair('title', Translated('bridge.title', 'Service bridge'));
+    Decl.AddPair('message', Copy(AText, 1, 76));
+    Decl.AddPair('okText', Translated('bridge.ok', 'OK'));
     ShowJson(Decl.ToJSON, OnMessageAnswer, nil);
   finally
     Decl.Free;
@@ -491,12 +493,10 @@ end;
 procedure ShowConsent(const AServer: TBridgeServerConfig; AOnAnswer: THostDialogCommandCallback);
 var
   Decl: TJSONObject;
-  Kids: TJSONArray;
-  Lines: TArray<string>;
-  Row, I: Integer;
+  Details: TJSONArray;
+  Line: string;
   Title, Text: string;
 begin
-  Lines := WrapLines(BridgeCommandText(AServer).Split([sLineBreak, #10]), cConsentWrap);
   if AServer.Transport = btHttp then
   begin
     Title := Translated('bridge.consent.titleHttp', 'Contact this address?');
@@ -509,17 +509,19 @@ begin
     Text := Translated('bridge.consent.text',
       'The plugin is about to start this program for server "');
   end;
-  Decl := DialogHead(Title, 76, 9 + Length(Lines), Kids);
+  Decl := TJSONObject.Create;
   try
-    Kids.AddElement(Ctl('label', '', Text + AServer.Name + '":', 2, 1, 72, False, False));
-    Row := 3;
-    for I := 0 to High(Lines) do
-    begin
-      Kids.AddElement(Ctl('label', '', Lines[I], 4, Row, 70, False, False));
-      Inc(Row);
-    end;
-    Kids.AddElement(Ctl('button', 'ok', Translated('bridge.consent.allow', 'Allow'), 22, Row + 1, 14, False, False));
-    Kids.AddElement(Ctl('button', 'cancel', Translated('bridge.consent.deny', 'Do not allow'), 38, Row + 1, 16, True, True));
+    Decl.AddPair('type', 'standard-dialog');
+    Decl.AddPair('kind', 'confirmation');
+    Decl.AddPair('title', Title);
+    Decl.AddPair('message', Text + AServer.Name + '":');
+    Decl.AddPair('okText', Translated('bridge.consent.allow', 'Allow'));
+    Decl.AddPair('cancelText', Translated('bridge.consent.deny', 'Do not allow'));
+    Decl.AddPair('cancelDefault', TJSONBool.Create(True));
+    Details := TJSONArray.Create;
+    Decl.AddPair('details', Details);
+    for Line in WrapLines(BridgeCommandText(AServer).Split([sLineBreak, #10]), cConsentWrap) do
+      Details.Add(Line);
     ShowJson(Decl.ToJSON, AOnAnswer, nil);
   finally
     Decl.Free;

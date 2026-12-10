@@ -101,45 +101,18 @@ end;
 
 procedure ShowResult(const AStatus: string);
 var
-  Decl: TJSONObject;
-  Kids, Items: TJSONArray;
-  List: TJSONObject;
-  Line: string;
-  X: Integer;
+  Lines: TArray<string>;
+  SaveText: string;
 begin
-  Decl := NewDialog(GTitle, 78, 22, Kids);
-  try
-    AddControl(Kids, 'label', 'status', AStatus, 1, 0, 74, 1);
-    List := TJSONObject.Create;
-    List.AddPair('type', 'list');
-    List.AddPair('id', 'lines');
-    List.AddPair('selected', TJSONNumber.Create(0));
-    Items := TJSONArray.Create;
-    for Line in GLines do
-      Items.Add(Line);
-    if Items.Count = 0 then
-      Items.Add(Tr('msg.none', '(none)'));
-    List.AddPair('items', Items);
-    List.AddPair('col', TJSONNumber.Create(1));
-    List.AddPair('row', TJSONNumber.Create(2));
-    List.AddPair('width', TJSONNumber.Create(74));
-    List.AddPair('height', TJSONNumber.Create(14));
-    Kids.AddElement(List);
-    AddControl(Kids, 'separator', '', '', 0, 16, 76, 1);
-    X := 15;
-    AddControl(Kids, 'button', 'copy', Tr('dlg.copy', '&Copy'), X, 18, 14, 1);
-    if not GVerify then
-    begin
-      Inc(X, 16);
-      AddControl(Kids, 'button', 'save', Tr('dlg.save', '&Save'), X, 18, 14, 1);
-    end;
-    Inc(X, 16);
-    AddControl(Kids, 'button', 'close', Tr('dlg.close', 'Close'), X, 18, 14, 1, True, True);
-    if not ShowDeclaration(Decl, @OnResultDialog) then
-      Notice(Tr('msg.noDialog', 'The dialog cannot be shown now.'), 1);
-  finally
-    Decl.Free;
-  end;
+  Lines := GLines;
+  if Length(Lines) = 0 then
+    Lines := [Tr('msg.none', '(none)')];
+  SaveText := '';
+  if not GVerify then
+    SaveText := Tr('dlg.save', '&Save');
+  if not ShowResultList(GTitle, AStatus, Lines, Tr('dlg.close', 'Close'),
+    @OnResultDialog, Tr('dlg.copy', '&Copy'), SaveText) then
+    Notice(Tr('msg.noDialog', 'The dialog cannot be shown now.'), 1);
 end;
 
 { ---- background job ----------------------------------------------------- }

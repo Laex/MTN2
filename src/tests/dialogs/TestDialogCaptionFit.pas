@@ -19,8 +19,13 @@ type
     [Test] procedure TestCheckboxPushesField;
     [Test] procedure TestPushedFieldsKeepOneColumn;
     [Test] procedure TestFittingDialogUnchanged;
+    [Test] procedure TestSingleFieldDialogsKeepResourceLayouts;
     [Test] procedure TestNoResourceOverflows;
     [Test] procedure TestConsoleProfileCheckboxesFit;
+    [Test] procedure TestConsoleProfileBindsSettings;
+    [Test] procedure TestTerminalProfileKeepsSelectionAndAccents;
+    [Test] procedure TestEnvironmentPickerHasItsOwnLayout;
+    [Test] procedure TestDeleteNameFitsLongFilename;
     [Test] procedure TestLongDropDownItemEndsInEllipsis;
   end;
 
@@ -30,6 +35,28 @@ uses
   System.SysUtils, System.Classes, System.IOUtils,
   uDialogTypes, uDialogBuilders, uDialogJson, uDialogResources, uDialogLocaleLayout, uDialogHost, uStrings,
   System.UITypes, uTerminalTypes;
+
+procedure TTestDialogCaptionFit.TestSingleFieldDialogsKeepResourceLayouts;
+var
+  Expected: TDialogDeclaration;
+begin
+  RequireDialogResource(cResDialogGotoLine, Expected);
+  DialogSetInputValue(Expected, 'line', '37');
+  Assert.AreEqual(DeclarationToJson(Expected), DeclarationToJson(BuildGotoLineDialog(37)));
+
+  RequireDialogResource(cResDialogThemeName, Expected);
+  DialogSetInputValue(Expected, 'name', 'Night');
+  DialogSetLabelText(Expected, 'status', 'A theme with this name already exists.');
+  Assert.AreEqual(DeclarationToJson(Expected),
+    DeclarationToJson(BuildThemeNameDialog('Night', 'A theme with this name already exists.')));
+
+  RequireDialogResource(cResDialogSettingsFile, Expected);
+  DialogSetTitle(Expected, 'Import settings');
+  DialogSetLabelText(Expected, 'prompt', 'Read settings from:');
+  DialogSetInputValue(Expected, 'name', 'settings.json');
+  Assert.AreEqual(DeclarationToJson(Expected),
+    DeclarationToJson(BuildSettingsFileDialog('Import settings', 'Read settings from:', 'settings.json')));
+end;
 
 function Ctl(const AKind: TDialogControlKind; const AId, AText: string;
   ACol, ARow, AW: Integer): TDialogControl;
@@ -184,6 +211,87 @@ begin
   finally
     SetLocale('');
   end;
+end;
+
+procedure TTestDialogCaptionFit.TestConsoleProfileBindsSettings;
+var
+  D: TDialogDeclaration;
+  Profiles: TDialogControl;
+begin
+  D := BuildConsoleProfileDialog(['Command Prompt', 'PowerShell'], 1, True, False, True);
+  Profiles := D.Controls[FindControl(D, 'profiles')];
+  Assert.AreEqual('PowerShell', Profiles.Items[Profiles.SelectedIndex]);
+  Assert.IsTrue(D.Controls[FindControl(D, 'start_on_launch')].Checked);
+  Assert.IsFalse(D.Controls[FindControl(D, 'cwd_to_panels')].Checked);
+  Assert.IsTrue(D.Controls[FindControl(D, 'programs_in_terminal')].Checked);
+end;
+
+procedure TTestDialogCaptionFit.TestTerminalProfileKeepsSelectionAndAccents;
+var
+  D: TDialogDeclaration;
+  Profiles: TDialogControl;
+  Accent: TListAccent;
+begin
+  Accent.Item := 1;
+  Accent.Col := 4;
+  Accent.Len := 2;
+  D := BuildTerminalProfileDialog(['Command Prompt', 'PowerShell'], 1, [Accent]);
+  Profiles := D.Controls[FindControl(D, 'profiles')];
+  Assert.AreEqual('PowerShell', Profiles.Items[Profiles.SelectedIndex]);
+  Assert.AreEqual<NativeInt>(1, Length(Profiles.ItemAccents));
+  Assert.AreEqual(Accent.Item, Profiles.ItemAccents[0].Item);
+  Assert.AreEqual(Accent.Col, Profiles.ItemAccents[0].Col);
+  Assert.AreEqual(Accent.Len, Profiles.ItemAccents[0].Len);
+  Assert.IsTrue(FindControl(D, 'hint_copy') >= 0);
+  Assert.IsTrue(FindControl(D, 'hint_keys') >= 0);
+end;
+
+procedure TTestDialogCaptionFit.TestEnvironmentPickerHasItsOwnLayout;
+var
+  D: TDialogDeclaration;
+  Profiles: TDialogControl;
+begin
+  D := BuildTerminalEnvDialog(['(none)', 'Development'], 1);
+  Profiles := D.Controls[FindControl(D, 'profiles')];
+  Assert.AreEqual('Development', Profiles.Items[Profiles.SelectedIndex]);
+  Assert.AreEqual<Integer>(18, D.Height);
+  Assert.AreEqual(-1, FindControl(D, 'hint_copy'));
+  Assert.AreEqual(-1, FindControl(D, 'start_on_launch'));
+end;
+
+procedure TTestDialogCaptionFit.TestDeleteNameFitsLongFilename;
+var
+  ShortDecl, LongDecl: TDialogDeclaration;
+  NameLabel, Button, ShortButton: TDialogControl;
+  First, Last, Expected: string;
+begin
+  First := StringOfChar('a', 43);
+  Last := StringOfChar('z', 39) + '.txt';
+  Expected := First + '...' + Last;
+  ShortDecl := BuildDeleteNameDialog('Delete', 'Delete file', 'report.txt',
+    'This operation cannot be undone.', 'Delete');
+  LongDecl := BuildDeleteNameDialog('Delete', 'Delete file',
+    First + StringOfChar('b', 10) + Last, 'This operation cannot be undone.',
+    'Delete permanently', True);
+
+  NameLabel := LongDecl.Controls[FindControl(LongDecl, 'name')];
+  Assert.AreEqual(Expected, NameLabel.Text);
+  Assert.IsTrue(NameLabel.Accent);
+  Assert.AreEqual<Integer>(Length(Expected) + 4, LongDecl.Width);
+  Assert.AreEqual<Integer>(Length(Expected), NameLabel.BoxW);
+  Assert.AreEqual(1, NameLabel.Col);
+  Assert.AreEqual<Integer>(ShortDecl.Height, LongDecl.Height);
+  Assert.IsTrue(LongDecl.IsWarning);
+  Assert.IsFalse(ShortDecl.IsWarning);
+
+  Button := LongDecl.Controls[FindControl(LongDecl, 'ok')];
+  ShortButton := ShortDecl.Controls[FindControl(ShortDecl, 'ok')];
+  Assert.AreEqual('Delete permanently', Button.Text);
+  Assert.IsTrue(Button.IsDefault);
+  Assert.AreEqual(ShortButton.Row, Button.Row);
+  Assert.AreEqual(ShortButton.Col + (LongDecl.Width - ShortDecl.Width) div 2,
+    Button.Col);
+  Assert.IsTrue(LongDecl.Controls[FindControl(LongDecl, 'cancel')].IsCancel);
 end;
 
 procedure TTestDialogCaptionFit.TestLongDropDownItemEndsInEllipsis;

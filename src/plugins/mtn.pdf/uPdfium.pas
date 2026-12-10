@@ -102,7 +102,8 @@ function ModuleDir: string;
 var
   Buf: array[0..MAX_PATH] of Char;
 begin
-  GetModuleFileName(HInstance, Buf, Length(Buf));
+  if GetModuleFileName(HInstance, Buf, Length(Buf)) = 0 then
+    Exit('');
   Result := ExtractFilePath(string(PChar(@Buf[0])));
 end;
 {$ELSE}

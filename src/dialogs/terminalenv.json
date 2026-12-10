@@ -1,0 +1,57 @@
+﻿{
+  "type": "dialog",
+  "version": "2.0",
+  "title": "Environment profile",
+  "width": 48,
+  "height": 18,
+  "children": [
+    {
+      "type": "label",
+      "text": "Select shell profile:",
+      "id": "lbl_prompt",
+      "col": 1,
+      "row": 0,
+      "width": 44,
+      "height": 1
+    },
+    {
+      "type": "list",
+      "id": "profiles",
+      "selected": 0,
+      "items": [
+        "(none)"
+      ],
+      "col": 1,
+      "row": 2,
+      "width": 44,
+      "height": 10
+    },
+    {
+      "type": "separator",
+      "col": 0,
+      "row": 12,
+      "width": 46,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "ok",
+      "text": "OK",
+      "default": true,
+      "col": 12,
+      "row": 14,
+      "width": 10,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "cancel",
+      "text": "Cancel",
+      "cancel": true,
+      "col": 24,
+      "row": 14,
+      "width": 10,
+      "height": 1
+    }
+  ]
+}

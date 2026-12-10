@@ -21,7 +21,22 @@ function BuildDeleteDialog(const ATitle, AMessage, AOkText: string;
 function BuildDeleteNameDialog(const ATitle, APrefix, AName, ASuffix, AOkText: string;
   AWarning: Boolean = False): TDialogDeclaration;
 function BuildHelpDialog: TDialogDeclaration;
-function BuildInputDialog(const ATitle, APrompt, AValue: string): TDialogDeclaration;
+type
+  TInputDialogLayout = (idlStandard, idlGotoLine, idlThemeName, idlSettingsFile, idlCompact);
+
+  TInputDialogOptions = record
+    Layout: TInputDialogLayout;
+    FieldId: string;
+    Detail: string;
+    Status: string;
+    MinFieldWidth: Integer;
+    OverrideButtonCaptions: Boolean;
+    OkText, CancelText: string;
+  end;
+
+function BuildInputDialog(const ATitle, APrompt, AValue: string): TDialogDeclaration; overload;
+function BuildInputDialog(const ATitle, AValue: string; const APromptLines: array of string;
+  const AOptions: TInputDialogOptions): TDialogDeclaration; overload;
 /// <summary>Panel filter: AItems are the ready-made filters (the first one
 /// is "no filter"), ACurrentMask goes into the custom mask line.</summary>
 function BuildPanelFilterDialog(const AItems: TArray<string>;
@@ -62,6 +77,7 @@ function BuildCopyMoveDialog(const ATitle, APrompt, ADestPath: string;
 function BuildPackDialog(const ATitle, APrompt, ADestPath: string;
   ATypeIndex: Integer): TDialogDeclaration;
 function BuildGotoLineDialog(ALine: Integer): TDialogDeclaration;
+function BuildThemeNameDialog(const AName, AStatus: string): TDialogDeclaration;
 function BuildEncodingDialog(ACurrent: string): TDialogDeclaration;
 /// <summary>F7 in the editor and viewer: the text to find, its search options
 /// (case, whole words, regular expression, reverse direction) and the Word /
@@ -360,8 +376,8 @@ begin
         Result.Width - 4, 1);
 end;
 
-function BuildDeleteDialog(const ATitle, AMessage, AOkText: string;
-  AWarning: Boolean): TDialogDeclaration;
+procedure SetDeleteDialogText(var ADecl: TDialogDeclaration;
+  const ATitle, AMessage, AOkText: string; AWarning: Boolean);
 var
   OkCaption: string;
 begin
@@ -369,11 +385,17 @@ begin
     OkCaption := AOkText
   else
     OkCaption := T('ui.delete.okDefault', 'Delete');
+  DialogSetTitle(ADecl, ATitle);
+  DialogSetLabelText(ADecl, 'message', AMessage);
+  DialogSetButtonText(ADecl, cDlgCmdOk, OkCaption);
+  ADecl.IsWarning := AWarning;
+end;
+
+function BuildDeleteDialog(const ATitle, AMessage, AOkText: string;
+  AWarning: Boolean): TDialogDeclaration;
+begin
   RequireDialogResource(cResDialogDelete, Result);
-  DialogSetTitle(Result, ATitle);
-  DialogSetLabelText(Result, 'message', AMessage);
-  DialogSetButtonText(Result, cDlgCmdOk, OkCaption);
-  Result.IsWarning := AWarning;
+  SetDeleteDialogText(Result, ATitle, AMessage, AOkText, AWarning);
 end;
 
 function BuildDeleteNameDialog(const ATitle, APrefix, AName, ASuffix, AOkText: string;
@@ -381,36 +403,33 @@ function BuildDeleteNameDialog(const ATitle, APrefix, AName, ASuffix, AOkText: s
 const
   cMaxName = 90;
 var
-  I, N, Delta, TextW: Integer;
+  I, Delta, TextW: Integer;
   Name: string;
 begin
-  Result := BuildDeleteDialog(ATitle, APrefix, AOkText, AWarning);
+  RequireDialogResource(cResDialogDeleteName, Result);
+  SetDeleteDialogText(Result, ATitle, APrefix, AOkText, AWarning);
+  DialogSetLabelText(Result, 'suffix', ASuffix);
   Name := AName;
   if Length(Name) > cMaxName then
     Name := Copy(Name, 1, (cMaxName - 3) div 2) + '...' +
       Copy(Name, Length(Name) - (cMaxName - 3) div 2 + 1, MaxInt);
+  DialogSetLabelText(Result, 'name', Name);
   TextW := Max(Length(APrefix), Max(Length(Name), Length(ASuffix)));
   Delta := Max(0, TextW + 4 - Result.Width);
-  Result.Width := Result.Width + Delta;
-  Result.Height := Result.Height + 2;
+  Inc(Result.Width, Delta);
   for I := 0 to High(Result.Controls) do
     case Result.Controls[I].Kind of
       dckLabel:
-        Result.Controls[I].BoxW := Result.Width - 4;
-      dckButton:
+        if Result.Controls[I].Id = 'name' then
         begin
-          Inc(Result.Controls[I].Row, 2);
-          Inc(Result.Controls[I].Col, Delta div 2);
-        end;
+          Result.Controls[I].Col := Max(1, (Result.Width - 2 - Length(Name)) div 2);
+          Result.Controls[I].BoxW := Min(Length(Name), Result.Width - 4);
+        end
+        else
+          Inc(Result.Controls[I].BoxW, Delta);
+      dckButton:
+        Inc(Result.Controls[I].Col, Delta div 2);
     end;
-  N := Length(Result.Controls);
-  SetLength(Result.Controls, N + 2);
-  // The client area is two cells narrower than the frame.
-  Result.Controls[N] := WithControlBox(MakeLabel(Name, 'name'),
-    Max(1, (Result.Width - 2 - Length(Name)) div 2), 2, Min(Length(Name), Result.Width - 4), 1);
-  Result.Controls[N].Accent := True;
-  Result.Controls[N + 1] := WithControlBox(MakeLabel(ASuffix, 'suffix'), 1, 3,
-    Result.Width - 4, 1);
 end;
 
 function BuildHelpDialog: TDialogDeclaration;
@@ -420,10 +439,101 @@ end;
 
 function BuildInputDialog(const ATitle, APrompt, AValue: string): TDialogDeclaration;
 begin
-  RequireDialogResource(cResDialogInput, Result);
-  DialogSetTitle(Result, ATitle);
-  DialogSetLabelText(Result, 'prompt', APrompt);
-  DialogSetInputValue(Result, 'name', AValue);
+  Result := BuildInputDialog(ATitle, AValue, [APrompt], Default(TInputDialogOptions));
+end;
+
+function InputDialogTemplate(ALayout: TInputDialogLayout;
+  const APromptLines: array of string): TDialogDeclaration;
+var
+  PromptWidth: Integer;
+begin
+  case ALayout of
+    idlGotoLine: RequireDialogResource(cResDialogGotoLine, Result);
+    idlThemeName: RequireDialogResource(cResDialogThemeName, Result);
+    idlSettingsFile: RequireDialogResource(cResDialogSettingsFile, Result);
+    idlCompact:
+      begin
+        Result := Default(TDialogDeclaration);
+        Result.Version := cDialogProtocolV2;
+        Result.Width := 56;
+        Result.Height := 9;
+        PromptWidth := 1;
+        if Length(APromptLines) > 0 then
+          PromptWidth := Length(APromptLines[0]) + 1;
+        Result.Controls := [
+          WithControlBox(MakeLabel('', 'prompt'), 2, 1, PromptWidth, 1),
+          WithControlBox(MakeInput('name', ''), 2, 2, 12, 1),
+          WithControlBox(MakeButton(cDlgCmdOk, 'OK', True), 12, 5, 12, 1),
+          WithControlBox(MakeButton(cDlgCmdCancel, 'Cancel', False, True), 28, 5, 12, 1)];
+      end;
+  else
+    RequireDialogResource(cResDialogInput, Result);
+  end;
+end;
+
+function BuildInputDialog(const ATitle, AValue: string; const APromptLines: array of string;
+  const AOptions: TInputDialogOptions): TDialogDeclaration;
+var
+  I, ExtraRows, PromptCol, PromptWidth, ControlCount: Integer;
+  DetailRow, DetailRows, WidthDelta: Integer;
+begin
+  Result := InputDialogTemplate(AOptions.Layout, APromptLines);
+  if not (AOptions.Layout in [idlGotoLine, idlThemeName]) then
+    DialogSetTitle(Result, ATitle);
+  if Length(APromptLines) > 0 then
+    DialogSetLabelText(Result, 'prompt', APromptLines[0]);
+  if AOptions.Status <> '' then
+    DialogSetLabelText(Result, 'status', AOptions.Status);
+  ExtraRows := Max(0, High(APromptLines));
+  DetailRows := 2 * Ord(AOptions.Detail <> '');
+  DetailRow := 0;
+  WidthDelta := 0;
+  PromptCol := 1;
+  PromptWidth := Result.Width - 4;
+  for I := 0 to High(Result.Controls) do
+    if Result.Controls[I].Id = 'prompt' then
+    begin
+      PromptCol := Result.Controls[I].Col;
+      PromptWidth := Result.Controls[I].BoxW;
+    end
+    else
+    begin
+      Inc(Result.Controls[I].Row, ExtraRows);
+      if Result.Controls[I].Kind = dckInput then
+      begin
+        DialogSetInputValue(Result, Result.Controls[I].Id, AValue);
+        if AOptions.FieldId <> '' then
+          Result.Controls[I].Id := AOptions.FieldId;
+        DetailRow := Result.Controls[I].Row + 2;
+        if Result.Controls[I].BoxW < AOptions.MinFieldWidth then
+        begin
+          WidthDelta := AOptions.MinFieldWidth - Result.Controls[I].BoxW;
+          Result.Controls[I].BoxW := AOptions.MinFieldWidth;
+        end;
+      end
+      else if Result.Controls[I].Kind = dckButton then
+        Inc(Result.Controls[I].Row, DetailRows);
+    end;
+  // Keep the template's right inset when widening the input.
+  Inc(Result.Width, WidthDelta);
+  Inc(PromptWidth, WidthDelta);
+  for I := 0 to High(Result.Controls) do
+    if Result.Controls[I].Kind = dckLabel then
+      Inc(Result.Controls[I].BoxW, WidthDelta);
+  Inc(Result.Height, ExtraRows + DetailRows);
+  ControlCount := Length(Result.Controls);
+  SetLength(Result.Controls, ControlCount + ExtraRows + Ord(AOptions.Detail <> ''));
+  for I := 1 to ExtraRows do
+    Result.Controls[ControlCount + I - 1] :=
+      WithControlBox(MakeLabel(APromptLines[I]), PromptCol, I, PromptWidth, 1);
+  if AOptions.Detail <> '' then
+    Result.Controls[High(Result.Controls)] :=
+      WithControlBox(MakeLabel(AOptions.Detail), PromptCol, DetailRow, PromptWidth, 1);
+  if AOptions.OverrideButtonCaptions then
+  begin
+    DialogSetButtonText(Result, cDlgCmdOk, AOptions.OkText);
+    DialogSetButtonText(Result, cDlgCmdCancel, AOptions.CancelText);
+  end;
 end;
 
 function BuildSelectMaskDialog(const ATitle, APrompt, AValue: string;
@@ -588,9 +698,22 @@ begin
 end;
 
 function BuildGotoLineDialog(ALine: Integer): TDialogDeclaration;
+var
+  Options: TInputDialogOptions;
 begin
-  RequireDialogResource(cResDialogGotoLine, Result);
-  DialogSetInputValue(Result, 'line', IntToStr(ALine));
+  Options := Default(TInputDialogOptions);
+  Options.Layout := idlGotoLine;
+  Result := BuildInputDialog('', IntToStr(ALine), [], Options);
+end;
+
+function BuildThemeNameDialog(const AName, AStatus: string): TDialogDeclaration;
+var
+  Options: TInputDialogOptions;
+begin
+  Options := Default(TInputDialogOptions);
+  Options.Layout := idlThemeName;
+  Options.Status := AStatus;
+  Result := BuildInputDialog('', AName, [], Options);
 end;
 
 function BuildEncodingDialog(ACurrent: string): TDialogDeclaration;
@@ -1186,11 +1309,12 @@ begin
 end;
 
 function BuildSettingsFileDialog(const ATitle, APrompt, APath: string): TDialogDeclaration;
+var
+  Options: TInputDialogOptions;
 begin
-  RequireDialogResource(cResDialogSettingsFile, Result);
-  DialogSetTitle(Result, ATitle);
-  DialogSetLabelText(Result, 'prompt', APrompt);
-  DialogSetInputValue(Result, 'name', APath);
+  Options := Default(TInputDialogOptions);
+  Options.Layout := idlSettingsFile;
+  Result := BuildInputDialog(ATitle, APath, [APrompt], Options);
 end;
 
 function BuildExternalToolsDialog(const AViewer, AEditor: string): TDialogDeclaration;
@@ -1251,110 +1375,30 @@ begin
   DialogFillList(Result, 'language', ALanguageNames, ALanguageIndex, 'English');
 end;
 
-function BuildShellProfileListDialog(const ATitle: string;
-  const ATitles: TArray<string>; ASelectedIndex: Integer): TDialogDeclaration;
-begin
-  RequireDialogResource(cResDialogTerminalProfile, Result);
-  DialogSetTitle(Result, ATitle);
-  DialogFillList(Result, 'profiles', ATitles, ASelectedIndex, '(none)');
-end;
-
 function BuildTerminalEnvDialog(const AItems: TArray<string>;
   ASelectedIndex: Integer): TDialogDeclaration;
 begin
-  Result := BuildShellProfileListDialog(T('ui.terminalEnv.title', 'Environment profile'),
-    AItems, ASelectedIndex);
-end;
-
-// Wider than the shared resource so the key mode at the end of a row is never
-// cut: the list and the rule grow, the buttons keep to the middle.
-procedure WidenShellProfileDialog(var ADecl: TDialogDeclaration; AExtra: Integer);
-var
-  I: Integer;
-begin
-  ADecl.Width := ADecl.Width + AExtra;
-  for I := 0 to High(ADecl.Controls) do
-    case ADecl.Controls[I].Kind of
-      dckList:
-        Inc(ADecl.Controls[I].BoxW, AExtra);
-      dckLabel:
-        if IsHRuleText(ADecl.Controls[I].Text) then
-          ADecl.Controls[I] := WithControlBox(
-            MakeHRule(ADecl.Controls[I].BoxW + AExtra),
-            ADecl.Controls[I].Col, ADecl.Controls[I].Row,
-            ADecl.Controls[I].BoxW + AExtra, 1);
-      dckButton:
-        Inc(ADecl.Controls[I].Col, AExtra div 2);
-    end;
+  RequireDialogResource(cResDialogTerminalEnv, Result);
+  DialogFillList(Result, 'profiles', AItems, ASelectedIndex, '(none)');
 end;
 
 function BuildTerminalProfileDialog(const ATitles: TArray<string>;
   ASelectedIndex: Integer; const AAccents: TArray<TListAccent>): TDialogDeclaration;
-const
-  cExtraWidth = 12;
-var
-  I, N: Integer;
 begin
-  Result := BuildShellProfileListDialog(
-    T('ui.terminalProfile.title', 'New terminal'), ATitles, ASelectedIndex);
-  // Two hint rows under the rule, the buttons move down for them.
-  WidenShellProfileDialog(Result, cExtraWidth);
-  Result.Height := Result.Height + 2;
-  for I := 0 to High(Result.Controls) do
-    if Result.Controls[I].Kind = dckButton then
-      Inc(Result.Controls[I].Row, 2);
+  RequireDialogResource(cResDialogTerminalProfile, Result);
+  DialogFillList(Result, 'profiles', ATitles, ASelectedIndex, '(none)');
   DialogSetListAccents(Result, 'profiles', AAccents);
-  N := Length(Result.Controls);
-  SetLength(Result.Controls, N + 2);
-  Result.Controls[N] := WithControlBox(
-    MakeLabel(T('ui.terminalProfile.hint1', 'Ins - copy profile   Del - delete copy')),
-    1, 13, Result.Width - 4, 1);
-  Result.Controls[N + 1] := WithControlBox(
-    MakeLabel(T('ui.terminalProfile.hint2', 'Ctrl+Up/Down - order  F4 - keys  F6 - env')),
-    1, 14, Result.Width - 4, 1);
-  FitDialogCaptions(Result);
 end;
 
 function BuildConsoleProfileDialog(const ATitles: TArray<string>;
   ASelectedIndex: Integer; AStartOnLaunch, ACwdToPanels,
   AProgramsInTerminal: Boolean): TDialogDeclaration;
-var
-  I, N, ButtonRow: Integer;
 begin
-  Result := BuildShellProfileListDialog(
-    T('ui.consoleProfile.title', 'Background console'), ATitles, ASelectedIndex);
-  WidenShellProfileDialog(Result, 12);
-  // Three checkboxes take the rows under the profile list that hold the rule
-  // and the empty row above the buttons; the rule and the buttons move four
-  // rows down. The shared terminal-profile resource has no room for it, so
-  // only this dialog grows.
-  ButtonRow := 0;
-  for I := 0 to High(Result.Controls) do
-    if Result.Controls[I].Kind = dckButton then
-      ButtonRow := Max(ButtonRow, Result.Controls[I].Row);
-  Result.Height := Result.Height + 4;
-  for I := 0 to High(Result.Controls) do
-    if Result.Controls[I].Row >= ButtonRow - 2 then
-      Inc(Result.Controls[I].Row, 4);
-  N := Length(Result.Controls);
-  SetLength(Result.Controls, N + 3);
-  Result.Controls[N] := WithControlBox(
-    MakeCheckbox('start_on_launch',
-      T('ui.consoleProfile.startOnLaunch', '&Start shell at program launch'),
-      AStartOnLaunch),
-    1, ButtonRow - 2, Result.Width - 4, 1);
-  Result.Controls[N + 1] := WithControlBox(
-    MakeCheckbox('cwd_to_panels',
-      T('ui.consoleProfile.cwdToPanels', '&Panel follows the console folder after commands'),
-      ACwdToPanels),
-    1, ButtonRow - 1, Result.Width - 4, 1);
-  Result.Controls[N + 2] := WithControlBox(
-    MakeCheckbox('programs_in_terminal',
-      T('ui.consoleProfile.programsInTerminal', '&Run programs from the panels in a terminal tab'),
-      AProgramsInTerminal),
-    1, ButtonRow, Result.Width - 4, 1);
-  // The checkbox captions are set here, after the resource was fitted.
-  FitDialogCaptions(Result);
+  RequireDialogResource(cResDialogConsoleProfile, Result);
+  DialogFillList(Result, 'profiles', ATitles, ASelectedIndex, '(none)');
+  DialogSetCheckbox(Result, 'start_on_launch', AStartOnLaunch);
+  DialogSetCheckbox(Result, 'cwd_to_panels', ACwdToPanels);
+  DialogSetCheckbox(Result, 'programs_in_terminal', AProgramsInTerminal);
 end;
 
 function BuildPluginListDialog(const AItems: TArray<string>;

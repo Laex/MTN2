@@ -228,6 +228,16 @@
       "ok": "Удалить",
       "cancel": "Отмена"
     },
+    "DIALOG_DELETENAME": {
+      "background": "&В фоне",
+      "ok": "Удалить",
+      "cancel": "Отмена"
+    },
+    "DIALOG_CHECKBOXSETTINGS": {
+      "$title": "Настройки",
+      "ok": "Удалить",
+      "cancel": "Отмена"
+    },
     "DIALOG_DELETEERROR": {
       "$title": "Ошибка",
       "delete": "Удалить",
@@ -868,10 +878,27 @@
       "sshHotkeys": "Ins Добавить  F2 Правка  Del Удалить  Enter Оболочка"
     },
     "DIALOG_TERMINALPROFILE": {
-      "lbl_prompt": "Выберите профиль оболочки:",
       "$title": "Новый терминал",
       "ok": "ОК",
-      "cancel": "Отмена"
+      "cancel": "Отмена",
+      "lbl_prompt": "Выберите профиль оболочки:",
+      "hint_copy": "Ins - копия профиля   Del - удалить копию",
+      "hint_keys": "Ctrl+Вверх/Вниз - порядок  F4 - клавиши  F6 - среда"
+    },
+    "DIALOG_CONSOLEPROFILE": {
+      "$title": "Фоновая консоль",
+      "ok": "ОК",
+      "cancel": "Отмена",
+      "lbl_prompt": "Выберите профиль оболочки:",
+      "start_on_launch": "&Запускать оболочку при старте программы",
+      "cwd_to_panels": "&Панель следует за папкой консоли после команд",
+      "programs_in_terminal": "Программы из панелей – во вкладке-&терминале"
+    },
+    "DIALOG_TERMINALENV": {
+      "$title": "Профиль окружения",
+      "ok": "ОК",
+      "cancel": "Отмена",
+      "lbl_prompt": "Выберите профиль оболочки:"
     },
     "DIALOG_THEME": {
       "$title": "Тема",

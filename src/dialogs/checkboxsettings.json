@@ -1,0 +1,48 @@
+{
+  "type": "dialog",
+  "version": "2.0",
+  "title": "Settings",
+  "width": 72,
+  "height": 10,
+  "children": [
+    {
+      "type": "label",
+      "id": "description",
+      "text": "Choose which options to enable:",
+      "col": 2,
+      "row": 1,
+      "width": 66,
+      "height": 1
+    },
+    {
+      "type": "checkbox",
+      "id": "option",
+      "text": "&Enable option",
+      "checked": false,
+      "col": 3,
+      "row": 3,
+      "width": 66,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "ok",
+      "text": "OK",
+      "default": true,
+      "col": 22,
+      "row": 6,
+      "width": 12,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "cancel",
+      "text": "Cancel",
+      "cancel": true,
+      "col": 37,
+      "row": 6,
+      "width": 12,
+      "height": 1
+    }
+  ]
+}

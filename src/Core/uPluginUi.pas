@@ -51,7 +51,8 @@ procedure SetPluginDialogHost(const AHost: TPluginDialogHost);
 procedure SetPluginLiveDialogHost(const AHost: TPluginLiveDialogHost);
 
 /// <summary>Shows a plugin dialog. ADeclJson is either the declaration itself
-/// (starts with an opening brace) or the bare name of a file in the plugin's
+/// or a standard-dialog request (both start with an opening brace), or the
+/// bare name of a file in the plugin's
 /// own folder, plugins\&lt;id&gt;\dialogs\&lt;name&gt;.json. False when the JSON is not
 /// a valid dialog declaration, the named file is missing, there is no host
 /// window, or the host cannot show a dialog now. AOnCommand runs at most once,
@@ -78,7 +79,7 @@ procedure PluginUiUnregister(const APluginId: string);
 implementation
 
 uses
-  uDialogJson, uDialogResources, uDialogLocaleLayout;
+  System.JSON, System.Math, uDialogJson, uDialogResources, uDialogLocaleLayout, uDialogBuilders, uStrings;
 
 const
   cMaxDeclarationChars = 256 * 1024;
@@ -110,6 +111,489 @@ begin
   GHelpResolver := AResolver;
 end;
 
+function TryBuildCheckboxSettings(ARequest: TJSONObject;
+  out ADecl: TDialogDeclaration): Boolean;
+const
+  cMaxOptions = 15;
+var
+  LayoutJson, Id, Caption, Description: string;
+  Options: TJSONArray;
+  Option: TJSONObject;
+  Checked: TJSONValue;
+  Ids: TDictionary<string, Byte>;
+  I, ExtraRows: Integer;
+  Template: TArray<TDialogControl>;
+  TemplateControl, Control, Checkbox: TDialogControl;
+  Controls: TList<TDialogControl>;
+begin
+  Result := False;
+  if not (ARequest.Values['options'] is TJSONArray) then
+    Exit;
+  Options := TJSONArray(ARequest.Values['options']);
+  if (Options.Count < 1) or (Options.Count > cMaxOptions) then
+    Exit;
+  if not TryLoadDialogResourceJson(cResDialogCheckboxSettings, LayoutJson) or
+     not TryParseDialogJson(LayoutJson, ADecl) then
+    Exit;
+
+  Template := ADecl.Controls;
+  Checkbox := Default(TDialogControl);
+  for Control in Template do
+    if Control.Kind = dckCheckbox then
+    begin
+      Checkbox := Control;
+      Break;
+    end;
+  if Checkbox.BoxH < 1 then
+    Exit;
+  Description := ARequest.GetValue<string>('description', '');
+  ExtraRows := (Options.Count - 1) * Checkbox.BoxH - Ord(Description = '');
+
+  Ids := TDictionary<string, Byte>.Create;
+  Controls := TList<TDialogControl>.Create;
+  try
+    Ids.Add(cDlgCmdOk, 0);
+    Ids.Add(cDlgCmdCancel, 0);
+    ADecl.Title := ARequest.GetValue<string>('title',
+      TDialog(cResDialogCheckboxSettings, '', ADecl.Title));
+    Inc(ADecl.Height, ExtraRows);
+    for TemplateControl in Template do
+    begin
+      Control := TemplateControl;
+      case Control.Kind of
+        dckLabel:
+          begin
+            if Description <> '' then
+            begin
+              Control.Text := Description;
+              Control.Id := '';
+              Controls.Add(Control);
+            end;
+          end;
+        dckCheckbox:
+          for I := 0 to Options.Count - 1 do
+          begin
+            if not (Options.Items[I] is TJSONObject) then
+              Exit;
+            Option := TJSONObject(Options.Items[I]);
+            if not (Option.Values['id'] is TJSONString) or
+               not (Option.Values['text'] is TJSONString) then
+              Exit;
+            Id := Option.Values['id'].Value;
+            Caption := Option.Values['text'].Value;
+            Checked := Option.Values['checked'];
+            if (Id = '') or (Id <> Trim(Id)) or (Trim(Caption) = '') or
+               not (Checked is TJSONBool) or Ids.ContainsKey(LowerCase(Id)) then
+              Exit;
+            Ids.Add(LowerCase(Id), 0);
+            Checkbox.Id := Id;
+            Checkbox.Text := Caption;
+            Checkbox.Checked := TJSONBool(Checked).AsBoolean;
+            Checkbox.Row := Control.Row + I * Control.BoxH - Ord(Description = '');
+            Controls.Add(Checkbox);
+          end;
+        dckButton:
+          begin
+            Inc(Control.Row, ExtraRows);
+            Control.Text := TDialog(cResDialogCheckboxSettings, Control.Id, Control.Text);
+            if Control.Id = cDlgCmdOk then
+              Control.Text := ARequest.GetValue<string>('okText', Control.Text)
+            else if Control.Id = cDlgCmdCancel then
+              Control.Text := ARequest.GetValue<string>('cancelText', Control.Text);
+            Controls.Add(Control);
+          end;
+      else
+        Controls.Add(Control);
+      end;
+    end;
+    ADecl.Controls := Controls.ToArray;
+    Result := True;
+  finally
+    Controls.Free;
+    Ids.Free;
+  end;
+end;
+
+function TryBuildConfirmation(ARequest: TJSONObject;
+  out ADecl: TDialogDeclaration): Boolean;
+var
+  Title, MessageText, Detail: string;
+  Details: TArray<string>;
+  Lines: TJSONValue;
+  Line: TJSONValue;
+  I, OkIndex, CancelIndex: Integer;
+  Control: TDialogControl;
+begin
+  Result := False;
+  MessageText := ARequest.GetValue<string>('message', '');
+  if Trim(MessageText) = '' then
+    Exit;
+  Title := ARequest.GetValue<string>('title', T('dialogs.DIALOG_CONFIRM.$title', 'Confirm'));
+  Detail := ARequest.GetValue<string>('detail', '');
+  Lines := ARequest.GetValue('details');
+  if Lines <> nil then
+  begin
+    if not (Lines is TJSONArray) then
+      Exit;
+    SetLength(Details, TJSONArray(Lines).Count);
+    I := 0;
+    for Line in TJSONArray(Lines) do
+    begin
+      if not (Line is TJSONString) then
+        Exit;
+      Details[I] := Line.Value;
+      Inc(I);
+    end;
+  end
+  else if Detail <> '' then
+    Details := [Detail];
+  ADecl := BuildExitDialog(Title, MessageText, Details);
+  if ARequest.GetValue<Boolean>('cancelDefault', False) then
+  begin
+    OkIndex := -1;
+    CancelIndex := -1;
+    for I := 0 to High(ADecl.Controls) do
+      if ADecl.Controls[I].Kind = dckButton then
+      begin
+        if ADecl.Controls[I].Id = cDlgCmdOk then
+          OkIndex := I
+        else if ADecl.Controls[I].Id = cDlgCmdCancel then
+          CancelIndex := I;
+      end;
+    if (OkIndex >= 0) and (CancelIndex >= 0) then
+    begin
+      ADecl.Controls[OkIndex].IsDefault := False;
+      ADecl.Controls[CancelIndex].IsDefault := True;
+      // Initial focus follows control order. Keep the buttons in their visual positions.
+      if OkIndex < CancelIndex then
+      begin
+        Control := ADecl.Controls[OkIndex];
+        ADecl.Controls[OkIndex] := ADecl.Controls[CancelIndex];
+        ADecl.Controls[CancelIndex] := Control;
+      end;
+    end;
+  end;
+  ADecl.IsWarning := ARequest.GetValue<Boolean>('warning', False);
+  DialogSetButtonText(ADecl, cDlgCmdOk, ARequest.GetValue<string>('okText',
+    TDialog(cResDialogConfirm, cDlgCmdOk, 'OK')));
+  DialogSetButtonText(ADecl, cDlgCmdCancel, ARequest.GetValue<string>('cancelText',
+    TDialog(cResDialogConfirm, cDlgCmdCancel, 'Cancel')));
+  Result := True;
+end;
+
+function TryBuildTextInput(ARequest: TJSONObject;
+  out ADecl: TDialogDeclaration): Boolean;
+var
+  Options: TInputDialogOptions;
+  Lines: TArray<string>;
+  Layout: string;
+begin
+  Result := False;
+  Options := Default(TInputDialogOptions);
+  Layout := ARequest.GetValue<string>('layout', '');
+  if Layout = 'compact' then
+    Options.Layout := idlCompact
+  else if Layout <> '' then
+    Exit;
+  Options.MinFieldWidth := ARequest.GetValue<Integer>('minFieldWidth', 0);
+  if (Options.MinFieldWidth < 0) or (Options.MinFieldWidth > 96) then
+    Exit;
+  Options.FieldId := ARequest.GetValue<string>('id', '');
+  if (Options.FieldId = '') or (Options.FieldId <> Trim(Options.FieldId)) or
+     SameText(Options.FieldId, 'prompt') or SameText(Options.FieldId, cDlgCmdOk) or
+     SameText(Options.FieldId, cDlgCmdCancel) then
+    Exit;
+  Lines := ARequest.GetValue<string>('prompt', '').Replace(#13#10, #10).Split([#10]);
+  if Length(Lines) > 6 then
+    Exit;
+  if Length(Lines) = 0 then
+    Lines := [''];
+  Options.Detail := ARequest.GetValue<string>('detail', '');
+  Options.OverrideButtonCaptions := True;
+  Options.OkText := ARequest.GetValue<string>('okText', TDialog(cResDialogInput, cDlgCmdOk, 'OK'));
+  Options.CancelText := ARequest.GetValue<string>('cancelText',
+    TDialog(cResDialogInput, cDlgCmdCancel, 'Cancel'));
+  ADecl := BuildInputDialog(ARequest.GetValue<string>('title',
+    T('dialogs.DIALOG_INPUT.$title', 'Input')), ARequest.GetValue<string>('value', ''), Lines, Options);
+  Result := True;
+end;
+
+function TryReadDialogStrings(AValue: TJSONValue; out Lines: TArray<string>): Boolean;
+var
+  Items: TJSONArray;
+  I: Integer;
+begin
+  Result := False;
+  if not (AValue is TJSONArray) then
+    Exit;
+  Items := TJSONArray(AValue);
+  SetLength(Lines, Items.Count);
+  for I := 0 to Items.Count - 1 do
+  begin
+    if not (Items.Items[I] is TJSONString) then
+      Exit;
+    Lines[I] := Items.Items[I].Value;
+  end;
+  Result := True;
+end;
+
+function TryBuildResultList(ARequest: TJSONObject;
+  out ADecl: TDialogDeclaration): Boolean;
+var
+  Lines: TArray<string>;
+  CopyText, SaveText: string;
+  ButtonIndex, ButtonCol: Integer;
+
+  procedure AddButton(const AId, AText: string; AClose: Boolean = False);
+  begin
+    ADecl.Controls[ButtonIndex] := WithControlBox(MakeButton(AId, AText, AClose, AClose),
+      ButtonCol, 18, 14, 1);
+    Inc(ButtonIndex);
+    Inc(ButtonCol, 16);
+  end;
+
+begin
+  Result := False;
+  if not TryReadDialogStrings(ARequest.Values['items'], Lines) then
+    Exit;
+
+  ADecl := Default(TDialogDeclaration);
+  ADecl.Version := cDialogProtocolV2;
+  ADecl.Title := ARequest.GetValue<string>('title', '');
+  ADecl.Width := 78;
+  ADecl.Height := 22;
+  SetLength(ADecl.Controls, 6);
+  ADecl.Controls[0] := WithControlBox(MakeLabel(ARequest.GetValue<string>('status', ''),
+    'status'), 1, 0, 74, 1);
+  ADecl.Controls[1] := WithControlBox(MakeList('lines', Lines), 1, 2, 74, 14);
+  ADecl.Controls[2] := WithControlBox(MakeHRule(76), 0, 16, 76, 1);
+
+  CopyText := ARequest.GetValue<string>('copyText', '');
+  SaveText := ARequest.GetValue<string>('saveText', '');
+  ButtonIndex := 3;
+  ButtonCol := 15;
+  if CopyText <> '' then
+    AddButton('copy', CopyText);
+  if SaveText <> '' then
+    AddButton('save', SaveText);
+  if ButtonIndex = 3 then
+    ButtonCol := 31;
+  AddButton('close', ARequest.GetValue<string>('closeText', 'Close'), True);
+  SetLength(ADecl.Controls, ButtonIndex);
+  Result := True;
+end;
+
+function TryBuildListChoice(ARequest: TJSONObject;
+  out ADecl: TDialogDeclaration): Boolean;
+const
+  cMaxRows = 12;
+var
+  Id, Prompt: string;
+  Items: TArray<string>;
+  Rows, ListRow, ButtonRow: Integer;
+begin
+  Result := False;
+  Id := ARequest.GetValue<string>('id', '');
+  if (Id = '') or (Id <> Trim(Id)) or SameText(Id, cDlgCmdOk) or SameText(Id, cDlgCmdCancel) then
+    Exit;
+  if not TryReadDialogStrings(ARequest.Values['items'], Items) then
+    Exit;
+  Rows := ARequest.GetValue<Integer>('rows', 0);
+  if (Rows < 0) or (Rows > cMaxRows) then
+    Exit;
+  if Rows = 0 then
+    Rows := EnsureRange(Integer(Length(Items)), 1, cMaxRows);
+  Prompt := ARequest.GetValue<string>('prompt', '');
+  ListRow := 1;
+  if Prompt <> '' then
+    ListRow := 3;
+  ButtonRow := ListRow + Rows + 1;
+
+  ADecl := Default(TDialogDeclaration);
+  ADecl.Version := cDialogProtocolV2;
+  ADecl.Title := ARequest.GetValue<string>('title', '');
+  ADecl.Width := 72;
+  ADecl.Height := ButtonRow + 4;
+  ADecl.Controls := [
+    WithControlBox(MakeList(Id, Items, ARequest.GetValue<Integer>('selected', 0)),
+      2, ListRow, 66, Rows),
+    WithControlBox(MakeButton(cDlgCmdOk, ARequest.GetValue<string>('okText',
+      TDialog(cResDialogConfirm, cDlgCmdOk, 'OK')), True), 20, ButtonRow, 14, 1),
+    WithControlBox(MakeButton(cDlgCmdCancel, ARequest.GetValue<string>('cancelText',
+      TDialog(cResDialogConfirm, cDlgCmdCancel, 'Cancel')), False, True), 37, ButtonRow, 12, 1)];
+  if Prompt <> '' then
+  begin
+    SetLength(ADecl.Controls, 4);
+    ADecl.Controls[3] := WithControlBox(MakeLabel(Prompt), 2, 1, 66, 1);
+  end;
+  Result := True;
+end;
+
+function BuildPluginMessage(ARequest: TJSONObject): TDialogDeclaration;
+begin
+  Result := BuildUpdateMessageDialog(ARequest.GetValue<string>('message', ''),
+    ARequest.GetValue<string>('detail', ''), ARequest.GetValue<string>('okText', ''), False);
+  DialogSetTitle(Result, ARequest.GetValue<string>('title', ''));
+end;
+
+function BuildSecretInput(ARequest: TJSONObject): TDialogDeclaration;
+var
+  Input: TDialogControl;
+  SaveText: string;
+begin
+  Result := Default(TDialogDeclaration);
+  Result.Version := cDialogProtocolV2;
+  Result.Title := ARequest.GetValue<string>('title', '');
+  Result.Width := 66;
+  Result.Height := 10;
+  Input := MakeInput('secret', '');
+  Input.Password := True;
+  Result.Controls := [
+    WithControlBox(MakeLabel(ARequest.GetValue<string>('prompt', '')), 2, 1, 60, 1),
+    WithControlBox(Input, 2, 2, 60, 1),
+    WithControlBox(MakeButton(cDlgCmdOk, ARequest.GetValue<string>('okText',
+      TDialog(cResDialogInput, cDlgCmdOk, 'OK')), True), 18, 6, 12, 1),
+    WithControlBox(MakeButton(cDlgCmdCancel, ARequest.GetValue<string>('cancelText',
+      TDialog(cResDialogInput, cDlgCmdCancel, 'Cancel')), False, True), 34, 6, 12, 1)];
+  SaveText := ARequest.GetValue<string>('saveText', '');
+  if SaveText <> '' then
+  begin
+    SetLength(Result.Controls, 5);
+    Result.Controls[4] := Result.Controls[3];
+    Result.Controls[3] := Result.Controls[2];
+    Result.Controls[2] := WithControlBox(MakeCheckbox('save', SaveText, False), 2, 4, 40, 1);
+  end;
+end;
+
+function TryBuildFingerprintConfirmation(ARequest: TJSONObject;
+  out ADecl: TDialogDeclaration): Boolean;
+var
+  Details: TArray<string>;
+  Fingerprint: string;
+  I: Integer;
+begin
+  Result := False;
+  Fingerprint := ARequest.GetValue<string>('fingerprint', '');
+  if (Trim(Fingerprint) = '') or
+     not TryReadDialogStrings(ARequest.Values['details'], Details) then
+    Exit;
+  if (Length(Details) < 1) or (Length(Details) > 2) then
+    Exit;
+
+  ADecl := Default(TDialogDeclaration);
+  ADecl.Version := cDialogProtocolV2;
+  ADecl.Title := ARequest.GetValue<string>('title', '');
+  ADecl.Width := 72;
+  ADecl.Height := 14;
+  ADecl.Controls := [
+    WithControlBox(MakeLabel(ARequest.GetValue<string>('message', '')), 2, 1, 66, 1),
+    WithControlBox(MakeLabel(ARequest.GetValue<string>('fingerprintLabel', '')), 2, 6, 66, 1),
+    WithControlBox(MakeInput('fp', Fingerprint), 2, 7, 66, 1),
+    WithControlBox(MakeButton('trust', ARequest.GetValue<string>('trustText', 'Trust')),
+      14, 10, 28, 1),
+    WithControlBox(MakeButton(cDlgCmdCancel, ARequest.GetValue<string>('cancelText',
+      TDialog(cResDialogConfirm, cDlgCmdCancel, 'Cancel')), True, True), 44, 10, 12, 1)];
+  SetLength(ADecl.Controls, 5 + Length(Details));
+  for I := 0 to High(Details) do
+    ADecl.Controls[5 + I] := WithControlBox(MakeLabel(Details[I]), 2, 3 + I, 66, 1);
+  Result := True;
+end;
+
+function TryBuildInputForm(ARequest: TJSONObject;
+  out ADecl: TDialogDeclaration): Boolean;
+var
+  Fields: TJSONArray;
+  Field: TJSONObject;
+  Input: TDialogControl;
+  Id, PreviousId: string;
+  I, ControlIndex, ButtonRow: Integer;
+begin
+  Result := False;
+  if not (ARequest.Values['fields'] is TJSONArray) then
+    Exit;
+  Fields := TJSONArray(ARequest.Values['fields']);
+  if (Fields.Count < 1) or (Fields.Count > 2) then
+    Exit;
+
+  ADecl := Default(TDialogDeclaration);
+  ADecl.Version := cDialogProtocolV2;
+  ADecl.Title := ARequest.GetValue<string>('title', '');
+  ADecl.Width := 70;
+  ButtonRow := 3 * Fields.Count + 3;
+  ADecl.Height := ButtonRow + 4;
+  SetLength(ADecl.Controls, 2 * Fields.Count + 4);
+  PreviousId := '';
+  for I := 0 to Fields.Count - 1 do
+  begin
+    if not (Fields.Items[I] is TJSONObject) then
+      Exit;
+    Field := TJSONObject(Fields.Items[I]);
+    Id := Field.GetValue<string>('id', '');
+    if (Id = '') or (Id <> Trim(Id)) or SameText(Id, PreviousId) or SameText(Id, 'status') or
+       SameText(Id, cDlgCmdOk) or SameText(Id, cDlgCmdCancel) then
+      Exit;
+    PreviousId := Id;
+    Input := MakeInput(Id, Field.GetValue<string>('value', ''));
+    Input.History := Field.GetValue<string>('history', '');
+    ADecl.Controls[2 * I] :=
+      WithControlBox(MakeLabel(Field.GetValue<string>('prompt', '')), 1, 3 * I, 66, 1);
+    ADecl.Controls[2 * I + 1] := WithControlBox(Input, 1, 3 * I + 1, 66, 1);
+  end;
+  ControlIndex := 2 * Fields.Count;
+  ADecl.Controls[ControlIndex] := WithControlBox(
+    MakeLabel(ARequest.GetValue<string>('status', ''), 'status'), 1, ButtonRow - 2, 66, 1);
+  ADecl.Controls[ControlIndex + 1] := WithControlBox(MakeHRule(68), 0, ButtonRow - 1, 68, 1);
+  ADecl.Controls[ControlIndex + 2] := WithControlBox(MakeButton(cDlgCmdOk,
+    ARequest.GetValue<string>('okText', TDialog(cResDialogInput, cDlgCmdOk, 'OK')), True),
+    19, ButtonRow, 14, 1);
+  ADecl.Controls[ControlIndex + 3] := WithControlBox(MakeButton(cDlgCmdCancel,
+    ARequest.GetValue<string>('cancelText', TDialog(cResDialogInput, cDlgCmdCancel, 'Cancel')),
+    False, True), 35, ButtonRow, 14, 1);
+  Result := True;
+end;
+
+function TryBuildPluginDialog(const AJson: string; out ADecl: TDialogDeclaration): Boolean;
+var
+  Root: TJSONValue;
+  Obj: TJSONObject;
+begin
+  Result := False;
+  Root := TJSONObject.ParseJSONValue(AJson);
+  try
+    if not (Root is TJSONObject) then
+      Exit;
+    Obj := TJSONObject(Root);
+    if Obj.GetValue<string>('type', '') <> 'standard-dialog' then
+      Exit(TryParseDialogObject(Obj, ADecl));
+    if Obj.GetValue<string>('kind', '') = 'checkbox-settings' then
+      Result := TryBuildCheckboxSettings(Obj, ADecl)
+    else if Obj.GetValue<string>('kind', '') = 'confirmation' then
+      Result := TryBuildConfirmation(Obj, ADecl)
+    else if Obj.GetValue<string>('kind', '') = 'text-input' then
+      Result := TryBuildTextInput(Obj, ADecl)
+    else if Obj.GetValue<string>('kind', '') = 'result-list' then
+      Result := TryBuildResultList(Obj, ADecl)
+    else if Obj.GetValue<string>('kind', '') = 'list-choice' then
+      Result := TryBuildListChoice(Obj, ADecl)
+    else if Obj.GetValue<string>('kind', '') = 'message' then
+    begin
+      ADecl := BuildPluginMessage(Obj);
+      Result := True;
+    end
+    else if Obj.GetValue<string>('kind', '') = 'secret-input' then
+    begin
+      ADecl := BuildSecretInput(Obj);
+      Result := True;
+    end
+    else if Obj.GetValue<string>('kind', '') = 'fingerprint-confirmation' then
+      Result := TryBuildFingerprintConfirmation(Obj, ADecl)
+    else if Obj.GetValue<string>('kind', '') = 'input-form' then
+      Result := TryBuildInputForm(Obj, ADecl);
+  finally
+    Root.Free;
+  end;
+end;
+
 function ShowPluginDialog(const APluginId, ADeclJson: string;
   const AOnCommand: TPluginDialogCallback;
   const AOnChange: TPluginDialogChange): Boolean;
@@ -138,7 +622,7 @@ begin
   if not TrimLeft(Json).StartsWith('{') then
     if not TryLoadPluginDialogJson(Id, Trim(Json), Json) then
       Exit;
-  if not TryParseDialogJson(Json, Decl) then
+  if not TryBuildPluginDialog(Json, Decl) then
     Exit;
   // Widen the dialog and realign columns to the captions the plugin supplied
   // (protocol 2 only; other declarations are shown as authored).

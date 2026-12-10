@@ -452,32 +452,11 @@ begin
 end;
 
 procedure ShowCommandDialog(const AFolder: string);
-var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
-  Json, Plugin: UTF8String;
 begin
-  Decl := TJSONObject.Create;
-  try
-    Decl.AddPair('type', 'dialog');
-    Decl.AddPair('version', '2.0');
-    Decl.AddPair('title', Tr('dlg.title', 'Panelize command output'));
-    Decl.AddPair('width', TJSONNumber.Create(72));
-    Decl.AddPair('height', TJSONNumber.Create(11));
-    Kids := TJSONArray.Create;
-    Decl.AddPair('children', Kids);
-    AddControl(Kids, 'label', '', Tr('dlg.hint', 'Command (each output line names a file or folder):'),
-      '', 2, 1, 66);
-    AddControl(Kids, 'input', 'command', '', GetSettingText(cSettingLastCommand), 2, 2, 66);
-    AddControl(Kids, 'label', '', Tr('dlg.folder', 'Run in: ') + AFolder, '', 2, 4, 66);
-    AddControl(Kids, 'button', 'ok', Tr('dlg.ok', 'OK'), '', 22, 7, 12, True);
-    AddControl(Kids, 'button', 'cancel', Tr('dlg.cancel', 'Cancel'), '', 37, 7, 12, False, True);
-    Json := UTF8String(Decl.ToJSON);
-  finally
-    Decl.Free;
-  end;
-  Plugin := UTF8String(cPluginId);
-  GHostApi.ShowDialog(PAnsiChar(Plugin), PAnsiChar(Json), @OnCommandDialog, nil);
+  ShowTextInput(Tr('dlg.title', 'Panelize command output'),
+    Tr('dlg.hint', 'Command (each output line names a file or folder):'), 'command',
+    GetSettingText(cSettingLastCommand), @OnCommandDialog, Tr('dlg.ok', 'OK'),
+    Tr('dlg.cancel', 'Cancel'), 66, Tr('dlg.folder', 'Run in: ') + AFolder);
 end;
 
 { The folder to work in, or '' with a notice when a search cannot start now. }

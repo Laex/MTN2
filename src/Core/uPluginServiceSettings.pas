@@ -82,49 +82,29 @@ begin
     Result := UTF8ToString(PAnsiChar(@Buf[0]));
 end;
 
-function ControlJson(const AType, AId, AText: string; ACol, ARow, AWidth: Integer;
-  AChecked, ADefault, ACancel: Boolean): TJSONObject;
-begin
-  Result := TJSONObject.Create;
-  Result.AddPair('type', AType);
-  if AId <> '' then
-    Result.AddPair('id', AId);
-  if AText <> '' then
-    Result.AddPair('text', AText);
-  if AType = 'checkbox' then
-    Result.AddPair('checked', TJSONBool.Create(AChecked));
-  if ADefault then
-    Result.AddPair('default', TJSONBool.Create(True));
-  if ACancel then
-    Result.AddPair('cancel', TJSONBool.Create(True));
-  Result.AddPair('col', TJSONNumber.Create(ACol));
-  Result.AddPair('row', TJSONNumber.Create(ARow));
-  Result.AddPair('width', TJSONNumber.Create(AWidth));
-  Result.AddPair('height', TJSONNumber.Create(1));
-end;
-
 function ServiceSettingsDialogJson(const ATitle, AEnabledText, AOkText, ACancelText: string;
   AEnabled: Boolean): string;
 var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
+  Request, Option: TJSONObject;
+  Options: TJSONArray;
 begin
-  Decl := TJSONObject.Create;
+  Request := TJSONObject.Create;
   try
-    Decl.AddPair('type', 'dialog');
-    Decl.AddPair('version', '2.0');
-    Decl.AddPair('title', ATitle);
-    Decl.AddPair('width', TJSONNumber.Create(72));
-    Decl.AddPair('height', TJSONNumber.Create(9));
-    Kids := TJSONArray.Create;
-    Decl.AddPair('children', Kids);
-    Kids.AddElement(ControlJson('checkbox', cSettingProvider, AEnabledText, 3, 2, 66,
-      AEnabled, False, False));
-    Kids.AddElement(ControlJson('button', 'ok', AOkText, 22, 5, 12, False, True, False));
-    Kids.AddElement(ControlJson('button', 'cancel', ACancelText, 37, 5, 12, False, False, True));
-    Result := Decl.ToJSON;
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'checkbox-settings');
+    Request.AddPair('title', ATitle);
+    Request.AddPair('okText', AOkText);
+    Request.AddPair('cancelText', ACancelText);
+    Options := TJSONArray.Create;
+    Request.AddPair('options', Options);
+    Option := TJSONObject.Create;
+    Options.AddElement(Option);
+    Option.AddPair('id', cSettingProvider);
+    Option.AddPair('text', AEnabledText);
+    Option.AddPair('checked', TJSONBool.Create(AEnabled));
+    Result := Request.ToJSON;
   finally
-    Decl.Free;
+    Request.Free;
   end;
 end;
 

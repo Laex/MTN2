@@ -61,6 +61,33 @@ function NewDialog(const ATitle: string; AWidth, AHeight: Integer;
   out AChildren: TJSONArray): TJSONObject;
 function ShowDeclaration(ADecl: TJSONObject; ACallback: THostDialogCommandCallback): Boolean;
 
+type
+  TCheckboxSetting = record
+    Id, Text: string;
+    Checked: Boolean;
+    class function Create(const AId, AText: string; AChecked: Boolean): TCheckboxSetting; static;
+  end;
+
+/// <summary>Shows standard settings with one boolean value per option id.</summary>
+function ShowCheckboxSettings(const ATitle, ADescription: string;
+  const AOptions: array of TCheckboxSetting; ACallback: THostDialogCommandCallback;
+  const AOkText: string = ''; const ACancelText: string = ''): Boolean;
+
+function ShowConfirmation(const ATitle, AMessage, AOkText, ACancelText: string;
+  ACallback: THostDialogCommandCallback; const ADetail: string = ''): Boolean;
+
+function ShowResultList(const ATitle, AStatus: string; const AItems: array of string;
+  const ACloseText: string; ACallback: THostDialogCommandCallback;
+  const ACopyText: string = ''; const ASaveText: string = ''): Boolean;
+
+function ShowTextInput(const ATitle, APrompt, AId, AValue: string;
+  ACallback: THostDialogCommandCallback; const AOkText, ACancelText: string;
+  AMinFieldWidth: Integer = 0; const ADetail: string = ''): Boolean;
+
+function ShowListChoice(const ATitle, APrompt, AId: string; const AItems: array of string;
+  ASelected, ARows: Integer; const AOkText, ACancelText: string;
+  ACallback: THostDialogCommandCallback): Boolean;
+
 implementation
 
 uses
@@ -371,6 +398,152 @@ begin
   Json := UTF8String(ADecl.ToJSON);
   Plugin := UTF8String(GPluginId);
   Result := GHostApi.ShowDialog(PAnsiChar(Plugin), PAnsiChar(Json), ACallback, nil) = 0;
+end;
+
+class function TCheckboxSetting.Create(const AId, AText: string;
+  AChecked: Boolean): TCheckboxSetting;
+begin
+  Result.Id := AId;
+  Result.Text := AText;
+  Result.Checked := AChecked;
+end;
+
+function ShowCheckboxSettings(const ATitle, ADescription: string;
+  const AOptions: array of TCheckboxSetting; ACallback: THostDialogCommandCallback;
+  const AOkText, ACancelText: string): Boolean;
+var
+  Request, Item: TJSONObject;
+  Options: TJSONArray;
+  Option: TCheckboxSetting;
+begin
+  Request := TJSONObject.Create;
+  try
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'checkbox-settings');
+    Request.AddPair('title', ATitle);
+    Request.AddPair('description', ADescription);
+    if AOkText <> '' then
+      Request.AddPair('okText', AOkText);
+    if ACancelText <> '' then
+      Request.AddPair('cancelText', ACancelText);
+    Options := TJSONArray.Create;
+    Request.AddPair('options', Options);
+    for Option in AOptions do
+    begin
+      Item := TJSONObject.Create;
+      Options.AddElement(Item);
+      Item.AddPair('id', Option.Id);
+      Item.AddPair('text', Option.Text);
+      Item.AddPair('checked', TJSONBool.Create(Option.Checked));
+    end;
+    Result := ShowDeclaration(Request, ACallback);
+  finally
+    Request.Free;
+  end;
+end;
+
+function ShowConfirmation(const ATitle, AMessage, AOkText, ACancelText: string;
+  ACallback: THostDialogCommandCallback; const ADetail: string): Boolean;
+var
+  Request: TJSONObject;
+begin
+  Request := TJSONObject.Create;
+  try
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'confirmation');
+    Request.AddPair('title', ATitle);
+    Request.AddPair('message', AMessage);
+    Request.AddPair('detail', ADetail);
+    Request.AddPair('okText', AOkText);
+    Request.AddPair('cancelText', ACancelText);
+    Result := ShowDeclaration(Request, ACallback);
+  finally
+    Request.Free;
+  end;
+end;
+
+function ShowResultList(const ATitle, AStatus: string; const AItems: array of string;
+  const ACloseText: string; ACallback: THostDialogCommandCallback;
+  const ACopyText, ASaveText: string): Boolean;
+var
+  Request: TJSONObject;
+  Items: TJSONArray;
+  Item: string;
+begin
+  Request := TJSONObject.Create;
+  try
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'result-list');
+    Request.AddPair('title', ATitle);
+    Request.AddPair('status', AStatus);
+    Request.AddPair('closeText', ACloseText);
+    if ACopyText <> '' then
+      Request.AddPair('copyText', ACopyText);
+    if ASaveText <> '' then
+      Request.AddPair('saveText', ASaveText);
+    Items := TJSONArray.Create;
+    Request.AddPair('items', Items);
+    for Item in AItems do
+      Items.Add(Item);
+    Result := ShowDeclaration(Request, ACallback);
+  finally
+    Request.Free;
+  end;
+end;
+
+function ShowTextInput(const ATitle, APrompt, AId, AValue: string;
+  ACallback: THostDialogCommandCallback; const AOkText, ACancelText: string;
+  AMinFieldWidth: Integer; const ADetail: string): Boolean;
+var
+  Request: TJSONObject;
+begin
+  Request := TJSONObject.Create;
+  try
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'text-input');
+    Request.AddPair('title', ATitle);
+    Request.AddPair('prompt', APrompt);
+    Request.AddPair('id', AId);
+    Request.AddPair('value', AValue);
+    Request.AddPair('okText', AOkText);
+    Request.AddPair('cancelText', ACancelText);
+    if AMinFieldWidth > 0 then
+      Request.AddPair('minFieldWidth', TJSONNumber.Create(AMinFieldWidth));
+    if ADetail <> '' then
+      Request.AddPair('detail', ADetail);
+    Result := ShowDeclaration(Request, ACallback);
+  finally
+    Request.Free;
+  end;
+end;
+
+function ShowListChoice(const ATitle, APrompt, AId: string; const AItems: array of string;
+  ASelected, ARows: Integer; const AOkText, ACancelText: string;
+  ACallback: THostDialogCommandCallback): Boolean;
+var
+  Request: TJSONObject;
+  Items: TJSONArray;
+  Item: string;
+begin
+  Request := TJSONObject.Create;
+  try
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'list-choice');
+    Request.AddPair('title', ATitle);
+    Request.AddPair('prompt', APrompt);
+    Request.AddPair('id', AId);
+    Request.AddPair('selected', TJSONNumber.Create(ASelected));
+    Request.AddPair('rows', TJSONNumber.Create(ARows));
+    Request.AddPair('okText', AOkText);
+    Request.AddPair('cancelText', ACancelText);
+    Items := TJSONArray.Create;
+    Request.AddPair('items', Items);
+    for Item in AItems do
+      Items.Add(Item);
+    Result := ShowDeclaration(Request, ACallback);
+  finally
+    Request.Free;
+  end;
 end;
 
 end.

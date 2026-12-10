@@ -1,0 +1,87 @@
+﻿{
+  "type": "dialog",
+  "version": "2.0",
+  "title": "Background console",
+  "width": 60,
+  "height": 22,
+  "children": [
+    {
+      "type": "label",
+      "text": "Select shell profile:",
+      "id": "lbl_prompt",
+      "col": 1,
+      "row": 0,
+      "width": 44,
+      "height": 1
+    },
+    {
+      "type": "list",
+      "id": "profiles",
+      "selected": 0,
+      "items": [
+        "Command Prompt"
+      ],
+      "col": 1,
+      "row": 2,
+      "width": 56,
+      "height": 10
+    },
+    {
+      "type": "separator",
+      "col": 0,
+      "row": 16,
+      "width": 58,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "ok",
+      "text": "OK",
+      "default": true,
+      "col": 18,
+      "row": 18,
+      "width": 10,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "cancel",
+      "text": "Cancel",
+      "cancel": true,
+      "col": 30,
+      "row": 18,
+      "width": 10,
+      "height": 1
+    },
+    {
+      "type": "checkbox",
+      "id": "start_on_launch",
+      "text": "&Start shell at program launch",
+      "checked": false,
+      "col": 1,
+      "row": 12,
+      "width": 56,
+      "height": 1
+    },
+    {
+      "type": "checkbox",
+      "id": "cwd_to_panels",
+      "text": "&Panel follows the console folder after commands",
+      "checked": true,
+      "col": 1,
+      "row": 13,
+      "width": 56,
+      "height": 1
+    },
+    {
+      "type": "checkbox",
+      "id": "programs_in_terminal",
+      "text": "&Run programs from the panels in a terminal tab",
+      "checked": false,
+      "col": 1,
+      "row": 14,
+      "width": 56,
+      "height": 1
+    }
+  ]
+}

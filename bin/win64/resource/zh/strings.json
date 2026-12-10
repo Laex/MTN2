@@ -229,6 +229,16 @@
       "ok": "删除",
       "cancel": "取消"
     },
+    "DIALOG_DELETENAME": {
+      "background": "后台(&B)",
+      "ok": "删除",
+      "cancel": "取消"
+    },
+    "DIALOG_CHECKBOXSETTINGS": {
+      "$title": "设置",
+      "ok": "删除",
+      "cancel": "取消"
+    },
     "DIALOG_DELETEERROR": {
       "$title": "错误",
       "delete": "删除",
@@ -869,10 +879,27 @@
       "sshHotkeys": "Ins 添加  F2 编辑  Del 删除  Enter Shell"
     },
     "DIALOG_TERMINALPROFILE": {
-      "lbl_prompt": "选择 Shell 配置:",
       "$title": "新建终端",
       "ok": "确定",
-      "cancel": "取消"
+      "cancel": "取消",
+      "lbl_prompt": "选择 Shell 配置:",
+      "hint_copy": "Ins - 复制配置   Del - 删除副本",
+      "hint_keys": "Ctrl+Up/Down - 顺序  F4 - 按键  F6 - 环境"
+    },
+    "DIALOG_CONSOLEPROFILE": {
+      "$title": "后台控制台",
+      "ok": "确定",
+      "cancel": "取消",
+      "lbl_prompt": "选择 Shell 配置:",
+      "start_on_launch": "程序启动时启动 Shell(&S)",
+      "cwd_to_panels": "命令执行后面板跟随控制台文件夹(&P)",
+      "programs_in_terminal": "在终端标签页中运行面板中的程序(&T)"
+    },
+    "DIALOG_TERMINALENV": {
+      "$title": "环境配置文件",
+      "ok": "确定",
+      "cancel": "取消",
+      "lbl_prompt": "选择 Shell 配置:"
     },
     "DIALOG_THEME": {
       "$title": "主题",

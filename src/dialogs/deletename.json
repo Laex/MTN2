@@ -1,0 +1,66 @@
+{
+  "type": "dialog",
+  "version": "2.0",
+  "title": "Delete",
+  "width": 56,
+  "height": 9,
+  "children": [
+    {
+      "type": "label",
+      "text": "Delete",
+      "id": "message",
+      "col": 1,
+      "row": 1,
+      "width": 52,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "ok",
+      "text": "Delete",
+      "default": true,
+      "col": 4,
+      "row": 5,
+      "width": 14,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "background",
+      "text": "&Background",
+      "col": 20,
+      "row": 5,
+      "width": 14,
+      "height": 1
+    },
+    {
+      "type": "button",
+      "id": "cancel",
+      "text": "Cancel",
+      "cancel": true,
+      "col": 36,
+      "row": 5,
+      "width": 14,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "report.txt",
+      "id": "name",
+      "accent": true,
+      "col": 22,
+      "row": 2,
+      "width": 10,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "This operation cannot be undone.",
+      "id": "suffix",
+      "col": 1,
+      "row": 3,
+      "width": 52,
+      "height": 1
+    }
+  ]
+}

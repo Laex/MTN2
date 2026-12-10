@@ -42,35 +42,9 @@ begin
 end;
 
 procedure ShowDamaged;
-var
-  Decl: TJSONObject;
-  Kids, Items: TJSONArray;
-  List: TJSONObject;
-  Line: string;
 begin
-  Decl := NewDialog(GTitle, 78, 22, Kids);
-  try
-    AddControl(Kids, 'label', 'status', GStatus, 1, 0, 74, 1);
-    List := TJSONObject.Create;
-    List.AddPair('type', 'list');
-    List.AddPair('id', 'lines');
-    List.AddPair('selected', TJSONNumber.Create(0));
-    Items := TJSONArray.Create;
-    for Line in GFailed do
-      Items.Add(Line);
-    List.AddPair('items', Items);
-    List.AddPair('col', TJSONNumber.Create(1));
-    List.AddPair('row', TJSONNumber.Create(2));
-    List.AddPair('width', TJSONNumber.Create(74));
-    List.AddPair('height', TJSONNumber.Create(14));
-    Kids.AddElement(List);
-    AddControl(Kids, 'separator', '', '', 0, 16, 76, 1);
-    AddControl(Kids, 'button', 'close', Tr('dlg.close', 'Close'), 31, 18, 14, 1, True, True);
-    if not ShowDeclaration(Decl, @OnDamagedDialog) then
-      Notice(GStatus, 1);
-  finally
-    Decl.Free;
-  end;
+  if not ShowResultList(GTitle, GStatus, GFailed, Tr('dlg.close', 'Close'), @OnDamagedDialog) then
+    Notice(GStatus, 1);
 end;
 
 { ---- background job ----------------------------------------------------- }

@@ -6,6 +6,19 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### Changed
+
+- Folder map settings, Lua macro confirmations, and Bridge consent prompts use the standard dialog layouts.
+- The network address prompt, Lua macro text input, and settings for the Notes and JSON viewer demo plugins use the standard text input dialog.
+- Lua macro import and export, Describe, and Quick note use the standard text input dialog.
+- Checksum calculation and verification reports and the damaged archive list use the standard result list dialog.
+- Bridge notices and Safe Delete warnings use the standard message dialog.
+- Git branch switching and Lua macro list selection use the standard list choice dialog.
+- Network password, passphrase, and S3 secret prompts use the standard masked input dialog.
+- Everything search and the command prompt for the temporary panel use the standard text input dialog.
+- Unknown and changed SSH host key prompts use the standard fingerprint confirmation dialog.
+- File split and combine use a standard form with input history and validation messages.
+
 ## Dev v0.5.16.5 – 2026-12-10
 
 ### New

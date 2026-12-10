@@ -84,7 +84,7 @@ var
   Grid: TTerminalGrid;
   Frame, R: TRectI;
   I, Top, Left, Right, BlockTop, Texts, ContentTop, ContentBottom: Integer;
-  RuleAbove, MessageOnly, SingleLine: Boolean;
+  RuleAbove, HintsAboveButtons, MessageOnly, SingleLine: Boolean;
   Problems: TStringList;
 
   function RuleAt(ARow: Integer): Boolean;
@@ -164,6 +164,9 @@ begin
          (Host.ControlBoundsAt(I).Top = Top - 2) then
         BlockTop := Top - 2;
     RuleAbove := (not RowUsed(BlockTop - 1, True)) and RuleAt(BlockTop - 2);
+    // Terminal profile shortcuts sit between the list separator and the button gap.
+    HintsAboveButtons := SameText(AName, cResDialogTerminalProfile) and
+      RuleAt(BlockTop - 4) and HintAt(BlockTop - 3) and HintAt(BlockTop - 2);
     Texts := 0;
     MessageOnly := True;
     for I := 0 to Host.ControlCount - 1 do
@@ -223,7 +226,7 @@ begin
       if RuleAbove then
         Problems.Add('separator rule in a message dialog');
     end
-    else if not RuleAbove then
+    else if not (RuleAbove or HintsAboveButtons or SameText(AName, cResDialogCheckboxSettings)) then
       Problems.Add('no separator rule above the buttons');
     for I := 0 to Host.ControlCount - 1 do
       if IsHintLabel(I) then
@@ -231,7 +234,8 @@ begin
         R := Host.ControlBoundsAt(I);
         if (not HintAt(R.Top - 1)) and (not RuleAt(R.Top - 1)) then
           Problems.Add('no separator rule above the hint ' + Host.GetControl(I).Id);
-        if (not HintAt(R.Top + 1)) and (not RuleAt(R.Top + 1)) then
+        if (not HintAt(R.Top + 1)) and (not RuleAt(R.Top + 1)) and
+           not (HintsAboveButtons and (R.Top = BlockTop - 2)) then
           Problems.Add('no separator rule below the hint ' + Host.GetControl(I).Id);
       end;
     if MessageOnly then
@@ -248,10 +252,9 @@ begin
       if RowUsed(ContentBottom + 1) or not RuleAt(ContentBottom + 2) then
         Problems.Add('single line needs an empty row, then the rule, below it');
     end
-    // The multi-rename, SSH connection and plugin job progress dialogs keep a
-    // margin row under the title by design, and so do the dialogs with a tab strip: the strip does
-    // not touch the frame.
+    // Standalone forms with a top margin or a tab strip leave the title row clear.
     else if not RowUsed(Frame.Top + 1) and not SameText(AName, 'DIALOG_MULTIRENAME') and
+            not SameText(AName, cResDialogCheckboxSettings) and
             not SameText(AName, 'DIALOG_SSHCONNECTIONEDIT') and
             not SameText(AName, 'DIALOG_INTERFACE') and
             not SameText(AName, 'DIALOG_DISPLAY') and

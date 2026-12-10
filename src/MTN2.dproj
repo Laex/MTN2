@@ -428,6 +428,8 @@
         <None Include="MTN2.rc"/>
         <None Include="dialogs\confirm.json"/>
         <None Include="dialogs\delete.json"/>
+        <None Include="dialogs\deletename.json"/>
+        <None Include="dialogs\checkboxsettings.json"/>
         <None Include="dialogs\help.json"/>
         <None Include="dialogs\input.json"/>
         <None Include="dialogs\selectmask.json"/>
@@ -446,6 +448,8 @@
         <None Include="dialogs\dirsync.json"/>
         <None Include="dialogs\columnsconfig.json"/>
         <None Include="dialogs\terminalprofile.json"/>
+        <None Include="dialogs\consoleprofile.json"/>
+        <None Include="dialogs\terminalenv.json"/>
         <None Include="dialogs\pluginlist.json"/>
         <None Include="dialogs\theme.json"/>
         <None Include="dialogs\markdowncolors.json"/>

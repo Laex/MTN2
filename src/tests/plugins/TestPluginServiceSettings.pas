@@ -118,7 +118,8 @@ begin
   Found := False;
   Root := TJSONObject.ParseJSONValue(ServiceSettingsDialogJson('T', 'Enabled', 'OK', 'Cancel', False));
   try
-    Kids := TJSONObject(Root).GetValue('children') as TJSONArray;
+    Assert.AreEqual('checkbox-settings', TJSONObject(Root).GetValue<string>('kind'));
+    Kids := TJSONObject(Root).GetValue('options') as TJSONArray;
     for I := 0 to Kids.Count - 1 do
       if TJSONObject(Kids.Items[I]).GetValue<string>('id', '') = cSettingProvider then
       begin

@@ -170,9 +170,10 @@ call "$RsVars" && dcc64 -B $PluginSwitches -U"$CoreDir;$SaversSrc;$SaversSrc\sha
         ForEach-Object {
             Copy-Item $_.FullName (Join-Path $Dest $_.Name) -Force
         }
-    # The plugin's language packs (resource\<locale>\strings.json, help\).
-    $PluginRes = Join-Path $Src 'resource'
-    if (Test-Path $PluginRes) { Copy-Item $PluginRes $Dest -Recurse -Force }
+    foreach ($AssetDir in 'resource', 'dialogs') {
+        $PluginAsset = Join-Path $Src $AssetDir
+        if (Test-Path $PluginAsset) { Copy-Item $PluginAsset $Dest -Recurse -Force }
+    }
     Write-Host "OK: staged $Name -> $Dest"
 }
 

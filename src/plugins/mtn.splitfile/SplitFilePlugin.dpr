@@ -31,21 +31,16 @@ var
   GStatus: string;
   GError: string;
 
-procedure AddInput(AChildren: TJSONArray; const AId, AValue, AHistory: string;
-  ARow: Integer);
+procedure AddFormField(AFields: TJSONArray; const AId, APrompt, AValue, AHistory: string);
 var
-  O: TJSONObject;
+  Field: TJSONObject;
 begin
-  O := TJSONObject.Create;
-  O.AddPair('type', 'input');
-  O.AddPair('id', AId);
-  O.AddPair('value', AValue);
-  O.AddPair('col', TJSONNumber.Create(1));
-  O.AddPair('row', TJSONNumber.Create(ARow));
-  O.AddPair('width', TJSONNumber.Create(66));
-  O.AddPair('height', TJSONNumber.Create(1));
-  O.AddPair('history', AHistory);
-  AChildren.AddElement(O);
+  Field := TJSONObject.Create;
+  AFields.AddElement(Field);
+  Field.AddPair('id', AId);
+  Field.AddPair('prompt', APrompt);
+  Field.AddPair('value', AValue);
+  Field.AddPair('history', AHistory);
 end;
 
 { ---- background job ----------------------------------------------------- }
@@ -194,47 +189,34 @@ end;
 
 procedure ShowOptions(const ADest, ASize, AStatus: string);
 var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
-  Height, ButtonRow: Integer;
+  Request: TJSONObject;
+  Fields: TJSONArray;
 begin
-  if GCombine then
-  begin
-    Height := 10;
-    ButtonRow := 6;
-  end
-  else
-  begin
-    Height := 13;
-    ButtonRow := 9;
-  end;
-  Decl := NewDialog(Tr('dlg.title', 'Split / combine'), 70, Height, Kids);
+  Request := TJSONObject.Create;
   try
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'input-form');
+    Request.AddPair('title', Tr('dlg.title', 'Split / combine'));
+    Request.AddPair('status', AStatus);
+    Request.AddPair('cancelText', Tr('dlg.cancel', 'Cancel'));
+    Fields := TJSONArray.Create;
+    Request.AddPair('fields', Fields);
     if GCombine then
     begin
-      AddControl(Kids, 'label', 'lbl_dest', Tr('dlg.resultFile', 'Result file:'), 1, 0, 66, 1);
-      AddInput(Kids, 'dest', ADest, 'combinedest', 1);
+      Request.AddPair('okText', Tr('dlg.combine', 'Combine'));
+      AddFormField(Fields, 'dest', Tr('dlg.resultFile', 'Result file:'), ADest, 'combinedest');
     end
     else
     begin
-      AddControl(Kids, 'label', 'lbl_dest', Tr('dlg.partsFolder', 'Parts go to folder:'), 1, 0, 66, 1);
-      AddInput(Kids, 'dest', ADest, 'splitdest', 1);
-      AddControl(Kids, 'label', 'lbl_size',
-        Tr('dlg.partSize', 'Part size (for example 700M, 1.44M, 4G, 65536):'), 1, 3, 66, 1);
-      AddInput(Kids, 'size', ASize, 'splitsize', 4);
+      Request.AddPair('okText', Tr('dlg.split', 'Split'));
+      AddFormField(Fields, 'dest', Tr('dlg.partsFolder', 'Parts go to folder:'), ADest, 'splitdest');
+      AddFormField(Fields, 'size', Tr('dlg.partSize', 'Part size (for example 700M, 1.44M, 4G, 65536):'),
+        ASize, 'splitsize');
     end;
-    AddControl(Kids, 'label', 'status', AStatus, 1, ButtonRow - 2, 66, 1);
-    AddControl(Kids, 'separator', '', '', 0, ButtonRow - 1, 68, 1);
-    if GCombine then
-      AddControl(Kids, 'button', 'ok', Tr('dlg.combine', 'Combine'), 19, ButtonRow, 14, 1, True)
-    else
-      AddControl(Kids, 'button', 'ok', Tr('dlg.split', 'Split'), 19, ButtonRow, 14, 1, True);
-    AddControl(Kids, 'button', 'cancel', Tr('dlg.cancel', 'Cancel'), 35, ButtonRow, 14, 1,
-      False, True);
-    if not ShowDeclaration(Decl, @OnOptionsDialog) then
+    if not ShowDeclaration(Request, @OnOptionsDialog) then
       Notice(Tr('msg.noDialog', 'The dialog cannot be shown now.'), 1);
   finally
-    Decl.Free;
+    Request.Free;
   end;
 end;
 

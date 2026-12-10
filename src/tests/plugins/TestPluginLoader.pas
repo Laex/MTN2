@@ -28,6 +28,7 @@ type
     [Test] [Category('WindowsOnly')] procedure TestCommandApiFromNativePlugin;
     [Test] [Category('WindowsOnly')] procedure TestDeclarativeManifestLoadsPluginOnFirstUse;
     [Test] [Category('WindowsOnly')] procedure TestDisabledPluginIsNotLoaded;
+    [Test] [Category('WindowsOnly')] procedure TestPdfSettingsUseStandardDialog;
     [Test] [Category('WindowsOnly')] procedure TestPluginLoadsOnTheEventItNames;
     [Test] [Category('WindowsOnly')] procedure TestStartupWhenGatesTheStartupLoad;
     [Test] [Category('WindowsOnly')] procedure TestOverridePermissionCanBeChangedAtRuntime;
@@ -538,6 +539,92 @@ end;
 procedure TTestPluginLoader.TestDisabledPluginIsNotLoaded;
 begin
   TestPluginLoader.TestDisabledPluginIsNotLoaded;
+end;
+
+procedure TTestPluginLoader.TestPdfSettingsUseStandardDialog;
+const
+  cPlugin = 'mtn.pdf';
+  cAlwaysRender = 'quick.alwaysRender';
+  cRenderFallback = 'quick.renderFallback';
+  cUncheckedAlways = '{"alwaysRender":false,"renderFallback":true}';
+var
+  BinDir, SourceDir, Scratch, PluginsRoot, PluginDir, Value: string;
+  Decl: TDialogDeclaration;
+  Pending: TProc<string, string>;
+
+  function Checked(const AId: string): Boolean;
+  var
+    Control: TDialogControl;
+  begin
+    for Control in Decl.Controls do
+      if (Control.Kind = dckCheckbox) and (Control.Id = AId) then
+        Exit(Control.Checked);
+    raise Exception.Create('Checkbox missing: ' + AId);
+  end;
+
+  procedure OpenSettings;
+  begin
+    Pending := nil;
+    Assert.IsTrue(PluginSettings.TryConfigure(cPlugin), 'registered settings handler');
+    Assert.IsTrue(Assigned(Pending), 'plugin opened its settings dialog');
+  end;
+
+begin
+  BinDir := ExtractFilePath(ParamStr(0));
+  SourceDir := TPath.GetFullPath(TPath.Combine(BinDir, NativePath('../../plugins/mtn.pdf')));
+  Scratch := TPath.Combine(TPath.GetTempPath, 'mtn2-pdf-settings-' + IntToStr(Random(MaxInt)));
+  PluginsRoot := TPath.Combine(Scratch, 'plugins');
+  PluginDir := TPath.Combine(PluginsRoot, cPlugin);
+  PluginLoader.UnloadAll;
+  TDirectory.CreateDirectory(PluginDir);
+  try
+    TFile.Copy(TPath.Combine(BinDir, 'PdfPlugin.dll'),
+      TPath.Combine(PluginDir, 'PdfPlugin.dll'), True);
+    TFile.Copy(TPath.Combine(SourceDir, 'plugin.json'),
+      TPath.Combine(PluginDir, 'plugin.json'), True);
+    SetPluginSettingsDirectory(TPath.Combine(Scratch, 'settings'));
+    Assert.IsTrue(PluginSettings.SetValue(cPlugin, cAlwaysRender, '1'));
+    Assert.IsTrue(PluginSettings.SetValue(cPlugin, cRenderFallback, '0'));
+    PluginLoader.LoadPluginsFrom(PluginsRoot);
+    PluginLoader.EnsureAll;
+    SetPluginDialogHost(
+      function(const ADecl: TDialogDeclaration; const AOnCommand: TProc<string, string>): Boolean
+      begin
+        Decl := ADecl;
+        Pending := AOnCommand;
+        Result := True;
+      end);
+    OpenSettings;
+    Assert.AreEqual('PDF viewer', Decl.Title);
+    Assert.AreEqual<Integer>(11, Decl.Height);
+    Assert.AreEqual<Integer>(5, Length(Decl.Controls));
+    Assert.AreEqual(1, Decl.Controls[0].Row);
+    Assert.AreEqual(7, Decl.Controls[3].Row);
+    Assert.IsTrue(Decl.Controls[3].IsDefault);
+    Assert.IsTrue(Decl.Controls[4].IsCancel);
+    Assert.IsTrue(Checked('alwaysRender'));
+    Assert.IsFalse(Checked('renderFallback'));
+
+    Pending('cancel', cUncheckedAlways);
+    OpenSettings;
+    Assert.IsTrue(Checked('alwaysRender'), 'cancel leaves always-render enabled');
+    Assert.IsFalse(Checked('renderFallback'), 'cancel leaves fallback disabled');
+
+    Pending('ok', cUncheckedAlways);
+    Assert.IsTrue(PluginSettings.TryGetValue(cPlugin, cAlwaysRender, Value));
+    Assert.AreEqual('0', Value);
+    Assert.IsTrue(PluginSettings.TryGetValue(cPlugin, cRenderFallback, Value));
+    Assert.AreEqual('1', Value);
+    OpenSettings;
+    Assert.IsFalse(Checked('alwaysRender'));
+    Assert.IsTrue(Checked('renderFallback'));
+  finally
+    Pending := nil;
+    SetPluginDialogHost(nil);
+    PluginLoader.UnloadAll;
+    SetPluginSettingsDirectory('');
+    TDirectory.Delete(Scratch, True);
+  end;
 end;
 
 procedure TTestPluginLoader.TestOverridesNeedAllowList;

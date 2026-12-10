@@ -409,69 +409,20 @@ begin
   end;
 end;
 
-procedure AddControl(AChildren: TJSONArray; const AType, AId, AText: string;
-  ACol, ARow, AWidth: Integer; AChecked: Boolean = False; ADefault: Boolean = False;
-  ACancel: Boolean = False);
-var
-  O: TJSONObject;
-begin
-  O := TJSONObject.Create;
-  O.AddPair('type', AType);
-  if AId <> '' then
-    O.AddPair('id', AId);
-  if AText <> '' then
-    O.AddPair('text', AText);
-  if AType = 'checkbox' then
-    O.AddPair('checked', TJSONBool.Create(AChecked));
-  if ADefault then
-    O.AddPair('default', TJSONBool.Create(True));
-  if ACancel then
-    O.AddPair('cancel', TJSONBool.Create(True));
-  O.AddPair('col', TJSONNumber.Create(ACol));
-  O.AddPair('row', TJSONNumber.Create(ARow));
-  O.AddPair('width', TJSONNumber.Create(AWidth));
-  O.AddPair('height', TJSONNumber.Create(1));
-  AChildren.AddElement(O);
-end;
-
 { The "Settings" button of the plugins dialog. }
 procedure OnConfigure(AUserData: Pointer); cdecl;
-var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
-  Json, Plugin: UTF8String;
 begin
   try
-    if not Assigned(GHostApi.ShowDialog) then
-      Exit;
-    Decl := TJSONObject.Create;
-    try
-      Decl.AddPair('type', 'dialog');
-      Decl.AddPair('version', '2.0');
-      Decl.AddPair('title', Tr('dlg.title', 'PDF viewer'));
-      Decl.AddPair('width', TJSONNumber.Create(72));
-      Decl.AddPair('height', TJSONNumber.Create(11));
-      Kids := TJSONArray.Create;
-      Decl.AddPair('children', Kids);
-      AddControl(Kids, 'label', '', Tr('dlg.quick', 'Quick View (Tab opens the full viewer):'),
-        2, 1, 66);
-      AddControl(Kids, 'checkbox', 'alwaysRender',
-        Tr('dlg.alwaysRender', '&Always show pages as pictures'), 3, 3, 66,
-        GQuickAlwaysRender);
-      AddControl(Kids, 'checkbox', 'renderFallback',
+    ShowCheckboxSettings(Tr('dlg.title', 'PDF viewer'),
+      Tr('dlg.quick', 'Quick View (Tab opens the full viewer):'),
+      [TCheckboxSetting.Create('alwaysRender',
+        Tr('dlg.alwaysRender', '&Always show pages as pictures'), GQuickAlwaysRender),
+       TCheckboxSetting.Create('renderFallback',
         Tr('dlg.renderFallback', 'Show pages as pictures if the &text cannot be extracted'),
-        3, 4, 66, GQuickRenderFallback);
-      AddControl(Kids, 'button', 'ok', Tr('dlg.ok', 'OK'), 22, 7, 12, False, True);
-      AddControl(Kids, 'button', 'cancel', Tr('dlg.cancel', 'Cancel'), 37, 7, 12, False,
-        False, True);
-      Json := UTF8String(Decl.ToJSON);
-    finally
-      Decl.Free;
-    end;
-    Plugin := UTF8String(cPluginId);
-    GHostApi.ShowDialog(PAnsiChar(Plugin), PAnsiChar(Json), @OnSettingsAnswer, nil);
+        GQuickRenderFallback)],
+      @OnSettingsAnswer, Tr('dlg.ok', 'OK'), Tr('dlg.cancel', 'Cancel'));
   except
-    // Never let an exception cross into the host.
+    // Keep settings failures inside the plugin.
   end;
 end;
 

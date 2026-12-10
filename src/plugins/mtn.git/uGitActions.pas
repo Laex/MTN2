@@ -251,8 +251,6 @@ end;
 
 procedure ShowSwitchDialog;
 var
-  Decl: TJSONObject;
-  Kids: TJSONArray;
   I, Selected: Integer;
 begin
   if Length(GItems) = 0 then
@@ -264,16 +262,9 @@ begin
   for I := 0 to High(GItems) do
     if GItems[I] = GBranch then
       Selected := I;
-  Decl := NewDialog(Tr('dlg.switchTitle', 'Git switch branch'), cDialogWidth, 18, Kids);
-  try
-    AddItem(Kids, 'label', '', Tr('dlg.current', 'Current:') + ' ' + BranchCaption(GBranch),
-      2, 1, cDialogWidth - 6);
-    AddList(Kids, 'branch', GItems, Selected, 3, 10);
-    AddButtons(Kids, Tr('dlg.switch', 'Switch'), 14);
-    ShowDeclaration(Decl, OnSwitchDialog);
-  finally
-    Decl.Free;
-  end;
+  ShowListChoice(Tr('dlg.switchTitle', 'Git switch branch'),
+    Tr('dlg.current', 'Current:') + ' ' + BranchCaption(GBranch), 'branch', GItems, Selected, 10,
+    Tr('dlg.switch', 'Switch'), Tr('dlg.cancel', 'Cancel'), OnSwitchDialog);
 end;
 
 { ---- completion --------------------------------------------------------- }

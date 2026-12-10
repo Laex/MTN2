@@ -13,6 +13,8 @@ uses
 const
   cResDialogConfirm  = 'DIALOG_CONFIRM';
   cResDialogDelete   = 'DIALOG_DELETE';
+  cResDialogDeleteName = 'DIALOG_DELETENAME';
+  cResDialogCheckboxSettings = 'DIALOG_CHECKBOXSETTINGS';
   cResDialogHelp     = 'DIALOG_HELP';
   cResDialogInput    = 'DIALOG_INPUT';
   cResDialogSelectMask = 'DIALOG_SELECTMASK';
@@ -44,6 +46,8 @@ const
   cResDialogFileDiff = 'DIALOG_FILEDIFF';
   cResDialogCompareGroup = 'DIALOG_COMPAREGROUP';
   cResDialogTerminalProfile = 'DIALOG_TERMINALPROFILE';
+  cResDialogConsoleProfile = 'DIALOG_CONSOLEPROFILE';
+  cResDialogTerminalEnv = 'DIALOG_TERMINALENV';
   cResDialogAbout = 'DIALOG_ABOUT';
   cResDialogUpdate = 'DIALOG_UPDATE';
   cResDialogHideableMsg = 'DIALOG_HIDEABLEMSG';

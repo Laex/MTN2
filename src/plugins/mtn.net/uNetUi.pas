@@ -440,7 +440,8 @@ end;
 function TNetUiPrompter.AskSecret(const ASession: TNetSession; AKeyPassphrase, ARetry: Boolean;
   AOp: TNetOp; out ASecret: string; out ASave: Boolean): Boolean;
 var
-  D: TDlg;
+  Request: TJSONObject;
+  Json: UTF8String;
   Control, Values, Title, Prompt: string;
   Obj: TJSONValue;
   Save: Boolean;
@@ -458,20 +459,21 @@ begin
     Title := Tr('ui.ask.titleRetry', 'Login failed - try again')
   else
     Title := Tr('ui.ask.title', 'Login');
-  D := TDlg.Create(Title, 66, 10);
+  Request := TJSONObject.Create;
   try
-    D.Text(Prompt, 2, 1);
-    D.Input('secret', '', 2, 2, 60, True);
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'secret-input');
+    Request.AddPair('title', Title);
+    Request.AddPair('prompt', Prompt);
+    Request.AddPair('okText', Tr('ui.ok', 'OK'));
+    Request.AddPair('cancelText', Tr('ui.cancel', 'Cancel'));
     if Save then
-      D.Check('save', Tr('ui.ask.save', 'Save the password'), False, 2, 4, 40);
-    D.Button('ok', '  ' + Tr('ui.ok', 'OK') + '  ', 18, 6, 12, True, False);
-    D.Button('cancel', Tr('ui.cancel', 'Cancel'), 34, 6, 12, False, True);
-    if not AskDialog(D.Json, AOp, Control, Values) then
-      Exit(False);
+      Request.AddPair('saveText', Tr('ui.ask.save', 'Save the password'));
+    Json := UTF8String(Request.ToJSON);
   finally
-    D.Free;
+    Request.Free;
   end;
-  if Control <> 'ok' then
+  if not AskDialog(Json, AOp, Control, Values) or (Control <> 'ok') then
     Exit(False);
   Obj := TJSONObject.ParseJSONValue(Values);
   try
@@ -489,31 +491,39 @@ end;
 function TNetUiPrompter.TrustHostKey(const ASession: TNetSession; const AFingerprint: string;
   AChanged: Boolean; AOp: TNetOp): Boolean;
 var
-  D: TDlg;
+  Request: TJSONObject;
+  Details: TJSONArray;
+  Json: UTF8String;
   Control, Values, Title: string;
 begin
   if AChanged then
     Title := Tr('ui.hostkey.titleChanged', 'WARNING: the server key has changed')
   else
     Title := Tr('ui.hostkey.title', 'Unknown server key');
-  D := TDlg.Create(Title, 72, 14);
+  Request := TJSONObject.Create;
   try
-    D.Text(Format(Tr('ui.hostkey.server', 'Server: %s'), [ASession.Host]), 2, 1);
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'fingerprint-confirmation');
+    Request.AddPair('title', Title);
+    Request.AddPair('message', Format(Tr('ui.hostkey.server', 'Server: %s'), [ASession.Host]));
+    Details := TJSONArray.Create;
+    Request.AddPair('details', Details);
     if AChanged then
     begin
-      D.Text(Tr('ui.hostkey.changed1', 'The key of this server is not the one you trusted before.'), 2, 3);
-      D.Text(Tr('ui.hostkey.changed2', 'Someone may be intercepting the connection.'), 2, 4);
+      Details.Add(Tr('ui.hostkey.changed1', 'The key of this server is not the one you trusted before.'));
+      Details.Add(Tr('ui.hostkey.changed2', 'Someone may be intercepting the connection.'));
     end
     else
-      D.Text(Tr('ui.hostkey.new', 'The authenticity of this server cannot be checked yet.'), 2, 3);
-    D.Text(Tr('ui.hostkey.fingerprint', 'SHA-256 fingerprint:'), 2, 6);
-    D.Input('fp', 'SHA256:' + AFingerprint, 2, 7, 66);
-    D.Button('trust', ' ' + Tr('ui.hostkey.trust', 'Trust and continue') + ' ', 14, 10, 28, False, False);
-    D.Button('cancel', Tr('ui.cancel', 'Cancel'), 44, 10, 12, True, True);
-    Result := AskDialog(D.Json, AOp, Control, Values) and (Control = 'trust');
+      Details.Add(Tr('ui.hostkey.new', 'The authenticity of this server cannot be checked yet.'));
+    Request.AddPair('fingerprintLabel', Tr('ui.hostkey.fingerprint', 'SHA-256 fingerprint:'));
+    Request.AddPair('fingerprint', 'SHA256:' + AFingerprint);
+    Request.AddPair('trustText', ' ' + Tr('ui.hostkey.trust', 'Trust and continue') + ' ');
+    Request.AddPair('cancelText', Tr('ui.cancel', 'Cancel'));
+    Json := UTF8String(Request.ToJSON);
   finally
-    D.Free;
+    Request.Free;
   end;
+  Result := AskDialog(Json, AOp, Control, Values) and (Control = 'trust');
 end;
 
 function TNetUiPrompter.TrustCertificate(const ASession: TNetSession; const AMessage: string;
@@ -1054,20 +1064,25 @@ end;
 
 procedure ShowOpenAddress;
 var
-  D: TDlg;
+  Request: TJSONObject;
+  Json: UTF8String;
 begin
-  if GHost = nil then
+  if (GHost = nil) or not Assigned(GHost.ShowDialog) then
     Exit;
-  D := TDlg.Create(Tr('ui.open.title', 'Open address'), 72, 10);
+  Request := TJSONObject.Create;
   try
-    D.Text(Tr('ui.open.prompt', 'Address (ftp, ftps, nsftp, scp, dav, davs, s3 or net):'), 2, 1);
-    D.Input('address', 'ftp://', 2, 2, 66);
-    D.Button('ok', '  ' + Tr('ui.ok', 'OK') + '  ', 20, 5, 12, True, False);
-    D.Button('cancel', Tr('ui.cancel', 'Cancel'), 36, 5, 12, False, True);
-    if Assigned(GHost.ShowDialog) then
-      GHost.ShowDialog(PAnsiChar(cPluginId), PAnsiChar(D.Json), @OpenAddressAnswer, nil);
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'text-input');
+    Request.AddPair('title', Tr('ui.open.title', 'Open address'));
+    Request.AddPair('prompt', Tr('ui.open.prompt', 'Address (ftp, ftps, nsftp, scp, dav, davs, s3 or net):'));
+    Request.AddPair('id', 'address');
+    Request.AddPair('value', 'ftp://');
+    Request.AddPair('okText', Tr('ui.ok', 'OK'));
+    Request.AddPair('cancelText', Tr('ui.cancel', 'Cancel'));
+    Json := UTF8String(Request.ToJSON);
+    GHost.ShowDialog(PAnsiChar(cPluginId), PAnsiChar(Json), @OpenAddressAnswer, nil);
   finally
-    D.Free;
+    Request.Free;
   end;
 end;
 
@@ -1253,7 +1268,8 @@ var
   Uris: TArray<string>;
   Uri: string;
   T: TNetTarget;
-  D: TDlg;
+  Request: TJSONObject;
+  Json: UTF8String;
   Ok: Boolean;
 begin
   if (GHost = nil) or (GManager = nil) then
@@ -1268,20 +1284,27 @@ begin
     ShowInfo(Tr('ui.chmod.none', 'Select files on a server first.'), True);
     Exit;
   end;
+  if not Assigned(GHost.ShowDialog) then
+    Exit;
+  Request := TJSONObject.Create;
+  try
+    Request.AddPair('type', 'standard-dialog');
+    Request.AddPair('kind', 'text-input');
+    Request.AddPair('layout', 'compact');
+    Request.AddPair('title', Tr('ui.chmod.title', 'Permissions'));
+    Request.AddPair('prompt', Tr('ui.chmod.prompt', 'Permissions (octal, for example 644):'));
+    Request.AddPair('id', 'mode');
+    Request.AddPair('value', '644');
+    Request.AddPair('okText', '  ' + Tr('ui.ok', 'OK') + '  ');
+    Request.AddPair('cancelText', Tr('ui.cancel', 'Cancel'));
+    Json := UTF8String(Request.ToJSON);
+  finally
+    Request.Free;
+  end;
   Job := TChmodJob.Create;
   Job.Uris := Uris;
-  D := TDlg.Create(Tr('ui.chmod.title', 'Permissions'), 56, 9);
-  try
-    D.Text(Tr('ui.chmod.prompt', 'Permissions (octal, for example 644):'), 2, 1);
-    D.Input('mode', '644', 2, 2, 12);
-    D.Button('ok', '  ' + Tr('ui.ok', 'OK') + '  ', 12, 5, 12, True, False);
-    D.Button('cancel', Tr('ui.cancel', 'Cancel'), 28, 5, 12, False, True);
-    if not Assigned(GHost.ShowDialog) or
-       (GHost.ShowDialog(PAnsiChar(cPluginId), PAnsiChar(D.Json), @ChmodAnswer, Job) <> 0) then
-      Job.Free;
-  finally
-    D.Free;
-  end;
+  if GHost.ShowDialog(PAnsiChar(cPluginId), PAnsiChar(Json), @ChmodAnswer, Job) <> 0 then
+    Job.Free;
 end;
 
 { status line }

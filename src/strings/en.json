@@ -231,6 +231,16 @@
       "ok": "Delete",
       "cancel": "Cancel"
     },
+    "DIALOG_DELETENAME": {
+      "background": "&Background",
+      "ok": "Delete",
+      "cancel": "Cancel"
+    },
+    "DIALOG_CHECKBOXSETTINGS": {
+      "$title": "Settings",
+      "ok": "Delete",
+      "cancel": "Cancel"
+    },
     "DIALOG_DELETEERROR": {
       "$title": "Error",
       "delete": "Delete",
@@ -872,6 +882,23 @@
     },
     "DIALOG_TERMINALPROFILE": {
       "$title": "New terminal",
+      "ok": "OK",
+      "cancel": "Cancel",
+      "lbl_prompt": "Select shell profile:",
+      "hint_copy": "Ins - copy profile   Del - delete copy",
+      "hint_keys": "Ctrl+Up/Down - order  F4 - keys  F6 - env"
+    },
+    "DIALOG_CONSOLEPROFILE": {
+      "$title": "Background console",
+      "ok": "OK",
+      "cancel": "Cancel",
+      "lbl_prompt": "Select shell profile:",
+      "start_on_launch": "&Start shell at program launch",
+      "cwd_to_panels": "&Panel follows the console folder after commands",
+      "programs_in_terminal": "&Run programs from the panels in a terminal tab"
+    },
+    "DIALOG_TERMINALENV": {
+      "$title": "Environment profile",
       "ok": "OK",
       "cancel": "Cancel",
       "lbl_prompt": "Select shell profile:"

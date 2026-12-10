@@ -36,11 +36,9 @@ func hook(command, export string) int32 {
 	return registerCommandHook(ptr(command), uint32(len(command)), ptr(export), uint32(len(export)), 100)
 }
 
-const blockedDialog = `{"type":"dialog","version":"2.0","title":"Safe delete","width":50,"height":9,` +
-	`"children":[` +
-	`{"type":"label","text":"Permanent delete is switched off by the","col":2,"row":1,"width":44,"height":1},` +
-	`{"type":"label","text":"Safe delete plugin. Use Delete (the recycle bin).","col":2,"row":2,"width":46,"height":1},` +
-	`{"type":"button","id":"ok","text":"  OK  ","default":true,"cancel":true,"col":19,"row":5,"width":10,"height":1}]}`
+const blockedDialog = `{"type":"standard-dialog","kind":"message","title":"Safe delete",` +
+	`"message":"Permanent delete is switched off by the",` +
+	`"detail":"Safe delete plugin. Use Delete (the recycle bin).","okText":"OK"}`
 
 const (
 	statusID   = "state"
