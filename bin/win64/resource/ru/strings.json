@@ -759,7 +759,8 @@
     },
     "DIALOG_SEARCH": {
       "tabs_items": {
-        "Search": "Поиск",
+        "Text": "Текст",
+        "Hex": "Hex",
         "Filters": "Фильтры"
       },
       "lbl_mask": "Маски файлов (через ;):",
@@ -779,14 +780,17 @@
       "search_words": "&Только слово целиком",
       "search_folders": "&Искать папки",
       "search_regex": "&Рег. выражение",
-      "lbl_hex": "Hex-байты:",
+      "lbl_hex": "Hex-байты (например, 4D 5A):",
       "search_subdirs": "Искать во &вложенных папках",
       "search_archives": "Искать в ар&хивах",
       "pipeline": "Конве&йер: Авто",
       "lbl_encoding": "Кодировка:",
       "ok": "Найти",
       "cancel": "Отмена",
-      "background": "В &фоне",
+      "background": "Найти в &фоне",
+      "lbl_scope": "Область поиска",
+      "lbl_preset": "Набор фильтров:",
+      "lbl_preset_name": "Имя набора:",
       "preset_load": "&Загрузить",
       "preset_save": "Сохра&нить",
       "preset_del": "Уда&лить"

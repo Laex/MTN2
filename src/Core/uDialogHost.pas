@@ -313,6 +313,7 @@ type
     property OnHelpAvailable: TFunc<Boolean> read FOnHelpAvailable
       write FOnHelpAvailable;
     function Visible: Boolean;
+    function ActiveTabPage: Integer;
     /// <summary>Help topic the open dialog asks F1 to show ('' = none).</summary>
     function HelpTopic: string;
     function GetValuesJson: string;
@@ -660,6 +661,11 @@ begin
   Result := FVisible;
 end;
 
+function TDialogHost.ActiveTabPage: Integer;
+begin
+  Result := DialogActiveTabPage(FDecl.Controls);
+end;
+
 function TDialogHost.HelpTopic: string;
 begin
   if FVisible then
@@ -673,7 +679,7 @@ begin
   Result := (FDecl.Controls[AIndex].Kind in [dckInput, dckCheckbox, dckRadio,
     dckRadioGroup, dckButton, dckList, dckDropDown, dckColorPicker, dckDatePicker,
     dckTab]) and not DialogControlHiddenByTab(FDecl.Controls, AIndex) and
-    not ((FDecl.Controls[AIndex].Kind in [dckCheckbox, dckInput, dckDropDown]) and
+    not ((FDecl.Controls[AIndex].Kind in [dckCheckbox, dckInput, dckDropDown, dckButton]) and
       FDecl.Controls[AIndex].Disabled) and
     not ((FDecl.Controls[AIndex].Kind = dckList) and FDecl.Controls[AIndex].Plain);
 end;
@@ -1549,8 +1555,10 @@ var
 begin
   for I := 0 to High(FDecl.Controls) do
     if SameText(FDecl.Controls[I].Id, AId) and
-       (FDecl.Controls[I].Kind in [dckCheckbox, dckInput, dckDropDown]) then
+       (FDecl.Controls[I].Kind in [dckCheckbox, dckInput, dckDropDown, dckButton]) then
     begin
+      if FDecl.Controls[I].Disabled = ADisabled then
+        Exit;
       FDecl.Controls[I].Disabled := ADisabled;
       if ADisabled and (I = FFocusIndex) then
         FFocusIndex := NextFocusable(I, True);
@@ -1855,6 +1863,8 @@ procedure TDialogHost.PressButton(AIndex: Integer);
 var
   Id: string;
 begin
+  if FDecl.Controls[AIndex].Disabled then
+    Exit;
   Id := FDecl.Controls[AIndex].Id;
   StartPress(AIndex,
     procedure
@@ -2484,6 +2494,11 @@ var
   St: TThemeWidgetState;
   Face: TRectI;
 begin
+  if C.Disabled then
+  begin
+    DrawDisabledField(AGrid, R, '[ ' + StripHotKeyMarker(C.Text) + ' ]', False);
+    Exit;
+  end;
   St := [];
   if AIndex = FFocusIndex then
     Include(St, twFocused);
@@ -2764,7 +2779,7 @@ begin
   begin
     if (I > High(FControlBounds)) then
       Break;
-    if (FDecl.Controls[I].Kind <> dckButton) or (I = FPressIndex) then
+    if (FDecl.Controls[I].Kind <> dckButton) or FDecl.Controls[I].Disabled or (I = FPressIndex) then
       Continue;
     R := FControlBounds[I];
     if (R.Top > FBounds.Bottom - 1) or (R.Bottom < FBounds.Top + 1) then
@@ -3539,7 +3554,7 @@ begin
   begin
     C := FDecl.Controls[I];
     if not (C.Kind in [dckButton, dckCheckbox, dckRadio]) or
-       ((C.Kind = dckCheckbox) and C.Disabled) or
+       ((C.Kind in [dckButton, dckCheckbox]) and C.Disabled) or
        (HotKeyCharOf(C.Text) <> ACh) then
       Continue;
     if DialogControlHiddenByTab(FDecl.Controls, I) then

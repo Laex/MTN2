@@ -6,14 +6,19 @@ unit TestDialogCommandFields;
 interface
 
 uses
-  DUnitX.TestFramework;
+  DUnitX.TestFramework, uDualPanelFindDialogs;
 
 type
   [TestFixture]
   TTestDialogCommandFields = class
+  private
+    FSearchDialog: TSearchDialogController;
+    procedure SearchDialogChanged(Sender: TObject);
   public
     [Test] procedure NilDialogYieldsDefaults;
     [Test] procedure SearchDialogFields;
+    [Test] procedure SearchDialogOpensOnTheActiveContentMode;
+    [Test] procedure HexInputUpdatesBothTextFieldsWhenBytesDecode;
     [Test] procedure CopyMoveDialogFields;
     [Test] procedure CopyMoveTimestampsEnabledByDefault;
     [Test] procedure PackDialogFields;
@@ -76,6 +81,75 @@ begin
     Assert.AreEqual(fasAny, Fields.Filters.AttrSystem, 'attr system');
     Assert.AreEqual(fasSet, Fields.Filters.AttrArchive, 'attr archive');
   finally
+    Host.Free;
+  end;
+end;
+
+procedure TTestDialogCommandFields.SearchDialogOpensOnTheActiveContentMode;
+var
+  Host: TDialogHost;
+begin
+  Host := TDialogHost.Create(nil);
+  try
+    Host.Open(BuildSearchDialog('*.*', 'MZ', False, False, False, False,
+      '4D 5A', True, False, '', 0, Default(TFindFilterText), True), nil);
+    Assert.AreEqual(2, Host.ActiveTabPage);
+    Host.FocusControlById('search_hex_text');
+    Assert.AreEqual(2, Host.ActiveTabPage);
+    Assert.AreEqual('MZ', Host.GetInputValue('search_hex_text'));
+    Host.FocusControlById('search_text');
+    Assert.AreEqual(1, Host.ActiveTabPage);
+    Assert.AreEqual('MZ', Host.GetInputValue('search_text'));
+    Host.FocusControlById('filter_size_min');
+    Assert.AreEqual(3, Host.ActiveTabPage);
+    Assert.AreEqual('4D 5A', Host.GetInputValue('search_hex'));
+  finally
+    Host.Free;
+  end;
+end;
+
+procedure TTestDialogCommandFields.SearchDialogChanged(Sender: TObject);
+begin
+  FSearchDialog.NotifyDialogChanged;
+end;
+
+procedure TTestDialogCommandFields.HexInputUpdatesBothTextFieldsWhenBytesDecode;
+var
+  Host: TDialogHost;
+  Key: Word;
+  Ch, Digit: Char;
+begin
+  Host := TDialogHost.Create(nil);
+  FSearchDialog := TSearchDialogController.Create(Host, nil,
+    nil, nil, nil, nil, nil, nil);
+  try
+    Host.OnChanged := SearchDialogChanged;
+    Host.Open(BuildSearchDialog('*.*', '', False, False, False, False,
+      '', True, False, '', 0, Default(TFindFilterText), True), nil);
+    Host.FocusControlById('search_hex');
+    for Digit in '4DC3' do
+    begin
+      Key := 0;
+      Ch := Digit;
+      Host.HandleInput(Key, [], Ch);
+    end;
+    Assert.AreEqual('4D C3', Host.GetInputValue('search_hex'));
+    Assert.AreEqual('M', Host.GetInputValue('search_hex_text'));
+    for Digit in 'A9' do
+    begin
+      Key := 0;
+      Ch := Digit;
+      Host.HandleInput(Key, [], Ch);
+    end;
+    Assert.AreEqual('4D C3 A9', Host.GetInputValue('search_hex'));
+    Assert.AreEqual('M' + #$00E9, Host.GetInputValue('search_hex_text'));
+    Assert.AreEqual('M' + #$00E9, Host.GetInputValue('search_text'));
+    Host.SetInputValue('search_hex', '');
+    FSearchDialog.NotifyDialogChanged;
+    Assert.AreEqual('', Host.GetInputValue('search_hex_text'));
+    Assert.AreEqual('', Host.GetInputValue('search_text'));
+  finally
+    FreeAndNil(FSearchDialog);
     Host.Free;
   end;
 end;

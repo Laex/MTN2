@@ -313,10 +313,10 @@ begin
   Check('4D 5', '4D 5a', 5, '4D 5A', 5, 'lower case is raised');
   Check('4D 5A', '4DX 5A', 3, '4D 5A', 2, 'a non-hex character on the gap is dropped');
   Check('4D 5A', '4DF 5A', 3, '4D F0 5A', 4, 'a digit after a byte inserts a byte');
-  Check('4D 5A', '14D 5A', 1, '10 4D 5A', 1, 'a digit before the first byte inserts a byte');
-  Check('4D 5A', '4D 15A', 4, '4D 10 5A', 4, 'a digit before a byte inserts a byte');
+  Check('4D 5A', '14D 5A', 1, '1D 5A', 1, 'a digit replaces the first digit of the first byte');
+  Check('71 77 07', '71 77 107', 7, '71 77 17', 7, 'a digit replaces the first digit of a later byte');
   Check('4D 5A', '4FD 5A', 2, '4F 5A', 2, 'a digit between the two digits replaces the second');
-  Check('4D 5A', '4D ?5A', 4, '4D ?? 5A', 4, 'a wildcard inserts a wildcard byte');
+  Check('4D 5A', '4D? 5A', 3, '4D ?? 5A', 4, 'a wildcard on the gap inserts a wildcard byte');
   Check('4D 5A', '4DA 5A', 3, '4D A0 5A', 4, 'insert the first digit of a byte');
   Check('4D', '4DZ', 3, '4D', 2, 'a non-hex character is dropped');
   Check('', '0x4D, 0x5A', 10, '4D 5A', 5, 'pasted bytes are regrouped');

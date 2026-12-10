@@ -77,7 +77,8 @@ function BuildAskSaveDialog(const AFileName: string): TDialogDeclaration;
 function BuildSearchDialog(const AMask, AContaining: string;
   ACaseSensitive, AWholeWords, ASearchFolders, AUseRegex: Boolean;
   const AHex: string; ASubdirs, ASearchArchives: Boolean; const APipelineCaption: string;
-  AEncodingIdx: Integer; const AFilters: TFindFilterText): TDialogDeclaration;
+  AEncodingIdx: Integer; const AFilters: TFindFilterText;
+  AHexMode: Boolean = False): TDialogDeclaration;
 /// <summary>The pipeline dialog of the Find dialog: one list per stage (items from
 /// uSearchEngines), each with the selected item.</summary>
 function BuildPipelineDialog(const ANameItems, ATextItems: TArray<string>;
@@ -804,14 +805,23 @@ end;
 function BuildSearchDialog(const AMask, AContaining: string;
   ACaseSensitive, AWholeWords, ASearchFolders, AUseRegex: Boolean;
   const AHex: string; ASubdirs, ASearchArchives: Boolean; const APipelineCaption: string;
-  AEncodingIdx: Integer; const AFilters: TFindFilterText): TDialogDeclaration;
+  AEncodingIdx: Integer; const AFilters: TFindFilterText;
+  AHexMode: Boolean): TDialogDeclaration;
 var
   Items: TArray<string>;
   I: Integer;
 begin
   RequireDialogResource(cResDialogSearch, Result);
+  for I := 0 to High(Result.Controls) do
+    if Result.Controls[I].Kind = dckTab then
+    begin
+      Result.Controls[I].SelectedIndex := Ord(AHexMode);
+      Break;
+    end;
   DialogSetInputValue(Result, 'search_mask', AMask);
   DialogSetInputValue(Result, 'search_text', AContaining);
+  DialogSetLabelText(Result, 'lbl_hex_text', TDialog(cResDialogSearch, 'lbl_text', 'Containing text:'));
+  DialogSetInputValue(Result, 'search_hex_text', AContaining);
   DialogSetCheckbox(Result, 'search_case', ACaseSensitive);
   DialogSetCheckbox(Result, 'search_words', AWholeWords);
   DialogSetCheckbox(Result, 'search_folders', ASearchFolders);

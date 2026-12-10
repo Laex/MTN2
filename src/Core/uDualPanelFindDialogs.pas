@@ -51,10 +51,9 @@ type
       const AOnGetUri: TFindGetUriFn; const AOnNotify: TProc);
     destructor Destroy; override;
     procedure Open;
-    /// <summary>Keeps the text and hex fields in step while either is edited:
-    /// text shows its UTF-8 bytes; bytes that spell text show it; bytes typed
-    /// by hand are searched instead of the text.</summary>
-    procedure SyncHexField;
+    /// <summary>Tracks the selected content mode, synchronizes its UTF-8
+    /// representation and updates the available preset commands.</summary>
+    procedure NotifyDialogChanged;
     function DispatchCommand(const AControlId: string;
       const AFields: TDialogCommandFields): Boolean;
     /// <summary>F9 on a date field opens the calendar.</summary>
@@ -232,6 +231,8 @@ begin
   SetLength(Result, 0);
   PresetAdd(Result, 'mask', ASearch.Mask);
   PresetAdd(Result, 'text', ASearch.ContainingText);
+  PresetAdd(Result, 'hex', ASearch.HexText);
+  PresetAdd(Result, 'hex_mode', BoolText(ASearch.HexMode));
   PresetAdd(Result, 'case', BoolText(ASearch.CaseSensitive));
   PresetAdd(Result, 'words', BoolText(ASearch.WholeWords));
   PresetAdd(Result, 'folders', BoolText(ASearch.SearchFolders));
@@ -272,7 +273,8 @@ begin
   ASearch.Subdirs := PresetGet(AValues, 'subdirs', '1') = '1';
   ASearch.SearchArchives := PresetGet(AValues, 'archives', '0') = '1';
   ASearch.EncodingIdx := StrToIntDef(PresetGet(AValues, 'encoding', '0'), 0);
-  ASearch.HexMode := False;
+  ASearch.HexText := PresetGet(AValues, 'hex', '');
+  ASearch.HexMode := PresetGet(AValues, 'hex_mode', '0') = '1';
   F.SizeMin := PresetGet(AValues, 'size_min', '');
   F.SizeMax := PresetGet(AValues, 'size_max', '');
   F.DateFrom := PresetGet(AValues, 'date_from', '');
@@ -342,8 +344,6 @@ begin
   end
   else if DialogCmdIs(AControlId, 'preset_del') then
   begin
-    if Chosen = '' then
-      Chosen := Typed;
     if (Chosen <> '') and FPresets.Delete(Chosen) then
       FPresetName := '';
   end;
@@ -386,13 +386,14 @@ begin
     DeclarationToJson(BuildSearchDialog(Mask, FSearch.ContainingText,
       FSearch.CaseSensitive, FSearch.WholeWords, FSearch.SearchFolders,
       FSearch.UseRegex, FSearch.HexText, FSearch.Subdirs, FSearch.SearchArchives,
-      PipelineCaption, FSearch.EncodingIdx, FSearch.Filters)),
+      PipelineCaption, FSearch.EncodingIdx, FSearch.Filters, FHexMode)),
     FOnCommand) then
     FDialog.Open(BuildSearchDialog(Mask, FSearch.ContainingText,
       FSearch.CaseSensitive, FSearch.WholeWords, FSearch.SearchFolders,
       FSearch.UseRegex, FSearch.HexText, FSearch.Subdirs, FSearch.SearchArchives,
-      PipelineCaption, FSearch.EncodingIdx, FSearch.Filters), FOnCommand);
+      PipelineCaption, FSearch.EncodingIdx, FSearch.Filters, FHexMode), FOnCommand);
   ShowPresets;
+  NotifyDialogChanged;
   if Assigned(FOnNotify) then
     FOnNotify();
 end;
@@ -402,23 +403,37 @@ begin
   Result := ReadDialogCommandFields(FDialog);
 end;
 
-procedure TSearchDialogController.SyncHexField;
+procedure TSearchDialogController.NotifyDialogChanged;
 var
-  Text, Hex, NewHex, NewText: string;
+  Text, OtherTextId, Hex, NewHex, NewText: string;
   Cursor, NewCursor: Integer;
 begin
-  if FSyncing or not Assigned(FDialog) then
+  if FSyncing or not Assigned(FDialog) or not FDialog.Visible then
     Exit;
   FSyncing := True;
   try
-    Text := FDialog.GetInputValue('search_text');
+    case FDialog.ActiveTabPage of
+      1: FHexMode := False;
+      2: FHexMode := True;
+    end;
+    FDialog.SetControlDisabled('preset_del', FDialog.GetListSelectedIndex('preset') <= 0);
+    if FHexMode then
+    begin
+      Text := FDialog.GetInputValue('search_hex_text');
+      OtherTextId := 'search_text';
+    end
+    else
+    begin
+      Text := FDialog.GetInputValue('search_text');
+      OtherTextId := 'search_hex_text';
+    end;
     Hex := FDialog.GetInputValue('search_hex');
     if Text <> FLastText then
     begin
-      FHexMode := False;
       NewHex := TextToHexString(Text);
       if NewHex <> Hex then
         FDialog.SetInputValue('search_hex', NewHex);
+      FDialog.SetInputValue(OtherTextId, Text);
       FLastText := Text;
       FLastHex := NewHex;
     end
@@ -428,15 +443,15 @@ begin
       EditHexField(FLastHex, Hex, Cursor, NewHex, NewCursor);
       if (NewHex <> Hex) or (NewCursor <> Cursor) then
         FDialog.SetInputValueAt('search_hex', NewHex, NewCursor);
-      if NewHex <> FLastHex then
+      FLastHex := NewHex;
+      NewText := '';
+      if (NewHex = '') or TryHexToText(NewHex, NewText) then
       begin
-        FHexMode := True;
-        FLastHex := NewHex;
-        if TryHexToText(NewHex, NewText) and (NewText <> Text) then
-        begin
+        if FDialog.GetInputValue('search_text') <> NewText then
           FDialog.SetInputValue('search_text', NewText);
-          FLastText := NewText;
-        end;
+        if FDialog.GetInputValue('search_hex_text') <> NewText then
+          FDialog.SetInputValue('search_hex_text', NewText);
+        FLastText := NewText;
       end;
     end;
   finally
@@ -511,6 +526,8 @@ begin
   if FSearch.Mask = '' then
     FSearch.Mask := '*.*';
   FSearch.ContainingText := AFields.Containing;
+  if FHexMode and (AFields.HexText = '') then
+    FSearch.ContainingText := '';
   FSearch.CaseSensitive := AFields.CaseSens;
   FSearch.WholeWords := AFields.WholeWords;
   FSearch.SearchFolders := AFields.SearchFolders;

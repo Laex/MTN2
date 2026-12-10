@@ -15,6 +15,7 @@ type
   public
     [Test] procedure TestListHasNoButtonsForToggleAndOrder;
     [Test] procedure TestKeysOnTheListFireCommands;
+    [Test] procedure TestClickOnCheckboxTogglesOnlyTheClickedPlugin;
     [Test] procedure TestDoubleClickOnARowIsEnter;
     [Test] procedure TestDelInAListPressesTheDeleteButton;
     [Test] procedure TestPermissionsOfAPluginWithEverything;
@@ -113,6 +114,32 @@ begin
   AHost.Draw(Grid, 120, 40);
 end;
 
+procedure TTestPluginDialogs.TestClickOnCheckboxTogglesOnlyTheClickedPlugin;
+var
+  Host: TDialogHost;
+  Fired: string;
+  R: TRectI;
+begin
+  Fired := '';
+  Host := TDialogHost.Create(nil);
+  try
+    Host.Open(BuildPluginListDialog(['[x] a', '[ ] b'], 0),
+      procedure(const AId, AValues: string)
+      begin
+        Fired := Fired + AId + IntToStr(Host.GetListSelectedIndex('plugins')) + ',';
+      end);
+    DrawOnce(Host);
+    R := Host.ControlBoundsAt(IndexOf(Host, 'plugins'));
+    Host.HandleClick(R.Left + 1, R.Top + 1);
+    Host.HandleClick(R.Left + 1, R.Top + 1);
+    Assert.AreEqual('toggle1,toggle1,', Fired);
+    Host.HandleClick(R.Left, R.Top);
+    Assert.AreEqual('toggle1,toggle1,toggle0,', Fired);
+  finally
+    Host.Free;
+  end;
+end;
+
 procedure TTestPluginDialogs.TestDoubleClickOnARowIsEnter;
 var
   Host: TDialogHost;
@@ -129,10 +156,10 @@ begin
       end);
     DrawOnce(Host);
     R := Host.ControlBoundsAt(IndexOf(Host, 'plugins'));
-    Host.HandleClick(R.Left + 2, R.Top + 1);
+    Host.HandleClick(R.Left + 4, R.Top + 1);
     Assert.AreEqual('', Fired, 'one click only selects the row');
     Assert.AreEqual(1, Host.GetListSelectedIndex('plugins'), 'the row is selected');
-    Host.HandleClick(R.Left + 2, R.Top + 1);
+    Host.HandleClick(R.Left + 4, R.Top + 1);
     Assert.AreEqual('ok,', Fired, 'the second quick click on it is Enter: the default button');
   finally
     Host.Free;

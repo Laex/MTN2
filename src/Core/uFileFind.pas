@@ -174,9 +174,8 @@ function TryHexToText(const AHex: string; out AText: string): Boolean;
 /// (pairs of digits separated by single spaces), ANew what the edit left and
 /// ACursor the caret in it (0-based, as in the input line). The result is
 /// again pairs of upper-case digits; the spaces are not editable. A digit
-/// typed between the two digits of a byte replaces the second one; typed
-/// anywhere else among the bytes it inserts a new byte (the other nibble is 0,
-/// "?" for a wildcard), so the following bytes keep their pairing; typed at
+/// typed over an existing digit replaces it. At a space it inserts a new
+/// byte (the other nibble is 0, "?" for a wildcard); typed at
 /// the end it appends a digit. Deleting one digit of a byte turns it into 0
 /// (the bytes after it keep their pairing); a byte that becomes 00 is removed,
 /// as is a lone digit at the end. Deleting a space does nothing.</summary>
@@ -736,7 +735,7 @@ procedure EditHexField(const AOld, ANew: string; ACursor: Integer;
 var
   Pos, N, I, R, S: Integer;
   Left, Digits, Fill: string;
-  Ch, Prev: Char;
+  Ch: Char;
 begin
   // One character typed among the existing bytes.
   if (Length(ANew) = Length(AOld) + 1) and (ACursor >= 1) and
@@ -749,28 +748,19 @@ begin
     ACursor2 := ACursor - 1;
     if not IsHexFieldChar(Ch) then
       Exit;
-    if Pos > 1 then
-      Prev := AOld[Pos - 1]
-    else
-      Prev := ' ';
-    if Ch = '?' then
-      Fill := '?'
-    else
-      Fill := '0';
-    if (Prev <> ' ') and (AOld[Pos] <> ' ') then
+    if AOld[Pos] <> ' ' then
     begin
       AText[Pos] := Ch;
       ACursor2 := Pos;
     end
-    else if AOld[Pos] = ' ' then
-    begin
-      AText := Copy(AOld, 1, Pos - 1) + ' ' + Ch + Fill + Copy(AOld, Pos, MaxInt);
-      ACursor2 := Pos + 1;
-    end
     else
     begin
-      AText := Copy(AOld, 1, Pos - 1) + Ch + Fill + ' ' + Copy(AOld, Pos, MaxInt);
-      ACursor2 := Pos;
+      if Ch = '?' then
+        Fill := '?'
+      else
+        Fill := '0';
+      AText := Copy(AOld, 1, Pos - 1) + ' ' + Ch + Fill + Copy(AOld, Pos, MaxInt);
+      ACursor2 := Pos + 1;
     end;
     Exit;
   end;

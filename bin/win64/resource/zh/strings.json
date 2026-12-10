@@ -760,7 +760,8 @@
     },
     "DIALOG_SEARCH": {
       "tabs_items": {
-        "Search": "搜索",
+        "Text": "文本",
+        "Hex": "十六进制",
         "Filters": "筛选"
       },
       "lbl_mask": "文件掩码(用 ; 分隔):",
@@ -780,14 +781,17 @@
       "search_words": "全字匹配(&W)",
       "search_folders": "查找文件夹(&F)",
       "search_regex": "正则(&R)",
-      "lbl_hex": "十六进制字节:",
+      "lbl_hex": "十六进制字节（例如 4D 5A）：",
       "search_subdirs": "搜索子文件夹(&S)",
       "search_archives": "搜索压缩包(&Z)",
       "pipeline": "管道(&N): 自动",
       "lbl_encoding": "代码页:",
       "ok": "查找",
       "cancel": "取消",
-      "background": "后台(&B)",
+      "background": "在后台搜索(&B)",
+      "lbl_scope": "搜索范围",
+      "lbl_preset": "筛选预设：",
+      "lbl_preset_name": "预设名称：",
       "preset_load": "加载(&L)",
       "preset_save": "保存(&V)",
       "preset_del": "删除(&E)"

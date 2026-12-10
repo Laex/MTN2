@@ -20,6 +20,7 @@ type
     [Test] procedure TestPushedFieldsKeepOneColumn;
     [Test] procedure TestFittingDialogUnchanged;
     [Test] procedure TestSingleFieldDialogsKeepResourceLayouts;
+    [Test] procedure TestHotkeyFieldKeepsOneCellBeforeFrame;
     [Test] procedure TestNoResourceOverflows;
     [Test] procedure TestConsoleProfileCheckboxesFit;
     [Test] procedure TestConsoleProfileBindsSettings;
@@ -77,6 +78,28 @@ begin
     if SameText(D.Controls[Result].Id, AId) then
       Exit;
   Result := -1;
+end;
+
+procedure TTestDialogCaptionFit.TestHotkeyFieldKeepsOneCellBeforeFrame;
+var
+  D: TDialogDeclaration;
+  I: Integer;
+  Locale, SavedLocale: string;
+begin
+  SavedLocale := CurrentLocale;
+  try
+    for Locale in TArray<string>.Create('en', 'ru') do
+    begin
+      SetLocale(Locale);
+      D := BuildKeymapEditDialog('Open a document', 'F3', '');
+      FitDialogCaptions(D);
+      I := FindControl(D, 'km_keys');
+      Assert.IsTrue(I >= 0);
+      Assert.AreEqual(1, D.Width - 2 - D.Controls[I].Col - D.Controls[I].BoxW, Locale);
+    end;
+  finally
+    SetLocale(SavedLocale);
+  end;
 end;
 
 procedure AssertButtonsApart(const D: TDialogDeclaration);

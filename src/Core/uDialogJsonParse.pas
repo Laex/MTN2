@@ -271,6 +271,7 @@ begin
   C.Framed := JsonBool(AObj, 'frame', False);
   C.Plain := JsonBool(AObj, 'plain', False);
   C.KeyCommands := JsonBool(AObj, 'keycommands', False);
+  C.ClickToggleMark := JsonBool(AObj, 'clicktogglemark', False);
   AppendParsed(AList, C, AObj);
 end;
 

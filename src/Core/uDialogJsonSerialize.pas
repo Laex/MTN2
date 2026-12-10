@@ -153,6 +153,8 @@ begin
             One := One + ',"plain":true';
           if C.KeyCommands then
             One := One + ',"keycommands":true';
+          if C.ClickToggleMark then
+            One := One + ',"clicktogglemark":true';
         end;
       dckDropDown:
         begin

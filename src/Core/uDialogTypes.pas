@@ -123,6 +123,8 @@ type
     /// commands "up" / "down" (JSON "keycommands": true), so the owner can act on the
     /// selected row without a button for it.</summary>
     KeyCommands: Boolean;
+    /// <summary>dckList: clicking the leading [ ] or [x] fires "toggle".</summary>
+    ClickToggleMark: Boolean;
     /// <summary>dckInput: draw '*' instead of the stored characters.</summary>
     Password: Boolean;
     /// <summary>dckInput: the text can be selected and copied but not changed

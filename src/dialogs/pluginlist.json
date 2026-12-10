@@ -10,6 +10,7 @@
       "id": "plugins",
       "selected": 0,
       "keycommands": true,
+      "clicktogglemark": true,
       "items": [
         "(no plugins)"
       ],

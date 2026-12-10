@@ -37,6 +37,7 @@ type
     [Test] procedure TestInterfaceDialogFitsEightyByTwentyFour;
     [Test] procedure TestMarkdownColorsDialogFitsEightyByTwentyFour;
     [Test] procedure TestSearchDialogFitsEightyByTwentyFour;
+    [Test] procedure TestSearchPipelineShadowClearsPresetName;
     [Test] procedure TestSetAttributesDialogFitsEightyByTwentyFour;
   end;
 
@@ -556,6 +557,32 @@ end;
 procedure TTestDialogTabs.TestSearchDialogFitsEightyByTwentyFour;
 begin
   CheckFitsEightyByTwentyFour(cResDialogSearch);
+end;
+
+procedure TTestDialogTabs.TestSearchPipelineShadowClearsPresetName;
+var
+  Decl: TDialogDeclaration;
+  L: TDialogV2Layout;
+  I, PipelineIndex, NameIndex: Integer;
+  Button, Input: TRectI;
+begin
+  RequireDialogResource(cResDialogSearch, Decl);
+  PipelineIndex := -1;
+  NameIndex := -1;
+  for I := 0 to High(Decl.Controls) do
+  begin
+    if Decl.Controls[I].Id = 'pipeline' then
+      PipelineIndex := I;
+    if Decl.Controls[I].Id = 'preset_name' then
+      NameIndex := I;
+  end;
+  Assert.IsTrue((PipelineIndex >= 0) and (NameIndex >= 0));
+  L := LayoutDialogV2(Decl.Controls,
+    TRectI.Make(0, 0, Decl.Width - 1, Decl.Height - 1), 0, 0, -1);
+  Button := L.Bounds[PipelineIndex];
+  Input := L.Bounds[NameIndex];
+  Assert.IsFalse((Input.Top <= Button.Bottom + 1) and (Input.Bottom >= Button.Bottom + 1) and
+    (Input.Left <= Button.Right + 1) and (Input.Right >= Button.Left + 1));
 end;
 
 procedure TTestDialogTabs.TestSetAttributesDialogFitsEightyByTwentyFour;

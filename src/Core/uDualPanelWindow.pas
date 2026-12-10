@@ -7105,7 +7105,7 @@ begin
   if FDialogKind = hdkHost then
     HostDialogChanged;
   if (FDialogKind = hdkSearch) and Assigned(FSearchDlg) then
-    FSearchDlg.SyncHexField;
+    FSearchDlg.NotifyDialogChanged;
   NotifyChanged;
 end;
 

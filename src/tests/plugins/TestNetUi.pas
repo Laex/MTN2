@@ -22,6 +22,7 @@ type
     [Test] procedure TestPasswordQuestionCancelledReturnsFalse;
     [Test] procedure TestHostKeyQuestionShowsTheFingerprintAndNeedsTrust;
     [Test] procedure TestPermissionsPromptUsesCompactInputWithJobContext;
+    [Test] procedure TestCompactSettingsKeepNetworkCommands;
     [Test] procedure TestBusyHostIsRetriedUntilTheDialogOpens;
     [Test] procedure TestEditorAddsANewSession;
     [Test] procedure TestTranslatedEditorHasNoOverlappingControls;
@@ -302,6 +303,38 @@ begin
   Assert.IsTrue(Pos('"layout":"compact"', GDialogs[0]) > 0);
   Assert.IsTrue(Pos('"id":"mode"', GDialogs[0]) > 0);
   Assert.IsTrue(GAnswerData <> nil);
+end;
+
+procedure TTestNetUi.TestCompactSettingsKeepNetworkCommands;
+var
+  Decl: TDialogDeclaration;
+begin
+  GScriptControl := 'import';
+  ShowSettings;
+  Assert.AreEqual(1, GDialogs.Count);
+  Assert.IsTrue(TryParseDialogJson(GDialogs[0], Decl));
+  Assert.AreEqual(8, Decl.Height);
+  Assert.AreEqual(5, Integer(Length(Decl.Controls)));
+  Assert.IsTrue(Decl.Controls[0].Kind = dckLabel);
+  Assert.IsTrue(Decl.Controls[1].Kind = dckLabel);
+  Assert.IsTrue(Decl.Controls[2].Kind = dckButton);
+  Assert.IsTrue(Decl.Controls[3].Kind = dckButton);
+  Assert.IsTrue(Decl.Controls[4].Kind = dckButton);
+  Assert.AreEqual('import', Decl.Controls[2].Id);
+  Assert.AreEqual('disconnect', Decl.Controls[3].Id);
+  Assert.AreEqual('close', Decl.Controls[4].Id);
+  Assert.IsTrue(Decl.Controls[4].IsDefault and Decl.Controls[4].IsCancel);
+  Assert.AreEqual(1, GMessages.Count);
+  Assert.AreEqual('No saved sftp:// connections were found.', GMessages[0]);
+
+  GScriptControl := 'disconnect';
+  ShowSettings;
+  Assert.AreEqual(2, GMessages.Count);
+  Assert.AreEqual('The connections were closed.', GMessages[1]);
+
+  GScriptControl := 'close';
+  ShowSettings;
+  Assert.AreEqual(2, GMessages.Count);
 end;
 
 procedure TTestNetUi.TestBusyHostIsRetriedUntilTheDialogOpens;

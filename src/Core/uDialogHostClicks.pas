@@ -247,6 +247,7 @@ function DialogHandleListClick(const Ops: TDialogClickOps; AIndex: Integer;
   const R: TRectI; const C: TDialogControl; ALocalCol, ALocalRow: Integer): Boolean;
 var
   Row, Idx, Count, Span, Clicks: Integer;
+  Mark: string;
 begin
   Span := R.Height;
   if (Span > 1) and (ALocalCol = R.Right) then
@@ -283,6 +284,17 @@ begin
   begin
     Ops.SetFocusIndex(AIndex);
     Ops.SetListSelectedIndex(AIndex, Idx);
+    if C.ClickToggleMark and (ALocalCol < R.Left + 3) then
+    begin
+      Mark := Copy(C.Items[Idx], 1, 3);
+      if (Mark = '[ ]') or (Mark = '[x]') then
+      begin
+        Ops.ResetClicks();
+        Ops.NotifyChanged();
+        Ops.FireCommand('toggle');
+        Exit(True);
+      end;
+    end;
     Clicks := Ops.ClickHit(ALocalCol, ALocalRow);
     Ops.NotifyChanged();
     // A double click on a row is Enter on it.
@@ -314,6 +326,8 @@ end;
 procedure DialogHandleButtonClick(const Ops: TDialogClickOps; AIndex: Integer;
   const C: TDialogControl; ALocalCol, ALocalRow: Integer);
 begin
+  if C.Disabled then
+    Exit;
   Ops.SetFocusIndex(AIndex);
   if Ops.HasPressTimer() then
     Ops.BeginButtonCapture(AIndex, ALocalCol, ALocalRow)

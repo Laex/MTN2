@@ -44,7 +44,7 @@ procedure OpenSessionList;
 /// session under the cursor ('' when the cursor is not on a session).</summary>
 function ActivePanelIsSessionList(out ACursorSession: string): Boolean;
 procedure ShowInfo(const AText: string; AWarning: Boolean = False);
-/// <summary>Library information and the "disconnect all" button (the plugin's settings dialog).</summary>
+/// <summary>Shows library information and commands to import and close connections.</summary>
 procedure ShowSettings;
 /// <summary>The function-bar labels while a panel shows the list of connections
 /// (the host's JSON layout of SetPanelFBar).</summary>
@@ -1001,14 +1001,16 @@ end;
 procedure SettingsAnswer(AUserData: Pointer; AControlId, AValuesJson: PAnsiChar); cdecl;
 var
   Added, Skipped: Integer;
+  Command: string;
 begin
   try
-    if (string(UTF8String(AControlId)) = 'disconnect') and (GManager <> nil) then
+    Command := string(UTF8String(AControlId));
+    if (Command = 'disconnect') and (GManager <> nil) then
     begin
       GManager.Disconnect;
       ShowInfo(Tr('ui.settings.done', 'The connections were closed.'));
     end
-    else if string(UTF8String(AControlId)) = 'import' then
+    else if Command = 'import' then
     begin
       if not ImportBuiltInSftp(Added, Skipped) then
         ShowInfo(Tr('ui.import.none', 'No saved sftp:// connections were found.'), True)
@@ -1025,28 +1027,28 @@ procedure ShowSettings;
 var
   D: TDlg;
   Lib: string;
+  Json: UTF8String;
 begin
-  if GHost = nil then
+  if (GHost = nil) or not Assigned(GHost.ShowDialog) then
     Exit;
   Lib := LibraryText;
   if Length(Lib) > 66 then
     Lib := Copy(Lib, 1, 63) + '...';
-  D := TDlg.Create(Tr('ui.settings.title', 'Network connections'), 72, 13);
+  D := TDlg.Create(Tr('ui.settings.title', 'Network connections'), 78, 8);
   try
     D.Text(Lib, 2, 1);
     if SecretsAvailable then
       D.Text(Tr('ui.settings.sealed', 'Saved passwords are sealed for your Windows account.'), 2, 2)
     else
       D.Text(Tr('ui.settings.notSealed', 'Passwords are not saved on this system; they are asked for per run.'), 2, 2);
-    D.Button('import', Tr('ui.settings.import', 'Import connections from sftp://'), 2, 4, 40, False, False);
-    D.Button('disconnect', Tr('ui.settings.disconnect', 'Close connections'), 2, 5, 40, False, False);
-    D.Rule(7);
-    D.Button('close', Tr('ui.close', 'Close'), 30, 9, 12, True, True);
-    if Assigned(GHost.ShowDialog) then
-      GHost.ShowDialog(PAnsiChar(cPluginId), PAnsiChar(D.Json), @SettingsAnswer, nil);
+    D.Button('import', Tr('ui.settings.import', 'Import connections from sftp://'), 2, 4, 34, False, False);
+    D.Button('disconnect', Tr('ui.settings.disconnect', 'Close connections'), 38, 4, 23, False, False);
+    D.Button('close', Tr('ui.close', 'Close'), 63, 4, 11, True, True);
+    Json := D.Json;
   finally
     D.Free;
   end;
+  GHost.ShowDialog(PAnsiChar(cPluginId), PAnsiChar(Json), @SettingsAnswer, nil);
 end;
 
 procedure OpenAddressAnswer(AUserData: Pointer; AControlId, AValuesJson: PAnsiChar); cdecl;
