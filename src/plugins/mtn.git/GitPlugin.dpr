@@ -28,6 +28,7 @@ const
   cOpenDocumentAbi = 6;
   cRowDecorationsAbi = 6;
   cJobsAbi = 7;
+  cHelpSegmentId = 'git-help';
   cDiffJobKey = 'git.diff';
   cDiffCommand = 'git.diff';
   cBlameCommand = 'git.blame';
@@ -89,6 +90,37 @@ begin
     Text := UTF8String(AText);
     GHostApi.SetStatusSegment(PAnsiChar(Id), PAnsiChar(Seg), PAnsiChar(Text));
   end;
+end;
+
+procedure SetHelpSegment;
+var
+  Id, Seg, Text, Json: UTF8String;
+begin
+  Id := UTF8String(cPluginId);
+  Seg := UTF8String(cHelpSegmentId);
+  if (GHostApi.AbiVersion >= cStyledSegmentAbi) and
+     Assigned(GHostApi.SetStatusSegmentStyled) then
+  begin
+    Json := UTF8String('[{"t":" ? ","role":"info","b":true,"s":" ? ","c":"git.help"}]');
+    GHostApi.SetStatusSegmentStyled(PAnsiChar(Id), PAnsiChar(Seg), PAnsiChar(Json));
+  end
+  else if Assigned(GHostApi.SetStatusSegment) then
+  begin
+    Text := UTF8String(' ? ');
+    GHostApi.SetStatusSegment(PAnsiChar(Id), PAnsiChar(Seg), PAnsiChar(Text));
+  end;
+end;
+
+procedure ClearHelpSegment;
+var
+  Id, Seg, Text: UTF8String;
+begin
+  if not Assigned(GHostApi.SetStatusSegment) then
+    Exit;
+  Id := UTF8String(cPluginId);
+  Seg := UTF8String(cHelpSegmentId);
+  Text := '';
+  GHostApi.SetStatusSegment(PAnsiChar(Id), PAnsiChar(Seg), PAnsiChar(Text));
 end;
 
 procedure PutSettingText(const AKey, AValue: string);
@@ -395,6 +427,33 @@ begin
   StartView(True);
 end;
 
+{ Opens the plugin's localized help page. }
+procedure CmdHelp(AUserData: Pointer); cdecl;
+var
+  Lang, FileName: string;
+  Uri: UTF8String;
+begin
+  try
+    if (GHostApi.AbiVersion < cOpenDocumentAbi) or not Assigned(GHostApi.OpenDocument) then
+    begin
+      Notice(Tr('msg.needNewer', 'This needs a newer MTN2.'), 1);
+      Exit;
+    end;
+    Lang := Tr('help.language', 'en');
+    if not SameText(Lang, 'ru') then
+      Lang := 'en';
+    FileName := IncludeTrailingPathDelimiter(ExtractFilePath(GetModuleName(HInstance))) +
+      'resource' + PathDelim + Lang + PathDelim + 'help' + PathDelim + 'help.md';
+    if not FileExists(FileName) then
+      FileName := IncludeTrailingPathDelimiter(ExtractFilePath(GetModuleName(HInstance))) +
+        'resource' + PathDelim + 'en' + PathDelim + 'help' + PathDelim + 'help.md';
+    Uri := UTF8String(PathToFileUri(FileName));
+    if GHostApi.OpenDocument(PAnsiChar(Uri), 0) <> 0 then
+      Notice(Tr('msg.openHelpFailed', 'The plugin help could not be opened.'), 1);
+  except
+  end;
+end;
+
 { Main thread: remembers the folder of the active panel. A screen without panels
   (a viewer, a dialog) keeps the last folder. }
 procedure ReadActiveUri;
@@ -492,6 +551,10 @@ begin
     finally
       GLock.Leave;
     end;
+    if Text <> '' then
+      SetHelpSegment
+    else
+      ClearHelpSegment;
     SetSegment(Text, Json);
   except
   end;
@@ -715,6 +778,8 @@ begin
   GHostApi.Subscribe(PAnsiChar(Id), PAnsiChar(Topic), @OnHostEvent, nil);
   Topic := UTF8String('language.changed');
   GHostApi.Subscribe(PAnsiChar(Id), PAnsiChar(Topic), @OnHostEvent, nil);
+  if Assigned(GHostApi.RegisterCommand) then
+    GHostApi.RegisterCommand(PAnsiChar(Id), 'git.help', @CmdHelp, nil);
   if (AHostApi.AbiVersion >= cOpenDocumentAbi) and Assigned(GHostApi.RegisterCommand) then
   begin
     Id := UTF8String(cPluginId);
@@ -753,6 +818,7 @@ begin
     GAppliedMarkUris := nil;
   end;
   SetSegment('', '');
+  ClearHelpSegment;
   // Waits for a running command, which is told to stop.
   SdkDetach;
   GOnRepoChanged := nil;

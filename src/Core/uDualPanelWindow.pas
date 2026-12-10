@@ -14677,15 +14677,23 @@ function TDualPanelWindow.HandleStatusLineClick(ALocalCol: Integer;
   AShift: TShiftState): Boolean;
 var
   Segs: TArray<string>;
-  Idx: Integer;
+  Idx, PluginCount, PluginStart: Integer;
 begin
   Result := False;
   Segs := BuildPanelStatusSegments;
   Idx := StatusSegmentAt(Segs, ALocalCol, Assigned(Theme));
-  if (Idx < 0) or (Idx > High(FStatusKinds)) then
+  if Idx < 0 then
     Exit;
-  if ClickPluginStatusSegment(Idx - (Length(Segs) - Length(PluginChrome.StatusSegments))) then
-    Exit(True);
+  PluginCount := Length(PluginChrome.StatusSegments);
+  PluginStart := Length(Segs) - PluginCount;
+  if (Length(FStatusKinds) > 0) and (PluginCount > 0) and
+     (PluginStart = Length(FStatusKinds)) and (Idx >= PluginStart) then
+  begin
+    Result := ClickPluginStatusSegment(Idx - PluginStart);
+    Exit;
+  end;
+  if Idx > High(FStatusKinds) then
+    Exit;
   case FStatusKinds[Idx] of
     sskSide, sskFree: ToggleDrivePopup(ActiveWorkspace.State.ActiveSide);
     sskPath: OpenFolderHistoryDialog;

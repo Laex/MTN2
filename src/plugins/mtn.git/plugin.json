@@ -8,6 +8,7 @@
     {"event": "panel.dir", "dirHas": ".git"}
   ],
   "commands": [
+    {"id": "git.help", "label": {"en": "Git plugin help", "ru": "Справка плагина Git"}},
     {"id": "git.diff", "key": "Ctrl+Shift+G", "label": {"en": "Git diff of the file", "ru": "Git diff файла"}, "when": {"dirHas": ".git"}},
     {"id": "git.blame", "label": {"en": "Git blame of the file", "ru": "Git blame файла"}, "when": {"dirHas": ".git"}},
     {"id": "git.stage", "label": {"en": "Git: add to the index", "ru": "Git: добавить в индекс"}, "when": {"dirHas": ".git"}},

@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.5 – 2026-12-10
+
+### New
+
+- The Git plugin's status line starts with a clickable `?` badge that opens its help, including explanations of the status counters.
+
 ## Dev v0.5.16.4 – 2026-12-10
 
 ### Changed

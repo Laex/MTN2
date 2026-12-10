@@ -1,6 +1,17 @@
 # Git status
 
-The status line shows the git state of the folder of the active panel as colored badges: the branch, commits ahead and behind, staged, modified, new and conflicted files, or `clean`.
+The status line starts with a clickable `?` badge that opens this page. The remaining badges show the git state of the folder of the active panel: the branch, commits ahead and behind, staged, modified, new and conflicted files, or `clean`.
+
+## Status counters
+
+- **ahead**: commits in the current branch that are not in its upstream branch.
+- **behind**: commits in the upstream branch that are not in the current branch.
+- **staged**: tracked paths with changes added to the index.
+- **modified**: tracked paths changed in the working tree relative to the index.
+- **new**: untracked paths.
+- **conflicts**: paths with unresolved merge conflicts.
+
+The counters count paths, not changed lines.
 
 The file names in the panels are colored by their git state.
 
