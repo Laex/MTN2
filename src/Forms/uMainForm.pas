@@ -76,6 +76,7 @@ type
     /// <summary>One-shot, cDialogButtonPressMs: releases a dialog button
     /// pressed from the keyboard (uDialogHost.GDialogButtonPressStart).</summary>
     FButtonPressTimer: TTimer;
+    FDialogScrollCaptured: Boolean;
     /// <summary>Polls a dialog button held by Enter or Space: lifts it (running
     /// its command) once GetKeyState shows the key up, whatever KeyUp delivered.</summary>
     FButtonHoldTimer: TTimer;
@@ -3551,10 +3552,23 @@ begin
   end;
   if (AButton = TMouseButton.mbLeft) and FDualPanel.BeginSplitDrag(LocalCol, LocalRow) then
     Exit(True);
+  if AButton = TMouseButton.mbLeft then
+    Include(Shift, ssLeft);
   // A click on the menu bar, inside an open menu or on a dialog never starts a file
   // drag (the drop would copy the cursor file).
   MenuClick := FDualPanel.TopMenuOpen or (LocalRow = 0) or FDualPanel.HasOpenDialog;
   FDualPanel.HandleClick(LocalCol, LocalRow, Dbl, Shift);
+  if DialogScrollBarCaptured then
+  begin
+    FDialogScrollCaptured := True;
+    MouseCapture;
+    Exit(True);
+  end;
+  if FDualPanel.FileScrollDragging then
+  begin
+    MouseCapture;
+    Exit(True);
+  end;
   // Only a press on a file row can become a drag: not one that closed a dialog or hit
   // the menu, the tab row, the key bar or empty space.
   if (AButton = TMouseButton.mbLeft) and not Dbl and not MenuClick and
@@ -3568,6 +3582,8 @@ var
   Col, Row: Integer;
   Dbl: Boolean;
 begin
+  if FDialogScrollCaptured then
+    Exit;
   FAltArmed := False;
   if (ssAlt in Shift) or ((GetAsyncKeyState(VK_MENU) and $8000) <> 0) then
   begin
@@ -3675,6 +3691,14 @@ begin
     Exit;
   LocalCol := Col - FDualPanel.Area.Left;
   LocalRow := Row - FDualPanel.Area.Top;
+  if FDualPanel.FileScrollDragging then
+  begin
+    FDualPanel.HandleMouseMove(LocalCol, LocalRow);
+    if not FDualPanel.FileScrollDragging then
+      ReleaseCapture;
+    Recompose;
+    Exit(True);
+  end;
   if FDualPanel.UpdateSplitDrag(LocalCol) then
   begin
     Recompose;
@@ -3724,6 +3748,20 @@ var
   Col, Row: Integer;
   Btn: TMouseButton;
 begin
+  if FDialogScrollCaptured then
+  begin
+    if DialogScrollBarCaptured then
+    begin
+      if PointToCell(X, Y, Col, Row) and DialogButtonCaptureMove(Col, Row) then
+        Recompose;
+    end
+    else
+    begin
+      FDialogScrollCaptured := False;
+      ReleaseCapture;
+    end;
+    Exit;
+  end;
   if not Assigned(FMdi) then
     Exit;
   // A plugin surface sees the moves of a button held on it.
@@ -3883,6 +3921,29 @@ var
   Btn: TWindowButton;
   Acts: Boolean;
 begin
+  if FDialogScrollCaptured then
+  begin
+    if Button = TMouseButton.mbLeft then
+    begin
+      FDialogScrollCaptured := False;
+      ReleaseCapture;
+      if DialogScrollBarCaptured then
+      begin
+        PointToCell(X, Y, Col, Row);
+        DialogButtonCaptureRelease(Col, Row);
+      end;
+      Recompose;
+    end;
+    Exit;
+  end;
+  if (Button = TMouseButton.mbLeft) and Assigned(FDualPanel) and
+     FDualPanel.FileScrollDragging then
+  begin
+    FDualPanel.HandleMouseUp;
+    ReleaseCapture;
+    Recompose;
+    Exit;
+  end;
   if FSurfaceMouseHandle <> 0 then
   begin
     TrySurfaceMouse(1, X, Y, Button, 0, Shift);

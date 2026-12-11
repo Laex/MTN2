@@ -236,7 +236,7 @@ procedure DispatchDrawPanelFiles(const ABuffer: TTerminalGrid;
 implementation
 
 uses
-  uChromeRows, uStrings, uImageInfo;
+  uChromeRows, uStrings, uImageInfo, uDualPanelClick;
 
 const
   // Free-space bar of the NDN footer: cells left empty at each end, and how much
@@ -928,6 +928,8 @@ end;
 procedure DispatchDrawPanelFiles(const ABuffer: TTerminalGrid;
   const ATheme: IThemeRenderer; const AHost: TDualPanelFilesDrawHost;
   const ASnap: TDrawFilesSnapshot);
+var
+  ScrollBar: TRectI;
 begin
   DrawPanelFilesChrome(ABuffer, ASnap.Bounds, ASnap.Active, ASnap.HasTheme,
     ASnap.ThemeDouble, ASnap.Frame, ASnap.BodyBg, ASnap.FooterFg, ASnap.Footer,
@@ -943,8 +945,9 @@ begin
     ASnap.Panel.CustomColumns, ASnap.Side);
   if ASnap.DropHighlight then
     DrawPanelDropHighlight(ABuffer, ATheme, ASnap.Bounds, ASnap.DropFg, ASnap.DropBg);
-  AHost.DrawScrollBar(ASnap.Bounds.Right - 1, ASnap.Bounds.Top + 1 + PanelHeaderRows,
-    ASnap.Bounds.Bottom - 2 - PanelFooterRows, ASnap.Tab.ScrollOffset, ASnap.Count, ASnap.PageSize);
+  ScrollBar := PanelScrollBarBounds(ASnap.Bounds, ASnap.ListBounds);
+  AHost.DrawScrollBar(ScrollBar.Left, ScrollBar.Top, ScrollBar.Bottom,
+    ASnap.Tab.ScrollOffset, ASnap.Count, ASnap.PageSize);
   DispatchPanelSearchFields(ASnap.Bounds, ASnap.Side, ASnap.ActiveSide,
     ASnap.QuickSearch, AHost.DrawQuickSearch);
 end;

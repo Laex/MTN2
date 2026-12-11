@@ -97,6 +97,8 @@ type
   end;
 
 function PanelListBounds(const ABounds: TRectI): TRectI;
+function PanelScrollBarBounds(const APanelBounds, AListBounds: TRectI): TRectI;
+function ScrollPanelTab(var ATab: TTab; AOffset, ARowCount, APageSize: Integer): Boolean;
 function HitPanelSide(ALeftVisible: Boolean; const ALeftBounds: TRectI;
   ARightVisible: Boolean; const ARightBounds: TRectI; ACol, ARow: Integer;
   out ASide: TPanelSide): Boolean;
@@ -129,6 +131,7 @@ function DispatchPanelChromeClick(const AHost: TDualPanelClickHost;
 implementation
 
 uses
+  System.Math,
   uThemeDrawing, uDualPanelDrawUtils, uJobPopupRenderer, uChromeRows,
   uDisplaySettings;
 
@@ -136,6 +139,24 @@ function PanelListBounds(const ABounds: TRectI): TRectI;
 begin
   Result := TRectI.Make(ABounds.Left + 1, ABounds.Top + 1 + PanelHeaderRows,
     ABounds.Right - 2, ABounds.Bottom - 2 - PanelFooterRows);
+end;
+
+function PanelScrollBarBounds(const APanelBounds, AListBounds: TRectI): TRectI;
+begin
+  Result := TRectI.Make(APanelBounds.Right - 1, AListBounds.Top,
+    APanelBounds.Right - 1, AListBounds.Bottom);
+end;
+
+function ScrollPanelTab(var ATab: TTab; AOffset, ARowCount, APageSize: Integer): Boolean;
+var
+  Cursor: Integer;
+begin
+  AOffset := EnsureRange(AOffset, 0, Max(ARowCount - APageSize, 0));
+  Cursor := EnsureRange(ATab.CursorIndex, AOffset,
+    Max(AOffset, Min(ARowCount, AOffset + APageSize) - 1));
+  Result := (ATab.ScrollOffset <> AOffset) or (ATab.CursorIndex <> Cursor);
+  ATab.ScrollOffset := AOffset;
+  ATab.CursorIndex := Cursor;
 end;
 
 function HitPanelSide(ALeftVisible: Boolean; const ALeftBounds: TRectI;

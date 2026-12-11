@@ -6,18 +6,18 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.9 – 2026-12-11
+
 ### Changed
 
 - File search has Text and Hex tabs. The Hex tab converts text to bytes and displays the decoded text for valid UTF-8 bytes. Scope options and filter presets are grouped, presets retain the search mode, and the background action is labeled Find in background.
-
 - Clicking a checkbox in the Plugins list toggles the corresponding plugin. Changes still apply after OK.
-
 - Network connection settings show library and password storage information in two lines above the action buttons.
-
 - Standard dialogs are used for Folder Map, PDF, DocView, Everything, and Ripgrep settings, Lua macro prompts and import/export, file descriptions, and the Notes and JSON viewer demos. They also cover Everything search, temporary-panel commands, Git branch selection, network addresses and masked credential prompts, SSH host key confirmation, checksum and damaged archive reports, Safe Delete warnings, and file split and combine with input history and validation messages. Bridge notices and consent prompts use standard layouts too. Consent prompts open with **Do not allow** focused, so pressing Enter immediately declines the request.
 
 ### Fixed
 
+- Scrollbars in file panels, dialog lists, and dropdowns support arrow clicks, page scrolling by clicking the track, and thumb dragging.
 - In Hex search, typing over either digit of a byte replaces that digit without moving the following bytes.
 
 ## Dev v0.5.16.5 – 2026-12-10

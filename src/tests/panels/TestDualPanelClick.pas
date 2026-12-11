@@ -14,13 +14,17 @@ type
     [Test] procedure TestChromeClick;
     [Test] procedure TestJobStripClick;
     [Test] procedure TestListClickPair;
+    [Test] procedure ScrollBarIdentifiesArrowsTrackAndThumb;
+    [Test] procedure ScrollBarClickUsesRowsAndPages;
+    [Test] procedure ScrollBarDragReachesBothEnds;
+    [Test] procedure ScrollBarKeepsCursorVisibleAndPreservesSelection;
   end;
 
 implementation
 
 uses
   System.SysUtils, System.Classes, System.UITypes,
-  uThemeTypes,
+  uThemeTypes, uThemeDrawing,
   uDualPanelTypes, uPanelColumns,
   uDualPanelUiTypes,
   uKeymap,
@@ -662,6 +666,67 @@ end;
 procedure TTestDualPanelClick.TestListClickPair;
 begin
   TestDualPanelClick.TestListClickPair;
+end;
+
+procedure TTestDualPanelClick.ScrollBarIdentifiesArrowsTrackAndThumb;
+var
+  Panel, List, Bar: TRectI;
+begin
+  Panel := TRectI.Make(10, 4, 39, 20);
+  List := TRectI.Make(11, 6, 37, 14);
+  Bar := PanelScrollBarBounds(Panel, List);
+  Assert.IsTrue(HitVerticalScrollBar(Bar, 37, 10, 32, 90) = sbhOutside);
+  Assert.IsTrue(HitVerticalScrollBar(Bar, 38, 5, 32, 90) = sbhOutside);
+  Assert.IsTrue(HitVerticalScrollBar(Bar, 38, 6, 32, 90) = sbhUp);
+  Assert.IsTrue(HitVerticalScrollBar(Bar, 38, 8, 32, 90) = sbhPageUp);
+  Assert.IsTrue(HitVerticalScrollBar(Bar, 38, 9, 32, 90) = sbhThumb);
+  Assert.IsTrue(HitVerticalScrollBar(Bar, 38, 10, 32, 90) = sbhPageDown);
+  Assert.IsTrue(HitVerticalScrollBar(Bar, 38, 14, 32, 90) = sbhDown);
+  Assert.IsTrue(HitVerticalScrollBar(Bar, 38, 14, 0, 0) = sbhIdle);
+  Bar.Bottom := Bar.Top + 1;
+  Assert.IsTrue(HitVerticalScrollBar(Bar, 38, 7, 0, 90) = sbhDown);
+end;
+
+procedure TTestDualPanelClick.ScrollBarClickUsesRowsAndPages;
+var
+  PageSize: Integer;
+begin
+  PageSize := BriefPageSize(8, 3);
+  Assert.AreEqual(31, ScrollOffsetAfterBarClick(sbhUp, 32, PageSize, 77));
+  Assert.AreEqual(33, ScrollOffsetAfterBarClick(sbhDown, 32, PageSize, 77));
+  Assert.AreEqual(8, ScrollOffsetAfterBarClick(sbhPageUp, 32, PageSize, 77));
+  Assert.AreEqual(56, ScrollOffsetAfterBarClick(sbhPageDown, 32, PageSize, 77));
+  Assert.AreEqual(0, ScrollOffsetAfterBarClick(sbhPageUp, 8, PageSize, 77));
+  Assert.AreEqual(77, ScrollOffsetAfterBarClick(sbhPageDown, 56, PageSize, 77));
+end;
+
+procedure TTestDualPanelClick.ScrollBarDragReachesBothEnds;
+var
+  Bar: TRectI;
+begin
+  Bar := TRectI.Make(38, 6, 38, 14);
+  Assert.AreEqual(32, ScrollOffsetFromBarRow(Bar, 9, 9, 32, 90));
+  Assert.AreEqual(45, ScrollOffsetFromBarRow(Bar, 10, 9, 32, 90));
+  Assert.AreEqual(0, ScrollOffsetFromBarRow(Bar, 2, 9, 32, 90));
+  Assert.AreEqual(90, ScrollOffsetFromBarRow(Bar, 20, 9, 32, 90));
+end;
+
+procedure TTestDualPanelClick.ScrollBarKeepsCursorVisibleAndPreservesSelection;
+var
+  Tab: TTab;
+begin
+  Tab := Default(TTab);
+  Tab.CursorIndex := 5;
+  Tab.SelectedURIs := TArray<string>.Create('file:///folder/item');
+  Assert.IsTrue(ScrollPanelTab(Tab, 3, 25, 10));
+  Assert.AreEqual(5, Tab.CursorIndex);
+  Assert.IsTrue(ScrollPanelTab(Tab, 20, 25, 10));
+  Assert.AreEqual(15, Tab.ScrollOffset);
+  Assert.AreEqual(15, Tab.CursorIndex);
+  Assert.IsTrue(ScrollPanelTab(Tab, 2, 25, 10));
+  Assert.AreEqual(11, Tab.CursorIndex);
+  Assert.IsFalse(ScrollPanelTab(Tab, 2, 25, 10));
+  Assert.AreEqual('file:///folder/item', Tab.SelectedURIs[0]);
 end;
 
 initialization

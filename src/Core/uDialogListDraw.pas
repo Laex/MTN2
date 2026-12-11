@@ -170,7 +170,7 @@ begin
             Min(C.ItemAccents[K].Len, TextW - C.ItemAccents[K].Col)),
           cListAccentFg, RowBg, [ccaBold]);
   end;
-  DrawDialogScrollBar(AGrid, R.Right, R.Top, R.Bottom,
+  DrawDialogScrollBar(AGrid, R.Right, R.Top, R.Top + ASpan - 1,
     AScrollTop, Count, ASpan);
 end;
 

@@ -340,6 +340,10 @@ type
     FDragStartCol: Integer;
     FDragStartRow: Integer;
     FDragUris: TArray<string>;
+    FFileScrollDragging: Boolean;
+    FFileScrollSide: TPanelSide;
+    FFileScrollWorkspaceId, FFileScrollTabId: Cardinal;
+    FFileScrollStartRow, FFileScrollStartOffset: Integer;
     // A drag between the panels of this window (hosts without an OS drag): the pointer
     // has left the press cell and the panel under it is highlighted as the target.
     FPanelDragActive: Boolean;
@@ -541,6 +545,8 @@ type
     procedure DrawHostDialog(AWidth, AHeight: Integer);
     procedure DrawHostSubmenu(AWidth: Integer);
     function ClickOverlaySnapshot: TClickOverlaySnapshot;
+    function HandleFilePanelScroll(ASide: TPanelSide; ACol, ARow: Integer;
+      ADragging: Boolean): Boolean;
     function ClickHandleTopMenu(ACol, ARow: Integer): Boolean;
     function ClickHandleDocument(ACol, ARow: Integer; AShift: TShiftState): Boolean;
     function ClickHandleTerminal(ACol, ARow: Integer; AShift: TShiftState): Boolean;
@@ -1359,6 +1365,7 @@ type
     function HandleMouseDown(ALocalCol, ALocalRow: Integer;
       AShift: TShiftState): Boolean;
     function HandleMouseMove(ALocalCol, ALocalRow: Integer): Boolean;
+    property FileScrollDragging: Boolean read FFileScrollDragging;
     /// <summary>Whether the window is maximized: picks the maximize button's glyph.</summary>
     property WindowMaximized: Boolean read FWindowMaximized write FWindowMaximized;
     /// <summary>Shown in the free part of the tab bar while the native title bar is hidden.</summary>
@@ -15600,6 +15607,84 @@ begin
   Result := HandleInput(Key, Shift, KeyChar);
 end;
 
+function TDualPanelWindow.HandleFilePanelScroll(ASide: TPanelSide; ACol, ARow: Integer;
+  ADragging: Boolean): Boolean;
+var
+  Ws: TDualPanelWorkspaceTab;
+  Panel: TPanelState;
+  Tab: TTab;
+  Bounds, ListBounds, Bar: TRectI;
+  RowCount, PageSize, MaxOffset, Offset: Integer;
+  Hit: TScrollBarHit;
+begin
+  Result := False;
+  Ws := ActiveWorkspace;
+  if (Ws.Kind <> wkPanels) or FConsoleMode or not IsPanelVisible(ASide) then
+    Exit;
+  if ASide = psLeft then
+  begin
+    Bounds := FLeftBounds;
+    Panel := Ws.State.LeftPanel;
+  end
+  else
+  begin
+    Bounds := FRightBounds;
+    Panel := Ws.State.RightPanel;
+  end;
+  if Panel.ViewKind <> pvkFiles then
+    Exit;
+
+  Tab := ActiveTab(Panel);
+  ListBounds := PanelListBounds(Bounds);
+  Bar := PanelScrollBarBounds(Bounds, ListBounds);
+  RowCount := RowCountForSide(ASide);
+  PageSize := BriefPageSize(Max(ListBounds.Height, 1),
+    PanelListColumnCount(Panel.ColumnMode, ListBounds.Width));
+  MaxOffset := Max(RowCount - PageSize, 0);
+  if ADragging then
+  begin
+    if (Ws.Id <> FFileScrollWorkspaceId) or (Tab.Id <> FFileScrollTabId) or
+       (MaxOffset = 0) or (Bar.Height < 4) then
+      Exit;
+    Offset := ScrollOffsetFromBarRow(Bar, ARow, FFileScrollStartRow,
+      FFileScrollStartOffset, MaxOffset);
+  end
+  else
+  begin
+    Hit := HitVerticalScrollBar(Bar, ACol, ARow, Tab.ScrollOffset, MaxOffset);
+    if Hit = sbhOutside then
+      Exit;
+    FLastClickCol := -1;
+    CancelFileDrag;
+    if Hit = sbhIdle then
+      Exit(True);
+    if Hit = sbhThumb then
+    begin
+      FFileScrollDragging := True;
+      FFileScrollSide := ASide;
+      FFileScrollWorkspaceId := Ws.Id;
+      FFileScrollTabId := Tab.Id;
+      FFileScrollStartRow := ARow;
+      FFileScrollStartOffset := Tab.ScrollOffset;
+      Exit(True);
+    end;
+    Offset := ScrollOffsetAfterBarClick(Hit, Tab.ScrollOffset, PageSize, MaxOffset);
+  end;
+
+  if ScrollPanelTab(Tab, Offset, RowCount, PageSize) then
+  begin
+    if ASide = Ws.State.ActiveSide then
+      FShiftSelect.Clear;
+    if ASide = psLeft then
+      SetActiveTab(Ws.State.LeftPanel, Tab)
+    else
+      SetActiveTab(Ws.State.RightPanel, Tab);
+    SaveActiveWorkspace(Ws);
+    NotifyChanged;
+  end;
+  Result := True;
+end;
+
 function TDualPanelWindow.HandleClick(ALocalCol, ALocalRow: Integer;
   ADoubleClick: Boolean; AShift: TShiftState; AAllowOpenOnDouble: Boolean): Boolean;
 var
@@ -15616,6 +15701,8 @@ var
   ColScheme: string;
 begin
   Result := False;
+  if FFileScrollDragging then
+    Exit(True);
   if FSaverSwallowClick then
   begin
     FSaverSwallowClick := False;
@@ -15661,6 +15748,10 @@ begin
 
   if DispatchPanelChromeClick(FClickHost, Side, Bounds, PanelViewKind(Side),
      ColMode, ColCustom, ALocalCol, ALocalRow, ADoubleClick, ColScheme) then
+    Exit(True);
+
+  if (ssLeft in AShift) and not (ssRight in AShift) and not (ssMiddle in AShift) and
+     HandleFilePanelScroll(Side, ALocalCol, ALocalRow, False) then
     Exit(True);
 
   // A click in a Quick View that shows text hands it the keyboard, like Tab; the
@@ -16071,6 +16162,12 @@ var
   Doc: TEditorWindow;
   Term: TTerminalWorkspaceWindow;
 begin
+  if FFileScrollDragging then
+  begin
+    FFileScrollDragging := not (HasOpenDialog or TopMenuOpen or HelpVisible or DiffViewVisible) and
+      HandleFilePanelScroll(FFileScrollSide, ALocalCol, ALocalRow, True);
+    Exit(True);
+  end;
   if Assigned(FSaver) and FSaver.WakeByMove then
     Exit(True);
   // The countdown of a notice waits while the mouse is over it.
@@ -16107,6 +16204,11 @@ var
   Term: TTerminalWorkspaceWindow;
 begin
   Result := False;
+  if FFileScrollDragging then
+  begin
+    FFileScrollDragging := False;
+    Exit(True);
+  end;
   if FSaverSwallowUp then
   begin
     FSaverSwallowUp := False;

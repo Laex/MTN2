@@ -1532,6 +1532,8 @@ var
 begin
   FPeekTimer.Enabled := False;
   Shift := MouseDownShift(AEvent, Dbl);
+  if AEvent.Button = TMouseButton.mbLeft then
+    DialogButtonMouseDown(AEvent.Col, AEvent.Row);
   if TryOverlayMouseDown(AEvent, Dbl, Shift) then
     Exit;
   if TryWindowMouseDown(AEvent, Shift) then
@@ -1638,6 +1640,19 @@ end;
 
 procedure THostShell.HandleMouse(const AEvent: TTermEvent);
 begin
+  if DialogScrollBarCaptured then
+  begin
+    if AEvent.Button = TMouseButton.mbLeft then
+      case AEvent.MouseAction of
+        tmaMove: DialogButtonCaptureMove(AEvent.Col, AEvent.Row);
+        tmaRelease:
+          begin
+            FButtonsDown := FButtonsDown and not 1;
+            DialogButtonCaptureRelease(AEvent.Col, AEvent.Row);
+          end;
+      end;
+    Exit;
+  end;
   if TryProgramMouse(AEvent) then
     Exit;
   case AEvent.MouseAction of

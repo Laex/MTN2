@@ -25,10 +25,12 @@ type
   TDialogClickControlBoundsFn = function(AIndex: Integer): TRectI of object;
   TDialogClickDropPopupFn = function(out ARect: TRectI): Boolean of object;
   TDialogClickDropContentFn = function(const APopup: TRectI): TRectI of object;
-  TDialogClickListSelFn = function(const AId: string): Integer of object;
+  TDialogClickListTopFn = function(AIndex: Integer): Integer of object;
   TDialogClickListSelProc = procedure(AControlIndex, ASelected: Integer) of object;
   TDialogClickHitFn = function(ACol, ARow: Integer): Integer of object;
   TDialogClickCaptureProc = procedure(AIndex, ALocalCol, ALocalRow: Integer) of object;
+  TDialogClickScrollFn = function(AIndex, ALocalCol, ALocalRow: Integer;
+    ADropDown: Boolean; AShift: TShiftState): Boolean of object;
   TDialogClickInputShiftProc = procedure(AIndex, ALocalCol, ALocalRow: Integer;
     AExtend: Boolean; AClicks: Integer) of object;
 
@@ -50,13 +52,13 @@ type
     SelectRadio: TDialogClickIndexProc;
     EnsureListInView: TDialogClickIndexProc;
     SetListSelectedIndex: TDialogClickListSelProc;
-    ListSelectedIndexOf: TDialogClickListSelFn;
     DropPress: TDialogClickProc;
     HasPressTimer: TDialogClickBoolFn;
     ClickHit: TDialogClickHitFn;
     ResetClicks: TDialogClickProc;
     BeginButtonCapture: TDialogClickCaptureProc;
     BeginInputDrag: TDialogClickCaptureProc;
+    ScrollBarClick: TDialogClickScrollFn;
     ApplyInputClick: TDialogClickInputShiftProc;
     Bounds: TDialogClickBoundsFn;
     ControlBounds: TDialogClickControlBoundsFn;
@@ -65,10 +67,9 @@ type
     FocusIndex: TDialogClickIntFn;
     SetFocusIndex: TDialogClickSetIntProc;
     DropOpenIndex: TDialogClickIntFn;
-    DropHover: TDialogClickIntFn;
     SetDropHover: TDialogClickSetIntProc;
     DropScrollTop: TDialogClickIntFn;
-    ListScrollTop: TDialogClickIntFn;
+    ListScrollTop: TDialogClickListTopFn;
     ControlCount: TDialogClickIntFn;
     GetControl: TDialogClickControlFn;
     SetControl: TDialogClickSetControlProc;
@@ -78,11 +79,6 @@ type
 function DialogHandleClickCore(const Ops: TDialogClickOps; ALocalCol, ALocalRow: Integer;
   AShift: TShiftState): Boolean;
 
-/// <summary>Hover index after a click on the open DropDown scrollbar: top /
-/// bottom arrows step by one, track maps the click row into 0..ALast.</summary>
-function DropHoverAfterScrollBarClick(AHover, ALast, AViewH, ALocalRow,
-  APopupTop, APopupBottom: Integer): Integer;
-
 /// <summary>True when ALocalCol is over the item list of an open DropDown
 /// (not the scrollbar column when ANeedBar).</summary>
 function OpenDropDownClickHitsItemCol(ALocalCol, APopupLeft, APopupRight: Integer;
@@ -91,23 +87,7 @@ function OpenDropDownClickHitsItemCol(ALocalCol, APopupLeft, APopupRight: Intege
 implementation
 
 uses
-  System.Math, uDialogTabs, uThemeDrawing, uInputLine, uColorPickerControl, uDatePickerControl;
-
-function DropHoverAfterScrollBarClick(AHover, ALast, AViewH, ALocalRow,
-  APopupTop, APopupBottom: Integer): Integer;
-var
-  ViewH: Integer;
-begin
-  ViewH := Max(AViewH, 1);
-  if ALocalRow = APopupTop then
-    Result := EnsureRange(AHover - 1, 0, ALast)
-  else if ALocalRow = APopupBottom then
-    Result := EnsureRange(AHover + 1, 0, ALast)
-  else
-    Result := EnsureRange(
-      Round((ALocalRow - APopupTop - 1) * ALast / Max(ViewH - 3, 1)),
-      0, ALast);
-end;
+  uDialogTabs, uThemeDrawing, uInputLine, uColorPickerControl, uDatePickerControl;
 
 function OpenDropDownClickHitsItemCol(ALocalCol, APopupLeft, APopupRight: Integer;
   ANeedBar: Boolean): Boolean;
@@ -145,7 +125,7 @@ begin
 end;
 
 function DialogHandleOpenDropDownClick(const Ops: TDialogClickOps;
-  ALocalCol, ALocalRow: Integer): Boolean;
+  ALocalCol, ALocalRow: Integer; AShift: TShiftState): Boolean;
 var
   Row, Idx, Count, ViewH, DropIdx: Integer;
   Popup: TRectI;
@@ -169,15 +149,9 @@ begin
     ViewH := Popup.Height;
     C := Ops.GetControl(DropIdx);
     Count := Length(C.Items);
-    NeedBar := Count > ViewH;
-    if NeedBar and (ALocalCol = Popup.Right) and (ViewH > 0) then
-    begin
-      Ops.SetDropHover(DropHoverAfterScrollBarClick(
-        Ops.DropHover(), Count - 1, ViewH, ALocalRow, Popup.Top, Popup.Bottom));
-      Ops.EnsureDropHoverInView();
-      Ops.NotifyChanged();
+    NeedBar := (ViewH >= 2) and (Count > ViewH);
+    if NeedBar and Ops.ScrollBarClick(DropIdx, ALocalCol, ALocalRow, True, AShift) then
       Exit(True);
-    end;
     if OpenDropDownClickHitsItemCol(ALocalCol, Popup.Left, Popup.Right, NeedBar) and
        (Row >= 0) and (Row < ViewH) then
     begin
@@ -244,38 +218,20 @@ begin
 end;
 
 function DialogHandleListClick(const Ops: TDialogClickOps; AIndex: Integer;
-  const R: TRectI; const C: TDialogControl; ALocalCol, ALocalRow: Integer): Boolean;
+  const R: TRectI; const C: TDialogControl; ALocalCol, ALocalRow: Integer;
+  AShift: TShiftState): Boolean;
 var
-  Row, Idx, Count, Span, Clicks: Integer;
+  Row, Idx, Span, Clicks: Integer;
   Mark: string;
 begin
   Span := R.Height;
-  if (Span > 1) and (ALocalCol = R.Right) then
-  begin
-    // Scrollbar: ▲ / ▼ / track -> move selection.
-    Ops.SetFocusIndex(AIndex);
-    Ops.EnsureListInView(AIndex);
-    Count := Length(Ops.GetControl(AIndex).Items);
-    if Count = 0 then
-      Exit(True);
-    if ALocalRow = R.Top then
-      Ops.SetListSelectedIndex(AIndex, Ops.ListSelectedIndexOf(C.Id) - 1)
-    else if ALocalRow = R.Bottom then
-      Ops.SetListSelectedIndex(AIndex, Ops.ListSelectedIndexOf(C.Id) + 1)
-    else if Count > Span then
-      Ops.SetListSelectedIndex(AIndex,
-        EnsureRange(Round((ALocalRow - R.Top - 1) * (Count - 1) /
-          Max(Span - 3, 1)), 0, Count - 1))
-    else
-      Ops.SetListSelectedIndex(AIndex, 0);
-    Ops.NotifyChanged();
+  if (ALocalCol = R.Right) and Ops.ScrollBarClick(AIndex, ALocalCol, ALocalRow, False, AShift) then
     Exit(True);
-  end;
   Row := ALocalRow - R.Top;
   if Span > 1 then
   begin
     Ops.EnsureListInView(AIndex);
-    Idx := Ops.ListScrollTop() + Row;
+    Idx := Ops.ListScrollTop(AIndex) + Row;
   end
   else
     Idx := Row;
@@ -422,7 +378,7 @@ begin
   Ops.EnsureLayout();
   if DialogHandleFrameClick(Ops, ALocalCol, ALocalRow) then
     Exit(True);
-  if DialogHandleOpenDropDownClick(Ops, ALocalCol, ALocalRow) then
+  if DialogHandleOpenDropDownClick(Ops, ALocalCol, ALocalRow, AShift) then
     Exit(True);
 
   for I := 0 to Ops.ControlCount() - 1 do
@@ -473,7 +429,7 @@ begin
           Exit(True);
         end;
       dckList:
-        if DialogHandleListClick(Ops, I, R, C, ALocalCol, ALocalRow) then
+        if DialogHandleListClick(Ops, I, R, C, ALocalCol, ALocalRow, AShift) then
           Exit(True);
       dckRadioGroup:
         if DialogHandleRadioGroupClick(Ops, I, R, C, ALocalRow) then

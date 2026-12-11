@@ -20,7 +20,7 @@ type
     ListSeen: TArray<TPair<string, Integer>>;
     ListSelId: string;
     ListSelIndex: Integer;
-    ListScrollTop: Integer;
+    ListScrollTops: TArray<Integer>;
     ScrollY: Integer;
     ScrollFollow: Integer;
     Tag: Integer;
@@ -64,7 +64,7 @@ type
     FListSelId: string;
     FListSelIndex: Integer;
     /// <summary>First visible row for multi-line list (height &gt; 1).</summary>
-    FListScrollTop: Integer;
+    FListScrollTops: TArray<Integer>;
     /// <summary>Open DropDown control index, or -1 when collapsed.</summary>
     FDropOpenIndex: Integer;
     /// <summary>Highlighted item while DropDown popup is open.</summary>
@@ -90,6 +90,8 @@ type
     /// <summary>Input the left mouse button went down on and is dragging a
     /// selection in, else -1.</summary>
     FDragInput: Integer;
+    FDragScrollIndex, FDragScrollStartRow, FDragScrollStartOffset: Integer;
+    FDragScrollDropDown: Boolean;
     /// <summary>Keyboard press waiting for the release: runs when the press
     /// timer fires or the next input arrives (FlushDialogButtonPress).</summary>
     FPendingAction: TProc;
@@ -136,6 +138,10 @@ type
     function CanShiftButton(const R: TRectI): Boolean;
     function MouseCaptureMove(ALocalCol, ALocalRow: Integer): Boolean;
     procedure MouseCaptureRelease(ALocalCol, ALocalRow: Integer);
+    function ScrollBarState(AIndex: Integer; ADropDown: Boolean;
+      out ABar: TRectI; out AOffset, AMaxOffset: Integer): Boolean;
+    function ApplyScrollBarOffset(AIndex: Integer; ADropDown: Boolean;
+      AOffset, AViewH: Integer): Boolean;
     procedure FireCancel;
     function FireHelp: Boolean;
     procedure DrawHelpMark(const AGrid: TTerminalGrid);
@@ -152,6 +158,7 @@ type
     function ListSelectedTextOf(const AId: string): string;
     function ListViewHeight(AControlIndex: Integer): Integer;
     procedure EnsureListInView(AControlIndex: Integer);
+    function ListScrollControl: Integer;
     function FindInputIndexById(const AId: string): Integer;
     function PadGridLine(const AText: string; AWidth: Integer): string;
     /// <summary>Themed vs fallback color for an always-selected row (combo
@@ -286,8 +293,9 @@ type
     procedure ClickApplyInputClick(AIndex, ALocalCol, ALocalRow: Integer;
       AExtend: Boolean; AClicks: Integer);
     function ClickDropScrollTop: Integer;
-    function ClickListScrollTop: Integer;
-    function ClickListSelectedIndexOf(const AId: string): Integer;
+    function ClickListScrollTop(AIndex: Integer): Integer;
+    function ClickScrollBar(AIndex, ALocalCol, ALocalRow: Integer;
+      ADropDown: Boolean; AShift: TShiftState): Boolean;
   public
     constructor Create(const ATheme: IThemeRenderer);
     destructor Destroy; override;
@@ -481,6 +489,7 @@ function DialogButtonKeyUp(AKey: Word): Boolean;
 procedure CancelDialogButtonPress;
 /// <summary>A button holds the mouse (pressed, waiting for the release).</summary>
 function DialogButtonCaptured: Boolean;
+function DialogScrollBarCaptured: Boolean;
 /// <summary>Main form, before routing a left mouse-down: lifts a button held
 /// by a key, completes a timed keyboard press and remembers the screen cell, so
 /// a button this click captures maps later moves and the release to the
@@ -560,6 +569,11 @@ begin
   Result := GCaptureHost <> nil;
 end;
 
+function DialogScrollBarCaptured: Boolean;
+begin
+  Result := (GCaptureHost <> nil) and (GCaptureHost.FDragScrollIndex >= 0);
+end;
+
 procedure DialogButtonMouseDown(AAbsCol, AAbsRow: Integer);
 begin
   // A click lifts a button held by a key; a timed press completes.
@@ -601,7 +615,6 @@ begin
   FFocusIndex := -1;
   FListSelId := '';
   FListSelIndex := 0;
-  FListScrollTop := 0;
   FDropOpenIndex := -1;
   FDropHover := 0;
   FDropScrollTop := 0;
@@ -613,6 +626,7 @@ begin
   FMouseIndex := -1;
   FHoverIndex := -1;
   FDragInput := -1;
+  FDragScrollIndex := -1;
   SetLength(FControlBounds, 0);
 end;
 
@@ -841,7 +855,8 @@ begin
   FDropOpenIndex := -1;
   FDropHover := 0;
   FDropScrollTop := 0;
-  FListScrollTop := 0;
+  FListScrollTops := nil;
+  SetLength(FListScrollTops, Length(FDecl.Controls));
   FScrollY := 0;
   FScrollFollow := -1;
   NormalizeRadioGroups;
@@ -884,7 +899,7 @@ begin
   FDropOpenIndex := -1;
   FDropHover := 0;
   FDropScrollTop := 0;
-  FListScrollTop := 0;
+  FListScrollTops := nil;
   SetLength(FDecl.Controls, 0);
   SetLength(FControlBounds, 0);
   FFocusIndex := -1;
@@ -983,7 +998,7 @@ begin
   S.ListSeen := Copy(FListSeen);
   S.ListSelId := FListSelId;
   S.ListSelIndex := FListSelIndex;
-  S.ListScrollTop := FListScrollTop;
+  S.ListScrollTops := Copy(FListScrollTops);
   S.ScrollY := FScrollY;
   S.ScrollFollow := FScrollFollow;
   S.Tag := ATag;
@@ -1005,7 +1020,7 @@ begin
   FListSeen := S.ListSeen;
   FListSelId := S.ListSelId;
   FListSelIndex := S.ListSelIndex;
-  FListScrollTop := S.ListScrollTop;
+  FListScrollTops := S.ListScrollTops;
   FScrollY := S.ScrollY;
   FScrollFollow := S.ScrollFollow;
   FFocusIndex := S.FocusIndex;
@@ -1281,7 +1296,7 @@ begin
   C := FDecl.Controls[FDropOpenIndex];
   ViewH := Content.Height;
   Count := Length(C.Items);
-  NeedBar := Count > ViewH;
+  NeedBar := (ViewH >= 2) and (Count > ViewH);
   TextW := Content.Width;
   if NeedBar then
     TextW := Max(Content.Width - 1, 1);
@@ -1660,14 +1675,33 @@ begin
   Result := ListSelectedIndexOf(AId);
 end;
 
+function TDialogHost.ListScrollControl: Integer;
+var
+  I: Integer;
+begin
+  Result := -1;
+  for I := 0 to High(FDecl.Controls) do
+    if FDecl.Controls[I].Kind = dckList then
+    begin
+      if SameText(FDecl.Controls[I].Id, FListSelId) then
+        Exit(I);
+      if Result < 0 then
+        Result := I;
+    end;
+end;
+
 function TDialogHost.GetListScrollTop: Integer;
 begin
-  Result := FListScrollTop;
+  Result := ClickListScrollTop(ListScrollControl);
 end;
 
 procedure TDialogHost.SetListScrollTop(ATop: Integer);
+var
+  I: Integer;
 begin
-  FListScrollTop := Max(0, ATop);
+  I := ListScrollControl;
+  if I >= 0 then
+    FListScrollTops[I] := Max(0, ATop);
 end;
 
 function TDialogHost.GetListSelectedText(const AId: string): string;
@@ -1764,7 +1798,7 @@ begin
     FDecl.Controls[I].SelectedIndex := Sel;
     FListSelId := AId;
     FListSelIndex := Sel;
-    FListScrollTop := 0;
+    FListScrollTops[I] := 0;
     NotifyChanged;
     Exit;
   end;
@@ -1815,6 +1849,7 @@ begin
   FMouseIndex := -1;
   FHoverIndex := -1;
   FDragInput := -1;
+  FDragScrollIndex := -1;
 end;
 
 function TDialogHost.ButtonIndexById(const AId: string): Integer;
@@ -1920,8 +1955,22 @@ var
   Over: Boolean;
   R: TRectI;
   Before: TInputLine;
+  Offset, MaxOffset: Integer;
 begin
   Result := False;
+  if FDragScrollIndex >= 0 then
+  begin
+    if ScrollBarState(FDragScrollIndex, FDragScrollDropDown, R, Offset, MaxOffset) and
+       (R.Height >= 4) and (MaxOffset > 0) then
+    begin
+      Offset := ScrollOffsetFromBarRow(R, ALocalRow, FDragScrollStartRow,
+        FDragScrollStartOffset, MaxOffset);
+      Result := ApplyScrollBarOffset(FDragScrollIndex, FDragScrollDropDown, Offset, R.Height);
+      if Result then
+        ReportListSelection;
+    end;
+    Exit;
+  end;
   if FDragInput >= 0 then
   begin
     // Dragging a selection: the caret follows the pointer; past either end
@@ -1962,6 +2011,11 @@ var
   Id: string;
   Done: TNotifyEvent;
 begin
+  if FDragScrollIndex >= 0 then
+  begin
+    FDragScrollIndex := -1;
+    Exit;
+  end;
   if FDragInput >= 0 then
   begin
     FDragInput := -1;
@@ -2102,7 +2156,7 @@ end;
 
 procedure TDialogHost.EnsureListInView(AControlIndex: Integer);
 var
-  ViewH, Count, Sel, MaxTop: Integer;
+  ViewH, Count, Sel, Top: Integer;
 begin
   if (AControlIndex < 0) or (AControlIndex > High(FDecl.Controls)) then
     Exit;
@@ -2111,7 +2165,7 @@ begin
   ViewH := ListViewHeight(AControlIndex);
   if ViewH <= 1 then
   begin
-    FListScrollTop := 0;
+    FListScrollTops[AControlIndex] := 0;
     Exit;
   end;
   Count := Length(FDecl.Controls[AControlIndex].Items);
@@ -2120,15 +2174,15 @@ begin
     Sel := 0;
   if Count <= ViewH then
   begin
-    FListScrollTop := 0;
+    FListScrollTops[AControlIndex] := 0;
     Exit;
   end;
-  if Sel < FListScrollTop then
-    FListScrollTop := Sel;
-  if Sel >= FListScrollTop + ViewH then
-    FListScrollTop := Sel - ViewH + 1;
-  MaxTop := Count - ViewH;
-  FListScrollTop := EnsureRange(FListScrollTop, 0, MaxTop);
+  Top := EnsureRange(FListScrollTops[AControlIndex], 0, Count - ViewH);
+  if Sel < Top then
+    Top := Sel
+  else if Sel >= Top + ViewH then
+    Top := Sel - ViewH + 1;
+  FListScrollTops[AControlIndex] := Top;
 end;
 
 procedure TDialogHost.ResolveSelectedRowColors(out AFg, ABg: TAlphaColor);
@@ -2391,7 +2445,7 @@ begin
   begin
     EnsureListInView(AIndex);
     DrawDialogMultiRowList(AGrid, R, C, FTheme, ALabelFg, ALabelBg,
-      Span, SelIdx, FListScrollTop, FBounds.Bottom);
+      Span, SelIdx, FListScrollTops[AIndex], FBounds.Bottom);
   end;
 end;
 
@@ -3377,14 +3431,102 @@ begin
   Result := FDropScrollTop;
 end;
 
-function TDialogHost.ClickListScrollTop: Integer;
+function TDialogHost.ClickListScrollTop(AIndex: Integer): Integer;
 begin
-  Result := FListScrollTop;
+  if (AIndex < 0) or (AIndex > High(FListScrollTops)) then
+    Exit(0);
+  Result := FListScrollTops[AIndex];
 end;
 
-function TDialogHost.ClickListSelectedIndexOf(const AId: string): Integer;
+function TDialogHost.ScrollBarState(AIndex: Integer; ADropDown: Boolean;
+  out ABar: TRectI; out AOffset, AMaxOffset: Integer): Boolean;
+var
+  R: TRectI;
+  Count: Integer;
 begin
-  Result := ListSelectedIndexOf(AId);
+  Result := False;
+  if not FVisible or (AIndex < 0) or (AIndex > High(FControlBounds)) or
+     (AIndex > High(FDecl.Controls)) then
+    Exit;
+  Count := Length(FDecl.Controls[AIndex].Items);
+  if ADropDown then
+  begin
+    if (AIndex <> FDropOpenIndex) or not DropPopupBounds(R) then
+      Exit;
+    R := DropContentBounds(R);
+    if Count <= R.Height then
+      Exit;
+    AOffset := FDropScrollTop;
+  end
+  else
+  begin
+    if FDecl.Controls[AIndex].Kind <> dckList then
+      Exit;
+    R := FControlBounds[AIndex];
+    R.Bottom := R.Top + ListViewHeight(AIndex) - 1;
+    AOffset := FListScrollTops[AIndex];
+  end;
+  ABar := TRectI.Make(R.Right, R.Top, R.Right, R.Bottom);
+  AMaxOffset := Max(Count - ABar.Height, 0);
+  Result := ABar.Height >= 2;
+end;
+
+function TDialogHost.ApplyScrollBarOffset(AIndex: Integer; ADropDown: Boolean;
+  AOffset, AViewH: Integer): Boolean;
+var
+  Selected, VisibleSelected: Integer;
+begin
+  if ADropDown then
+  begin
+    Result := FDropScrollTop <> AOffset;
+    FDropScrollTop := AOffset;
+    FDropHover := EnsureRange(FDropHover, AOffset, AOffset + AViewH - 1);
+  end
+  else
+  begin
+    Result := FListScrollTops[AIndex] <> AOffset;
+    FListScrollTops[AIndex] := AOffset;
+    Selected := ListSelectedIndexOf(FDecl.Controls[AIndex].Id);
+    VisibleSelected := EnsureRange(Selected, AOffset, AOffset + AViewH - 1);
+    if Selected <> VisibleSelected then
+      SetListSelectedIndex(AIndex, VisibleSelected);
+  end;
+  if Result then
+    NotifyChanged;
+end;
+
+function TDialogHost.ClickScrollBar(AIndex, ALocalCol, ALocalRow: Integer;
+  ADropDown: Boolean; AShift: TShiftState): Boolean;
+var
+  Bar: TRectI;
+  Offset, MaxOffset: Integer;
+  Hit: TScrollBarHit;
+begin
+  Result := False;
+  if not ScrollBarState(AIndex, ADropDown, Bar, Offset, MaxOffset) then
+    Exit;
+  Hit := HitVerticalScrollBar(Bar, ALocalCol, ALocalRow, Offset, MaxOffset);
+  Result := Hit <> sbhOutside;
+  if not Result or (Hit = sbhIdle) or FDecl.Controls[AIndex].Disabled or
+     (ssRight in AShift) or (ssMiddle in AShift) then
+    Exit;
+  FClicks.Reset;
+  if not ADropDown then
+    FFocusIndex := AIndex;
+  if Hit = sbhThumb then
+  begin
+    DropPress;
+    FDragScrollIndex := AIndex;
+    FDragScrollDropDown := ADropDown;
+    FDragScrollStartRow := ALocalRow;
+    FDragScrollStartOffset := Offset;
+    GCaptureHost := Self;
+    GCaptureDX := GMouseDownCol - ALocalCol;
+    GCaptureDY := GMouseDownRow - ALocalRow;
+  end
+  else
+    ApplyScrollBarOffset(AIndex, ADropDown,
+      ScrollOffsetAfterBarClick(Hit, Offset, Bar.Height, MaxOffset), Bar.Height);
 end;
 
 function TDialogHost.BuildClickOps: TDialogClickOps;
@@ -3404,13 +3546,13 @@ begin
   Result.SelectRadio := SelectRadio;
   Result.EnsureListInView := EnsureListInView;
   Result.SetListSelectedIndex := SetListSelectedIndex;
-  Result.ListSelectedIndexOf := ClickListSelectedIndexOf;
   Result.DropPress := DropPress;
   Result.HasPressTimer := ClickHasPressTimer;
   Result.ClickHit := ClickHit;
   Result.ResetClicks := ClickResetClicks;
   Result.BeginButtonCapture := ClickBeginButtonCapture;
   Result.BeginInputDrag := ClickBeginInputDrag;
+  Result.ScrollBarClick := ClickScrollBar;
   Result.ApplyInputClick := ClickApplyInputClick;
   Result.Bounds := ClickBounds;
   Result.ControlBounds := ClickControlBounds;
@@ -3419,7 +3561,6 @@ begin
   Result.FocusIndex := KeyFocusIndex;
   Result.SetFocusIndex := KeySetFocusIndex;
   Result.DropOpenIndex := KeyDropOpenIndex;
-  Result.DropHover := KeyDropHover;
   Result.SetDropHover := KeySetDropHover;
   Result.DropScrollTop := ClickDropScrollTop;
   Result.ListScrollTop := ClickListScrollTop;

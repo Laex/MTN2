@@ -108,6 +108,17 @@ function MixTint(AColor, ABase: TAlphaColor; APercent: Integer): TAlphaColor;
 /// colour), otherwise white or black.</summary>
 function ContrastingGlyphFg(ABg, APreferred, AFallback: TAlphaColor): TAlphaColor;
 
+type
+  TScrollBarHit = (sbhOutside, sbhIdle, sbhUp, sbhDown, sbhPageUp, sbhPageDown, sbhThumb);
+
+function ScrollBarThumbOffset(ASpan, APosition, AMax: Integer): Integer;
+function HitVerticalScrollBar(const ABar: TRectI; ACol, ARow, AOffset,
+  AMaxOffset: Integer): TScrollBarHit;
+function ScrollOffsetAfterBarClick(AHit: TScrollBarHit; AOffset, APageSize,
+  AMaxOffset: Integer): Integer;
+function ScrollOffsetFromBarRow(const ABar: TRectI; ARow, AStartRow, AStartOffset,
+  AMaxOffset: Integer): Integer;
+
 /// <summary>
 /// Vertical "dialog-style" scrollbar: black ▲/▼ arrows, track and thumb on
 /// a fixed white/black/cyan palette (not theme-dependent) - every plain
@@ -119,6 +130,64 @@ procedure DrawDialogScrollBar(const AGrid: TTerminalGrid; AX, ATop, ABottom, APo
   ACount, AViewH: Integer);
 
 implementation
+
+function ScrollBarThumbOffset(ASpan, APosition, AMax: Integer): Integer;
+var
+  Travel: Integer;
+begin
+  Travel := ASpan - 3;
+  if (Travel <= 0) or (AMax <= 0) then
+    Exit(1);
+  Result := 1 + Round(Int64(EnsureRange(APosition, 0, AMax)) * Travel / AMax);
+end;
+
+function HitVerticalScrollBar(const ABar: TRectI; ACol, ARow, AOffset,
+  AMaxOffset: Integer): TScrollBarHit;
+var
+  ThumbRow: Integer;
+begin
+  if (ABar.Height < 2) or not ABar.Contains(ACol, ARow) then
+    Exit(sbhOutside);
+  if AMaxOffset <= 0 then
+    Exit(sbhIdle);
+  if ARow = ABar.Top then
+    Exit(sbhUp);
+  if ARow = ABar.Bottom then
+    Exit(sbhDown);
+  ThumbRow := ABar.Top + ScrollBarThumbOffset(ABar.Height, AOffset, AMaxOffset);
+  if ARow < ThumbRow then
+    Exit(sbhPageUp);
+  if ARow > ThumbRow then
+    Exit(sbhPageDown);
+  if ABar.Height > 3 then
+    Exit(sbhThumb);
+  Result := sbhIdle;
+end;
+
+function ScrollOffsetAfterBarClick(AHit: TScrollBarHit; AOffset, APageSize,
+  AMaxOffset: Integer): Integer;
+begin
+  Result := EnsureRange(AOffset, 0, AMaxOffset);
+  case AHit of
+    sbhUp: Result := Max(Result - 1, 0);
+    sbhDown: Inc(Result, Min(1, AMaxOffset - Result));
+    sbhPageUp: Result := Max(Result - APageSize, 0);
+    sbhPageDown: Inc(Result, Min(APageSize, AMaxOffset - Result));
+  end;
+end;
+
+function ScrollOffsetFromBarRow(const ABar: TRectI; ARow, AStartRow, AStartOffset,
+  AMaxOffset: Integer): Integer;
+var
+  Travel, RowOffset: Integer;
+begin
+  Travel := ABar.Height - 3;
+  // Several offsets can paint the thumb on the same cell.
+  if (Travel <= 0) or (ARow = AStartRow) then
+    Exit(EnsureRange(AStartOffset, 0, AMaxOffset));
+  RowOffset := EnsureRange(ARow, ABar.Top + 1, ABar.Bottom - 1) - ABar.Top - 1;
+  Result := Round(Int64(RowOffset) * AMaxOffset / Travel);
+end;
 
 procedure DrawWarningDialogFrame(const AGrid: TTerminalGrid; const ABounds: TRectI;
   const ATitle: string);
@@ -257,11 +326,11 @@ begin
   DrawGridChar(AGrid, AX, ABottom, #$25BC, TrackFg, TrackBg); // ▼
   for I := ATop + 1 to ABottom - 1 do
     DrawGridChar(AGrid, AX, I, chShadeLight, TrackFg, TrackBg);
-  ThumbAt := ATop + 1;
-  if (ACount > AViewH) and (Span > 3) then
-    Inc(ThumbAt, EnsureRange(Round(APos * (Span - 3) / Max(ACount - AViewH, 1)),
-      0, Span - 3));
-  DrawGridChar(AGrid, AX, ThumbAt, chBlock, ThumbFg, TrackBg);
+  if Span >= 3 then
+  begin
+    ThumbAt := ATop + ScrollBarThumbOffset(Span, APos, ACount - AViewH);
+    DrawGridChar(AGrid, AX, ThumbAt, chBlock, ThumbFg, TrackBg);
+  end;
 end;
 
 const

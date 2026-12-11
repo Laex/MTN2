@@ -23,7 +23,6 @@ type
     [Test] procedure DropDownHoverAfterNavKeyClamps;
     [Test] procedure ListSelectedIndexAfterNavKeySteps;
     [Test] procedure ListKeyCommandClassification;
-    [Test] procedure DropHoverAfterScrollBarClickSteps;
     [Test] procedure OpenDropDownClickHitsItemColGates;
     [Test] procedure OpenDropDownKeyClassification;
     [Test] procedure ClosedDropDownOpenAndMaskChords;
@@ -298,21 +297,6 @@ begin
     'ctrl+del not a list cmd');
   Assert.AreEqual(cDlgCmdClearList, ClassifyListKeyCommand(vkDelete, #0, [ssShift]),
     'shift+del clears the list');
-end;
-
-procedure TTestDialogInputRouting.DropHoverAfterScrollBarClickSteps;
-begin
-  Assert.IsTrue(DropHoverAfterScrollBarClick(2, 9, 5, 10, 10, 14) = 1,
-    'top arrow');
-  Assert.IsTrue(DropHoverAfterScrollBarClick(2, 9, 5, 14, 10, 14) = 3,
-    'bottom arrow');
-  Assert.IsTrue(DropHoverAfterScrollBarClick(0, 9, 5, 10, 10, 14) = 0,
-    'top clamps');
-  Assert.IsTrue(DropHoverAfterScrollBarClick(9, 9, 5, 14, 10, 14) = 9,
-    'bottom clamps');
-  // track: Round((12-10-1)*9 / Max(5-3,1)) = Round(4.5) -> 4
-  Assert.IsTrue(DropHoverAfterScrollBarClick(0, 9, 5, 12, 10, 14) = 4,
-    'track maps');
 end;
 
 procedure TTestDialogInputRouting.OpenDropDownClickHitsItemColGates;

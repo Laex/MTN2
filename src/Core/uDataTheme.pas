@@ -69,6 +69,9 @@ type
 
 implementation
 
+uses
+  uThemeDrawing;
+
 constructor TDataTheme.Create(const ASpec: TThemeSpec);
 begin
   inherited Create;
@@ -308,10 +311,11 @@ begin
     DrawGridChar(AGrid, ABounds.Left, ABounds.Bottom, GlyphChar(tgScrollDown), Fg, Bg);
     for I := ABounds.Top + 1 to ABounds.Bottom - 1 do
       DrawGridChar(AGrid, ABounds.Left, I, GlyphChar(tgScrollShade), Fg, Bg);
-    ThumbAt := ABounds.Top + 1;
-    if (AMax > 0) and (Span > 3) then
-      Inc(ThumbAt, EnsureRange(Round(APosition * (Span - 3) / AMax), 0, Span - 3));
-    DrawGridChar(AGrid, ABounds.Left, ThumbAt, GlyphChar(tgScrollBlock), Thumb, Bg);
+    if Span >= 3 then
+    begin
+      ThumbAt := ABounds.Top + ScrollBarThumbOffset(Span, APosition, AMax);
+      DrawGridChar(AGrid, ABounds.Left, ThumbAt, GlyphChar(tgScrollBlock), Thumb, Bg);
+    end;
   end
   else
   begin

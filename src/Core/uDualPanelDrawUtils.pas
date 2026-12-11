@@ -127,11 +127,11 @@ begin
   DrawGridChar(ABuffer, AX, ABottom, #$25BC, TrackFg, TrackBg); // ▼
   for I := ATop + 1 to ABottom - 1 do
     DrawGridChar(ABuffer, AX, I, chShadeLight, TrackFg, TrackBg);
-  ThumbAt := ATop + 1;
-  if (ACount > AViewH) and (Span > 3) then
-    Inc(ThumbAt, EnsureRange(Round(APos * (Span - 3) / Max(ACount - AViewH, 1)),
-      0, Span - 3));
-  DrawGridChar(ABuffer, AX, ThumbAt, chBlock, ThumbFg, TrackBg);
+  if Span >= 3 then
+  begin
+    ThumbAt := ATop + ScrollBarThumbOffset(Span, APos, ACount - AViewH);
+    DrawGridChar(ABuffer, AX, ThumbAt, chBlock, ThumbFg, TrackBg);
+  end;
 end;
 
 { =========================================================================

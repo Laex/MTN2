@@ -18,6 +18,9 @@ type
     [Test] procedure DropDownFieldOpensAndCloses;
     [Test] procedure OpenDropDownClickOutsideClosesThenHitsControl;
     [Test] procedure ListClickSelectsRow;
+    [Test] procedure ListScrollBarMovesByRowAndPageAndDrags;
+    [Test] procedure DropDownScrollBarDragsWithoutCommitting;
+    [Test] procedure InputHistoryScrollBarDragsWithoutChangingText;
     [Test] procedure HelpMarkClickOpensHelp;
     [Test] procedure HelpMarkHiddenWhenNoHelpAvailable;
   end;
@@ -25,9 +28,9 @@ type
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.UITypes,
+  System.SysUtils, System.Classes, System.UITypes, System.IOUtils,
   uDialogHost, uDialogTypes, uDialogJson, uTerminalTypes, uThemeTypes,
-  uThemeDrawing;
+  uThemeDrawing, uDialogHistory;
 
 const
   cClick =
@@ -62,6 +65,149 @@ begin
   Result := TDialogHost.Create(nil);
   Assert.IsTrue(Result.OpenJson(cClick, AOnCommand), 'click dialog opens');
   Layout(Result);
+end;
+
+function NumberedItems(ACount: Integer): TArray<string>;
+begin
+  SetLength(Result, ACount);
+  for var I := 0 to High(Result) do
+    Result[I] := 'item ' + IntToStr(I);
+end;
+
+procedure PressDialogCell(AHost: TDialogHost; ACol, ARow: Integer);
+begin
+  DialogButtonMouseDown(ACol, ARow);
+  Assert.IsTrue(AHost.HandleClick(ACol, ARow, [ssLeft]));
+end;
+
+function PaintedScrollBar(AHost: TDialogHost; ACol: Integer): TRectI;
+var
+  Grid: TTerminalGrid;
+begin
+  AllocTerminalGrid(Grid, 60, 20);
+  ClearTerminalGrid(Grid, TAlphaColorRec.White, TAlphaColorRec.Navy, ' ');
+  AHost.Draw(Grid, 60, 20);
+  Result := TRectI.Make(ACol, -1, ACol, -1);
+  for var Row := 0 to High(Grid) do
+    case Grid[Row][ACol].CharValue of
+      #$25B2: Result.Top := Row;
+      #$25BC: Result.Bottom := Row;
+    end;
+  Assert.IsTrue((Result.Top >= 0) and (Result.Height >= 4), 'a draggable bar is drawn');
+end;
+
+procedure DragDialogThumbToEnd(AHost: TDialogHost; const ABar: TRectI);
+begin
+  PressDialogCell(AHost, ABar.Left, ABar.Top + 1);
+  Assert.IsTrue(DialogScrollBarCaptured, 'the thumb holds the mouse');
+  Assert.IsTrue(DialogButtonCaptureMove(ABar.Left - 3, ABar.Bottom + 1),
+    'dragging beyond the track scrolls to the end');
+  DialogButtonCaptureRelease(ABar.Left - 3, ABar.Bottom + 1);
+  Assert.IsFalse(DialogButtonCaptured);
+end;
+
+procedure TTestDialogClickRouting.ListScrollBarMovesByRowAndPageAndDrags;
+const
+  Json = '{"type":"dialog","version":"2.0","title":"Lists","width":46,"height":14,"children":[' +
+    '{"type":"list","id":"first","items":["a"],"col":1,"row":0,"width":18,"height":7},' +
+    '{"type":"list","id":"second","items":["a"],"col":23,"row":0,"width":18,"height":7}]}';
+var
+  Host: TDialogHost;
+  Bar, Other: TRectI;
+begin
+  Host := TDialogHost.Create(nil);
+  try
+    Assert.IsTrue(Host.OpenJson(Json, nil));
+    Host.SetListItems('second', NumberedItems(30), 0);
+    Host.SetListItems('first', NumberedItems(30), 0);
+    Layout(Host);
+    Bar := PaintedScrollBar(Host, Host.ControlBoundsAt(0).Right);
+    DragDialogThumbToEnd(Host, Bar);
+    Layout(Host);
+    Assert.AreEqual(30 - Bar.Height, Host.GetListScrollTop);
+    PressDialogCell(Host, Bar.Left, Bar.Top);
+    Assert.AreEqual(29 - Bar.Height, Host.GetListScrollTop);
+    PressDialogCell(Host, Bar.Left, Bar.Top + 1);
+    Assert.AreEqual(29 - 2 * Bar.Height, Host.GetListScrollTop);
+    PressDialogCell(Host, Bar.Left, Bar.Bottom);
+    Assert.AreEqual(30 - 2 * Bar.Height, Host.GetListScrollTop);
+    Other := Host.ControlBoundsAt(1);
+    PressDialogCell(Host, Other.Left, Other.Top);
+    Assert.AreEqual('item 0', Host.GetListSelectedText('second'));
+    Assert.AreEqual(0, Host.GetListScrollTop, 'the other list keeps its own offset');
+    PressDialogCell(Host, Bar.Left - 2, Bar.Top);
+    Assert.AreEqual(30 - 2 * Bar.Height, Host.GetListSelectedIndex('first'));
+  finally
+    Host.Free;
+  end;
+end;
+
+procedure TTestDialogClickRouting.DropDownScrollBarDragsWithoutCommitting;
+var
+  Host: TDialogHost;
+  Field, Bar: TRectI;
+begin
+  Host := OpenClick;
+  try
+    Host.SetDropDownItems('mode', NumberedItems(30), 0);
+    Field := Host.ControlBoundsAt(2);
+    PressDialogCell(Host, Field.Right, Field.Top);
+    Bar := PaintedScrollBar(Host, Field.Right);
+    PressDialogCell(Host, Bar.Left, Bar.Top + 2);
+    Assert.IsTrue(Host.DropDownOpen);
+    Assert.AreEqual(0, Host.GetListSelectedIndex('mode'), 'paging does not commit');
+    PressDialogCell(Host, Bar.Left - 1, Bar.Top);
+    Assert.AreEqual(Bar.Height, Host.GetListSelectedIndex('mode'), 'the track scrolls one page');
+    Assert.IsTrue(Host.OpenJson(cClick, nil));
+    Host.SetDropDownItems('mode', NumberedItems(30), 0);
+    Layout(Host);
+    PressDialogCell(Host, Field.Right, Field.Top);
+    DragDialogThumbToEnd(Host, Bar);
+    Assert.IsTrue(Host.DropDownOpen);
+    Assert.AreEqual(0, Host.GetListSelectedIndex('mode'));
+    PressDialogCell(Host, Bar.Left - 1, Bar.Bottom);
+    Assert.IsFalse(Host.DropDownOpen);
+    Assert.AreEqual(29, Host.GetListSelectedIndex('mode'));
+  finally
+    Host.Free;
+  end;
+end;
+
+procedure TTestDialogClickRouting.InputHistoryScrollBarDragsWithoutChangingText;
+const
+  HistoryKey = 'dialog-scrollbar-test';
+  Json = '{"type":"dialog","version":"2.0","title":"History","width":40,"height":12,"children":[' +
+    '{"type":"input","id":"query","value":"current","history":"' + HistoryKey +
+    '","col":1,"row":1,"width":20,"height":1}]}';
+var
+  Host: TDialogHost;
+  Field, Bar: TRectI;
+  Items: TArray<string>;
+  HistoryFile: string;
+begin
+  HistoryFile := TPath.GetTempFileName;
+  DialogHistoryUseFile(HistoryFile);
+  Host := TDialogHost.Create(nil);
+  try
+    for var I := 0 to 29 do
+      DialogHistoryAdd(HistoryKey, 'item ' + IntToStr(I));
+    Items := DialogHistoryItems(HistoryKey);
+    Assert.IsTrue(Host.OpenJson(Json, nil));
+    Layout(Host);
+    Field := Host.ControlBoundsAt(0);
+    PressDialogCell(Host, Field.Right, Field.Top);
+    Bar := PaintedScrollBar(Host, Field.Right);
+    DragDialogThumbToEnd(Host, Bar);
+    Assert.IsTrue(Host.DropDownOpen);
+    Assert.AreEqual('current', Host.GetInputValue('query'));
+    PressDialogCell(Host, Bar.Left - 1, Bar.Bottom);
+    Assert.IsFalse(Host.DropDownOpen);
+    Assert.AreEqual(Items[High(Items)], Host.GetInputValue('query'));
+  finally
+    Host.Free;
+    DialogHistoryUseFile('');
+    TFile.Delete(HistoryFile);
+  end;
 end;
 
 procedure TTestDialogClickRouting.OutsideClickCancels;
