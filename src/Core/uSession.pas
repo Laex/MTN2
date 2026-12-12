@@ -78,6 +78,7 @@ type
     EditorAutoIndent: Boolean;
     EditorAutoWrap: Boolean;
     EditorReflowWidth: Integer;
+    EditorTabWidth: Integer;
     ToastMs: Integer;
     HintsOnFocus: Boolean;
     HintsOnHover: Boolean;
@@ -659,6 +660,7 @@ begin
       Root.AddPair('confirmExit', TJSONBool.Create(ASession.ConfirmExit));
       Root.AddPair('editorAutoIndent', TJSONBool.Create(ASession.EditorAutoIndent));
       Root.AddPair('editorAutoWrap', TJSONBool.Create(ASession.EditorAutoWrap));
+      Root.AddPair('editorTabWidth', TJSONNumber.Create(ASession.EditorTabWidth));
       Root.AddPair('editorReflowWidth', TJSONNumber.Create(ASession.EditorReflowWidth));
       Root.AddPair('toastMs', TJSONNumber.Create(ASession.ToastMs));
       Root.AddPair('hintsOnFocus', TJSONBool.Create(ASession.HintsOnFocus));
@@ -773,6 +775,7 @@ begin
   ASession.EditorAutoIndent := True;
   ASession.EditorAutoWrap := False;
   ASession.EditorReflowWidth := 72;
+  ASession.EditorTabWidth := cEditorTabDefault;
   ASession.ToastMs := 2500;
   ASession.HintsOnFocus := True;
   ASession.HintsOnHover := True;
@@ -909,6 +912,7 @@ begin
       ASession.ConfirmExit := JsonBool(Root, 'confirmExit', False);
       ASession.EditorAutoIndent := JsonBool(Root, 'editorAutoIndent', True);
       ASession.EditorAutoWrap := JsonBool(Root, 'editorAutoWrap', False);
+      ASession.EditorTabWidth := EnsureRange(JsonInt(Root, 'editorTabWidth', cEditorTabDefault), 1, cEditorTabMax);
       ASession.EditorReflowWidth := JsonInt(Root, 'editorReflowWidth', 72);
       ASession.ToastMs := JsonInt(Root, 'toastMs', 2500);
       ASession.HintsOnFocus := JsonBool(Root, 'hintsOnFocus', True);

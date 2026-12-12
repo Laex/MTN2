@@ -14,6 +14,7 @@ type
   [TestFixture]
   TTestEditorTyping = class
   public
+    [Test] procedure TestTabInsertsOneCharacterAndSupportsUndo;
     [Test] procedure TestEndTypeBackspace;
     [Test] procedure TestBackspaceJoinsLines;
     [Test] procedure TestCursorLineUsesThemeColor;
@@ -79,6 +80,47 @@ begin
     if ccaInsertCaret in AGrid[ARow][X].Attributes then
       Exit(X);
   Result := -1;
+end;
+
+procedure TTestEditorTyping.TestTabInsertsOneCharacterAndSupportsUndo;
+var
+  Dir, Path, Line: string;
+  View: TEditorWindow;
+  K: Word;
+  Ch: Char;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'mtn2-typing-' + TPath.GetGUIDFileName(False));
+  ForceDirectories(Dir);
+  Path := TPath.Combine(Dir, 'tabs.txt');
+  TFile.WriteAllText(Path, 'ab' + sLineBreak, TEncoding.UTF8);
+  View := TEditorWindow.Create(CreateThemeByName('NDN'), 1);
+  try
+    View.Open(PathToFileUri(Path), False);
+    Pump;
+    Assert.IsTrue(View.DocReady);
+    Paint(View);
+    Send(View, vkRight, #0);
+    Send(View, vkTab, #0);
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual('a'#9'b', Line);
+    K := Ord('Z');
+    Ch := #0;
+    Assert.IsTrue(View.HandleInput(K, [ssCtrl], Ch));
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual('ab', Line);
+    K := vkTab;
+    Ch := #9;
+    View.HandleInput(K, [ssShift], Ch);
+    Send(View, 0, #9);
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual('a'#9'b', Line);
+    Send(View, vkBack, #0);
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual('ab', Line);
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
 end;
 
 procedure TTestEditorTyping.TestEndTypeBackspace;

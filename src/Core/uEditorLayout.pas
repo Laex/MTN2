@@ -18,11 +18,14 @@ function EditorCanEdit(AViewOnly, AHexMode, AMarkdownMode, ABinary, AReady,
 function EditorCanHexEdit(AViewOnly, AReady, AReadOnly, ASaving,
   ALoading: Boolean): Boolean;
 function EditorDirtyName(const AName: string; AShowDirty: Boolean): string;
+function EditorCharWidth(ACh: Char; ACell: Integer): Integer;
+function EditorCells(const ALine: string; AStart, AStop: Integer; AOrigin: Integer = 0): Integer;
+function EditorCharAtCell(const ALine: string; AStart, ACell: Integer; AOrigin: Integer = -1): Integer;
 /// <summary>Rows a line of ALineLen single-cell characters takes at width ATextW.</summary>
 function WrappedSegCount(ALineLen, ATextW: Integer): Integer;
 /// <summary>Characters of the wrapped chunk that starts at character AStart (0-based):
 /// as many as fit ATextW cells, at least one while any are left.</summary>
-function WrapChunkLen(const ALine: string; AStart, ATextW: Integer): Integer;
+function WrapChunkLen(const ALine: string; AStart, ATextW: Integer; AOrigin: Integer = 0): Integer;
 /// <summary>Rows ALine takes at width ATextW cells (wide characters take two).</summary>
 function WrappedLineRows(const ALine: string; ATextW: Integer): Integer;
 function CountWrappedRows(ALineCount, ATextW: Integer;
@@ -65,7 +68,7 @@ function EditorLoadingBarFill(ADone, ATotal: Int64; ABarWidth: Integer): Integer
 implementation
 
 uses
-  uInputLine, uStrings, uCharWidth, uVfsUtils;
+  uInputLine, uStrings, uCharWidth, uVfsUtils, uDisplaySettings;
 
 function EditorLoadingText(const ANote: string; ADone, ATotal: Int64): string;
 begin
@@ -201,7 +204,41 @@ begin
     Result := (ALineLen + ATextW - 1) div ATextW;
 end;
 
-function WrapChunkLen(const ALine: string; AStart, ATextW: Integer): Integer;
+function EditorCharWidth(ACh: Char; ACell: Integer): Integer;
+begin
+  if ACh = #9 then
+    Result := GEditorTabWidth - ACell mod GEditorTabWidth
+  else
+    Result := CharDisplayWidth(ACh);
+end;
+
+function EditorCells(const ALine: string; AStart, AStop, AOrigin: Integer): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := AStart + 1 to Min(AStop, Length(ALine)) do
+    Inc(Result, EditorCharWidth(ALine[I], AOrigin + Result));
+end;
+
+function EditorCharAtCell(const ALine: string; AStart, ACell, AOrigin: Integer): Integer;
+var
+  I, Used, W: Integer;
+begin
+  if AOrigin < 0 then
+    AOrigin := EditorCells(ALine, 0, AStart);
+  Used := 0;
+  for I := AStart + 1 to Length(ALine) do
+  begin
+    W := EditorCharWidth(ALine[I], AOrigin + Used);
+    if ACell < Used + W then
+      Exit(I - 1);
+    Inc(Used, W);
+  end;
+  Result := Max(AStart, Length(ALine)) + ACell - Used;
+end;
+
+function WrapChunkLen(const ALine: string; AStart, ATextW, AOrigin: Integer): Integer;
 var
   I, Used, W: Integer;
 begin
@@ -211,7 +248,7 @@ begin
   Used := 0;
   for I := AStart + 1 to Length(ALine) do
   begin
-    W := CharDisplayWidth(ALine[I]);
+    W := EditorCharWidth(ALine[I], AOrigin + Used);
     if Used + W > ATextW then
       Break;
     Inc(Used, W);
@@ -227,7 +264,7 @@ var
 begin
   if ATextW <= 0 then
     Exit(0);
-  if not TextHasWide(ALine) then
+  if (ALine.IndexOf(#9) < 0) and not TextHasWide(ALine) then
     Exit(WrappedSegCount(Length(ALine), ATextW));
   Result := 0;
   Pos := 0;
@@ -245,7 +282,7 @@ function WrappedChunkStart(const ALine: string; AChunk, ATextW: Integer): Intege
 var
   I: Integer;
 begin
-  if not TextHasWide(ALine) then
+  if (ALine.IndexOf(#9) < 0) and not TextHasWide(ALine) then
     Exit(AChunk * ATextW);
   Result := 0;
   for I := 1 to AChunk do
@@ -257,7 +294,8 @@ function WrappedChunkOf(const ALine: string; AOffset, ATextW: Integer): Integer;
 var
   Pos, Len: Integer;
 begin
-  if not TextHasWide(ALine) then
+  AOffset := Min(AOffset, Max(0, Length(ALine) - 1));
+  if (ALine.IndexOf(#9) < 0) and not TextHasWide(ALine) then
     Exit(AOffset div ATextW);
   Result := 0;
   Pos := 0;

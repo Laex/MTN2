@@ -31,6 +31,7 @@ const
   /// "Cell width" / "Cell height"): 0..cDisplayMaxCellExtra.</summary>
   cDisplayMaxCellExtra = 4;
   cDisplayMaxZoom = 3.0;
+  cEditorTabDefault = 8;
 
 var
   /// <summary>A bare press of Alt opens the menu bar when it is released.</summary>
@@ -44,11 +45,13 @@ var
   GEditorAutoWrap: Boolean = False;
   /// <summary>Width auto-wrap breaks lines at and the Format text command starts from.</summary>
   GEditorReflowWidth: Integer = 72;
+  GEditorTabWidth: Integer = cEditorTabDefault;
 
 const
   /// <summary>Range of GEditorReflowWidth accepted from the settings.</summary>
   cEditorReflowMin = 20;
   cEditorReflowMax = 500;
+  cEditorTabMax = 32;
 
 var
   /// <summary>Sizes in the panel footer (totals, cursor line) and the status line are
@@ -118,6 +121,7 @@ type
     EditorAutoWrap: Boolean;
     /// <summary>uDisplaySettings.GEditorReflowWidth.</summary>
     EditorReflowWidth: Integer;
+    EditorTabWidth: Integer;
     /// <summary>uToast.GToastDurationMs.</summary>
     ToastMs: Integer;
     /// <summary>uDialogHost.GHintsOnFocus / GHintsOnHover.</summary>
@@ -450,6 +454,7 @@ begin
   Result.EditorAutoIndent := True;
   Result.EditorAutoWrap := False;
   Result.EditorReflowWidth := 72;
+  Result.EditorTabWidth := cEditorTabDefault;
   Result.ToastMs := 2500;
   Result.HintsOnFocus := True;
   Result.HintsOnHover := True;

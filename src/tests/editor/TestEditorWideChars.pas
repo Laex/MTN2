@@ -17,6 +17,9 @@ type
     [Test] procedure TestLongWideLineScrollsByCells;
     [Test] procedure TestClickLandsOnTheCharacterUnderTheCell;
     [Test] procedure TestWordWrapKeepsEveryWideCharacter;
+    [Test] procedure TestTabSelectionKeepsTheSourceCharacter;
+    [Test] procedure TestViewerWrapUsesConfiguredTabStops;
+    [Test] procedure TestHorizontalScrollPreservesTabStops;
     [Test] procedure TestGbkFileOpensDecoded;
   end;
 
@@ -24,7 +27,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.UITypes,
-  uTerminalTypes, uVfsTypes, uThemeRegistry, uEditorWindow, uCharWidth;
+  uTerminalTypes, uVfsTypes, uThemeRegistry, uEditorWindow, uCharWidth, uDisplaySettings;
 
 const
   W = 60;
@@ -243,6 +246,108 @@ begin
     Assert.IsTrue(RowWith(Grid, 'tail') >= 0, 'the next line follows the wrapped rows');
     // 57 cells hold 28 characters per row: 28 + 28 + 14.
     Assert.AreEqual(RowWith(Grid, cWen) + 3, RowWith(Grid, 'tail'), 'three rows for the long line');
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestTabSelectionKeepsTheSourceCharacter;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+  Grid: TTerminalGrid;
+  Row, X: Integer;
+  Key: Word;
+  Ch: Char;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'tabs.txt');
+  TFile.WriteAllText(Path, cZhong + #9 + 'X'#9'Y' + sLineBreak +
+    '0123456789' + sLineBreak, TEncoding.UTF8);
+  View := OpenFile(Path, False);
+  try
+    Grid := Paint(View);
+    Row := RowWith(Grid, cZhong);
+    Assert.IsTrue(Row >= 0);
+    Assert.IsTrue(Grid[Row][9].CharValue = 'X');
+    Assert.IsTrue(Grid[Row][17].CharValue = 'Y');
+    View.HandleMouseDown(7, Row, []);
+    View.HandleMouseUp;
+    Assert.AreEqual(3, CaretCol(Paint(View), Row));
+    Key := vkRight;
+    Ch := #0;
+    View.HandleInput(Key, [ssShift], Ch);
+    Grid := Paint(View);
+    Assert.AreEqual(9, CaretCol(Grid, Row));
+    Assert.AreEqual(string(#9), View.SelectionText);
+    for X := 3 to 8 do
+    begin
+      Assert.IsTrue(Grid[Row][X].CharValue = ' ');
+      Assert.IsTrue(Grid[Row][X].BgColor <> Grid[Row][9].BgColor);
+    end;
+    Send(View, vkDown, #0);
+    Assert.AreEqual(9, CaretCol(Paint(View), Row + 1));
+    Send(View, vkUp, #0);
+    Assert.AreEqual(9, CaretCol(Paint(View), Row));
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestViewerWrapUsesConfiguredTabStops;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+  Grid: TTerminalGrid;
+  Row, Saved: Integer;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'wrap.txt');
+  TFile.WriteAllText(Path, 'a'#9'b' + StringOfChar('x', 51) + #9'z' + sLineBreak, TEncoding.UTF8);
+  View := OpenFile(Path, True);
+  Saved := GEditorTabWidth;
+  try
+    GEditorTabWidth := 4;
+    Send(View, vkF2, #0);
+    Grid := Paint(View);
+    Row := RowWith(Grid, 'a   b');
+    Assert.IsTrue(Row >= 0);
+    Assert.IsTrue(Grid[Row + 1][5].CharValue = 'z');
+    View.HandleMouseDown(5, Row + 1, []);
+    View.HandleMouseUp;
+    Assert.AreEqual(5, CaretCol(Paint(View), Row + 1));
+    Send(View, vkUp, #0);
+    Assert.AreEqual(5, CaretCol(Paint(View), Row));
+  finally
+    GEditorTabWidth := Saved;
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestHorizontalScrollPreservesTabStops;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+  Grid: TTerminalGrid;
+  Row: Integer;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'scroll.txt');
+  TFile.WriteAllText(Path, StringOfChar('x', 60) + #9'Z' + sLineBreak, TEncoding.UTF8);
+  View := OpenFile(Path, False);
+  try
+    Paint(View);
+    Send(View, vkEnd, #0);
+    Grid := Paint(View);
+    Row := RowWith(Grid, 'x    Z');
+    Assert.IsTrue(Row >= 0);
+    Assert.AreEqual(57, CaretCol(Grid, Row));
+    View.HandleMouseDown(56, Row, []);
+    View.HandleMouseUp;
+    Assert.AreEqual(56, CaretCol(Paint(View), Row));
   finally
     View.Free;
     TDirectory.Delete(Dir, True);

@@ -330,7 +330,7 @@ type
     /// <summary>Selection colors for a plain-text row in which a wide character
     /// takes two cells; AVis starts at character AAbsBase of line ALineIdx.</summary>
     procedure PaintTextSelection(AY, ALineIdx, AAbsBase: Integer; const AVis: string;
-      ATextW: Integer);
+      ATextW, AOrigin: Integer);
     procedure MoveCursor(ARowDelta, AColDelta: Integer; AExtendSel: Boolean = False);
     procedure PageCursor(ADown, AExtendSel: Boolean);
     procedure MoveWord(AForward: Boolean; AExtendSel: Boolean);
@@ -378,7 +378,7 @@ type
     /// <summary>Recolors the cells of row ARow with the spans a plugin highlighter gives for
     /// ALine; AFirstChar is the 1-based index in ALine of the first visible character.</summary>
     procedure ApplyHighlight(ARow: Integer; const ALine: string; AFirstChar, AWidth: Integer;
-      AHighlightId, ALineIdx: Integer);
+      AHighlightId, ALineIdx, AOrigin: Integer);
     procedure SyncHighlightTracker(AHighlightId: Integer);
     function LineHighlight(AHighlightId, ALineIdx: Integer; const ALine: string;
       out ASpans: THighlightSpans): Boolean;
@@ -2036,7 +2036,7 @@ end;
 
 procedure TEditorWindow.EnsureCursorVisible;
 var
-  ViewH, TextW, TargetRow, Used: Integer;
+  ViewH, TextW, TargetRow, Used, CursorCell: Integer;
   Line: string;
 begin
   ViewH := ViewHeight;
@@ -2077,20 +2077,13 @@ begin
     FLeftCol := FCursorCol
   else
   begin
+    CursorCell := EditorCells(Line, 0, FCursorCol);
+    Used := 1;
     if FCursorCol < Length(Line) then
-      Used := CharDisplayWidth(Line[FCursorCol + 1])
-    else
-      Used := 1;
-    if CellsBetween(Line, FLeftCol, FCursorCol) + Used > TextW then
-    begin
-      FLeftCol := FCursorCol;
-      while (FLeftCol > 0) and (FLeftCol <= Length(Line)) and
-        (Used + CharDisplayWidth(Line[FLeftCol]) <= TextW) do
-      begin
-        Inc(Used, CharDisplayWidth(Line[FLeftCol]));
-        Dec(FLeftCol);
-      end;
-    end;
+      Used := Min(TextW, EditorCharWidth(Line[FCursorCol + 1], CursorCell));
+    // Keep the first visible character whole, even when the edge falls inside a tab.
+    if CursorCell + Used > EditorCells(Line, 0, FLeftCol) + TextW then
+      FLeftCol := EditorCharAtCell(Line, 0, CursorCell + Used - TextW - 1) + 1;
   end;
   if FLeftCol < 0 then
     FLeftCol := 0;
@@ -2199,7 +2192,7 @@ begin
   begin
     if MapDisplayRowToLine(FTopLine + (ALocalRow - 1), TextW, ARow, CharOffset) then
     begin
-      ACol := CharOffset + CharAtCell(FDoc.GetLine(ARow), CharOffset, ALocalCol - 1);
+      ACol := EditorCharAtCell(FDoc.GetLine(ARow), CharOffset, ALocalCol - 1, 0);
       ClampDocPos(ARow, ACol);
       Result := True;
       Exit;
@@ -2207,7 +2200,7 @@ begin
   end;
 
   ARow := FTopLine + (ALocalRow - 1);
-  ACol := FLeftCol + CharAtCell(DocLineOrEmpty(ARow), FLeftCol, ALocalCol - 1);
+  ACol := EditorCharAtCell(DocLineOrEmpty(ARow), FLeftCol, ALocalCol - 1);
   ClampDocPos(ARow, ACol);
   Result := True;
 end;
@@ -4358,7 +4351,7 @@ end;
 
 function TEditorWindow.VirtualColAt(ALocalCol, ARow: Integer): Integer;
 begin
-  Result := Min(FLeftCol + CharAtCell(DocLineOrEmpty(ARow), FLeftCol, Max(ALocalCol - 1, 0)),
+  Result := Min(EditorCharAtCell(DocLineOrEmpty(ARow), FLeftCol, Max(ALocalCol - 1, 0)),
     MaxBlockCol);
 end;
 
@@ -4556,7 +4549,7 @@ begin
 end;
 
 procedure TEditorWindow.PaintTextSelection(AY, ALineIdx, AAbsBase: Integer;
-  const AVis: string; ATextW: Integer);
+  const AVis: string; ATextW, AOrigin: Integer);
 var
   Cell, Idx, W, K: Integer;
   Ch: Char;
@@ -4573,10 +4566,7 @@ begin
       Ch := AVis[Idx + 1]
     else
       Ch := ' ';
-    W := CharDisplayWidth(Ch);
-    // A wide character cut by the right edge is drawn blank, one cell.
-    if Cell + W > ATextW then
-      W := 1;
+    W := Min(ATextW - Cell, EditorCharWidth(Ch, AOrigin + Cell));
     if IsCellSelected(ALineIdx, AAbsBase + Idx) then
       for K := 0 to W - 1 do
         if 1 + Cell + K <= High(Buffer[AY]) then
@@ -4697,7 +4687,8 @@ end;
 
 procedure TEditorWindow.MoveCursor(ARowDelta, AColDelta: Integer; AExtendSel: Boolean);
 var
-  TextW, CurDisp, TargetDisp, NewRow, CharOffset, SegCol, MaxDisp: Integer;
+  TextW, CurDisp, TargetDisp, NewRow, CharOffset, SegCol, MaxDisp, ChunkEnd: Integer;
+  Line: string;
 begin
   BreakInsertCoalesce;
   if AExtendSel then
@@ -4721,12 +4712,25 @@ begin
     if TargetDisp > MaxDisp then
       TargetDisp := MaxDisp;
 
+    if MapDisplayRowToLine(CurDisp, TextW, NewRow, CharOffset) then
+      SegCol := EditorCells(DocLineOrEmpty(FCursorRow), CharOffset, FCursorCol)
+    else
+      SegCol := 0;
     if MapDisplayRowToLine(TargetDisp, TextW, NewRow, CharOffset) then
     begin
-      SegCol := FCursorCol mod TextW;
+      Line := DocLineOrEmpty(NewRow);
+      ChunkEnd := CharOffset + WrapChunkLen(Line, CharOffset, TextW);
+      if ChunkEnd < Length(Line) then
+        Dec(ChunkEnd);
       FCursorRow := NewRow;
-      FCursorCol := CharOffset + SegCol;
+      FCursorCol := Min(ChunkEnd, EditorCharAtCell(Line, CharOffset, SegCol, 0));
     end;
+  end
+  else if (ARowDelta <> 0) and not FHexMode and (FDoc.LineCount > 0) then
+  begin
+    SegCol := EditorCells(DocLineOrEmpty(FCursorRow), 0, FCursorCol);
+    FCursorRow := EnsureRange(FCursorRow + ARowDelta, 0, FDoc.LineCount - 1);
+    FCursorCol := EditorCharAtCell(DocLineOrEmpty(FCursorRow), 0, SegCol) + AColDelta;
   end
   else
   begin
@@ -6002,7 +6006,7 @@ begin
 end;
 
 procedure TEditorWindow.ApplyHighlight(ARow: Integer; const ALine: string; AFirstChar,
-  AWidth, AHighlightId, ALineIdx: Integer);
+  AWidth, AHighlightId, ALineIdx, AOrigin: Integer);
 var
   Spans: THighlightSpans;
   Span: THighlightSpan;
@@ -6012,8 +6016,7 @@ begin
   if (ARow < 0) or (ARow > High(Buffer)) or
      not LineHighlight(AHighlightId, ALineIdx, ALine, Spans) then
     Exit;
-  // The characters that fit AWidth cells from AFirstChar; a wide one takes two.
-  Fit := TextFitChars(Copy(ALine, AFirstChar, AWidth), AWidth);
+  Fit := WrapChunkLen(ALine, AFirstChar - 1, AWidth, AOrigin);
   for Span in Spans do
   begin
     if Span.Kind = cHighlightPlain then
@@ -6022,10 +6025,10 @@ begin
     First := Max(Span.Start + 1, AFirstChar);
     Last := Min(Min(Span.Start + Span.Len, AFirstChar + Fit - 1), Length(ALine));
     Color := HighlightColor(Span.Kind, FThemeColors.BodyBg);
-    Col := 1 + CellsBetween(ALine, AFirstChar - 1, First - 1);
+    Col := 1 + EditorCells(ALine, AFirstChar - 1, First - 1, AOrigin);
     for I := First to Last do
     begin
-      W := CharDisplayWidth(ALine[I]);
+      W := Min(AWidth - Col + 1, EditorCharWidth(ALine[I], AOrigin + Col - 1));
       for K := 0 to W - 1 do
         if (Col + K >= 0) and (Col + K <= High(Buffer[ARow])) then
           Buffer[ARow][Col + K].FgColor := Color;
@@ -6127,7 +6130,7 @@ end;
 
 procedure TEditorWindow.DrawContent;
 var
-  W, H, ViewH, TextW, Y, X, LineIdx, CharOffset, DrawCol, HighlightId: Integer;
+  W, H, ViewH, TextW, Y, X, LineIdx, CharOffset, DrawCol, HighlightId, Origin: Integer;
   Line, Vis: string;
   CaretHere: Boolean;
 begin
@@ -6172,45 +6175,28 @@ begin
     begin
       if FWordWrap and FViewOnly and (TextW > 0) then
       begin
-        if MapDisplayRowToLine(FTopLine + Y, TextW, LineIdx, CharOffset) then
-        begin
-          Line := FDoc.GetLine(LineIdx);
-          Vis := Copy(Line, CharOffset + 1, WrapChunkLen(Line, CharOffset, TextW));
-        end
-        else
-        begin
-          LineIdx := -1;
-          CharOffset := 0;
-          Vis := '';
-        end;
+        MapDisplayRowToLine(FTopLine + Y, TextW, LineIdx, CharOffset);
+        Line := DocLineOrEmpty(LineIdx);
+        Origin := 0;
       end
       else
       begin
         LineIdx := FTopLine + Y;
-        if LineIdx < FDoc.LineCount then
-          Line := FDoc.GetLine(LineIdx)
-        else
-          Line := '';
-        Vis := Copy(Line, FLeftCol + 1, WrapChunkLen(Line, FLeftCol, TextW));
+        Line := DocLineOrEmpty(LineIdx);
+        CharOffset := FLeftCol;
+        Origin := EditorCells(Line, 0, CharOffset);
       end;
+      Vis := Copy(Line, CharOffset + 1, WrapChunkLen(Line, CharOffset, TextW, Origin));
       FillGridRect(Buffer, 1, 1 + Y, W - 3, 1 + Y, ' ', FThemeColors.BodyFg, FThemeColors.BodyBg);
       if (1 + Y >= 0) and (1 + Y <= High(Buffer)) then
-        TEditorPainter.DrawTextLine(Buffer[1 + Y], 1, TextW, Vis, 1, FThemeColors.BodyFg, FThemeColors.BodyBg);
+        TEditorPainter.DrawTextLine(Buffer[1 + Y], 1, TextW, Vis, 1, FThemeColors.BodyFg, FThemeColors.BodyBg, Origin);
       // A bookmarked line is marked in the frame column beside its first row.
       if (LineIdx >= 0) and FDoc.HasBookmark(LineIdx) and
          ((not (FWordWrap and FViewOnly and (TextW > 0))) or (CharOffset = 0)) then
         PutGridText(Buffer, 0, 1 + Y, #$25A0, FThemeColors.SelBg, FThemeColors.BodyBg);
       if (HighlightId <> 0) and (Line <> '') then
-      begin
-        if FWordWrap and FViewOnly and (TextW > 0) then
-          ApplyHighlight(1 + Y, Line, CharOffset + 1, TextW, HighlightId, LineIdx)
-        else
-          ApplyHighlight(1 + Y, Line, FLeftCol + 1, TextW, HighlightId, LineIdx);
-      end;
-      if FWordWrap and FViewOnly and (TextW > 0) then
-        PaintTextSelection(1 + Y, LineIdx, CharOffset, Vis, TextW)
-      else
-        PaintTextSelection(1 + Y, LineIdx, FLeftCol, Vis, TextW);
+        ApplyHighlight(1 + Y, Line, CharOffset + 1, TextW, HighlightId, LineIdx, Origin);
+      PaintTextSelection(1 + Y, LineIdx, CharOffset, Vis, TextW, Origin);
 
       // The cursor line takes the theme's line color wherever the cell still
       // has the plain body background (selection and matches stay as drawn).
@@ -6233,13 +6219,10 @@ begin
             ((FCursorCol < CharOffset + Length(Vis)) or
              ((FCursorCol = CharOffset + Length(Vis)) and
               (CharOffset + Length(Vis) >= Length(Line))));
-          DrawCol := CellsBetween(Line, CharOffset, FCursorCol);
         end
         else
-        begin
           CaretHere := FCursorCol >= FLeftCol;
-          DrawCol := CellsBetween(Line, FLeftCol, FCursorCol);
-        end;
+        DrawCol := EditorCells(Line, CharOffset, FCursorCol, Origin);
 
         if CaretHere and (DrawCol >= 0) and (DrawCol < TextW) then
           MarkGridInsertCaret(Buffer, 1 + DrawCol, 1 + Y);
@@ -6476,7 +6459,7 @@ begin
     if FWordWrap and FViewOnly and (TextWidth > 0) then
     begin
       if MapDisplayRowToLine(FTopLine, TextWidth, Row, CharOffset) then
-        Col := CharOffset + CharAtCell(DocLineOrEmpty(Row), CharOffset, Max(ALocalCol - 1, 0))
+        Col := EditorCharAtCell(DocLineOrEmpty(Row), CharOffset, Max(ALocalCol - 1, 0), 0)
       else
       begin
         Row := 0;
@@ -6486,7 +6469,7 @@ begin
     else
     begin
       Row := FTopLine;
-      Col := FLeftCol + CharAtCell(DocLineOrEmpty(Row), FLeftCol, Max(ALocalCol - 1, 0));
+      Col := EditorCharAtCell(DocLineOrEmpty(Row), FLeftCol, Max(ALocalCol - 1, 0));
     end;
     ClampDocPos(Row, Col);
     FCursorRow := Row;
@@ -6499,7 +6482,7 @@ begin
     if FWordWrap and FViewOnly and (TextWidth > 0) then
     begin
       if MapDisplayRowToLine(FTopLine + ViewHeight - 1, TextWidth, Row, CharOffset) then
-        Col := CharOffset + CharAtCell(DocLineOrEmpty(Row), CharOffset, Max(ALocalCol - 1, 0))
+        Col := EditorCharAtCell(DocLineOrEmpty(Row), CharOffset, Max(ALocalCol - 1, 0), 0)
       else
       begin
         Row := Max(FDoc.LineCount - 1, 0);
@@ -6509,7 +6492,7 @@ begin
     else
     begin
       Row := Min(FTopLine + ViewHeight - 1, Max(FDoc.LineCount - 1, 0));
-      Col := FLeftCol + CharAtCell(DocLineOrEmpty(Row), FLeftCol, Max(ALocalCol - 1, 0));
+      Col := EditorCharAtCell(DocLineOrEmpty(Row), FLeftCol, Max(ALocalCol - 1, 0));
     end;
     ClampDocPos(Row, Col);
     FCursorRow := Row;

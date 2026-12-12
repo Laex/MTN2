@@ -364,6 +364,8 @@
       "bg_show_hint": "How long the console stays in front of a command run in the background (Alt+Shift+Enter).",
       "grp_editor": "Editor",
       "editor_autowrap": "Auto-wrap long lines while typing",
+      "lbl_tab_width": "Tab width",
+      "tab_width_hint": "Tab stops in the editor and viewer (1-32 cells, default 8).",
       "lbl_reflow": "Wrap width",
       "editor_autowrap_hint": "Typing past the wrap width breaks the line at the last space.",
       "reflow_width_hint": "Column where auto-wrap breaks lines; also the start value of Format text.",

@@ -18,6 +18,7 @@ type
     [Test] procedure TestEveryCaptionHasId;
     [Test] procedure TestTranslatedCaptionsStayInsideTheFrame;
     [Test] procedure TestEveryDialogIsTranslated;
+    [Test] procedure TestTabWidthCaptionAndHintAreTranslated;
     [Test] procedure TestDropDownItems;
     [Test] procedure TestAlignedHeaderKeepsInputs;
   end;
@@ -207,6 +208,31 @@ begin
   end;
   Assert.IsTrue(N > 150, 'dialog translations checked: ' + IntToStr(N));
   Assert.AreEqual('', Bad, 'dialogs shown in English in a translated interface');
+end;
+
+procedure TTestDialogTranslation.TestTabWidthCaptionAndHintAreTranslated;
+var
+  Loc: string;
+  D: TDialogDeclaration;
+  LabelIdx, FieldIdx: Integer;
+  Caption, Hint, EnglishCaption, EnglishHint: string;
+begin
+  SetLocale('');
+  Assert.IsTrue(TryLoadDialogResource('DIALOG_INTERFACE', D));
+  EnglishCaption := D.Controls[IndexOfId(D, 'lbl_tab_width')].Text;
+  EnglishHint := D.Controls[IndexOfId(D, 'tab_width')].Hint;
+  for Loc in ['ru', 'de', 'zh'] do
+  begin
+    SetLocale(Loc);
+    Assert.IsTrue(TryLoadDialogResource('DIALOG_INTERFACE', D), Loc);
+    LabelIdx := IndexOfId(D, 'lbl_tab_width');
+    FieldIdx := IndexOfId(D, 'tab_width');
+    Assert.IsTrue((LabelIdx >= 0) and (FieldIdx >= 0), Loc);
+    Caption := D.Controls[LabelIdx].Text;
+    Hint := D.Controls[FieldIdx].Hint;
+    Assert.IsTrue((Caption <> '') and (Caption <> EnglishCaption), Loc + ' caption');
+    Assert.IsTrue((Hint <> '') and (Hint <> EnglishHint), Loc + ' hint');
+  end;
 end;
 
 procedure TTestDialogTranslation.TestDropDownItems;

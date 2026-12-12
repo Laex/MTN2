@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.11 – 2026-12-12
+
+### Fixed
+
+- Tab inserts a tab character in the editor. The editor and viewer display tabs at regular stops. Tab width defaults to 8 cells and can be changed in Interface settings under Editor.
+
 ## Dev v0.5.16.10 – 2026-12-12
 
 ### Fixed

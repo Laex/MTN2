@@ -12,17 +12,22 @@ type
   TEditorPainter = class
   public
     class procedure DrawTextLine(var ARow: TTerminalRow; AStartCol, AWidth: Integer;
-      const ALineText: string; AStartCharIndex: Integer; AFg, ABg: TAlphaColor);
+      const ALineText: string; AStartCharIndex: Integer; AFg, ABg: TAlphaColor;
+      AOrigin: Integer = 0);
     class procedure DrawHexLine(var ARow: TTerminalRow; AWidth: Integer;
       const ALineText: string; AFg, ABg: TAlphaColor);
   end;
 
 implementation
 
+uses
+  uEditorLayout;
+
 class procedure TEditorPainter.DrawTextLine(var ARow: TTerminalRow; AStartCol, AWidth: Integer;
-  const ALineText: string; AStartCharIndex: Integer; AFg, ABg: TAlphaColor);
+  const ALineText: string; AStartCharIndex: Integer; AFg, ABg: TAlphaColor;
+  AOrigin: Integer);
 var
-  ColIdx, CharIdx, EndCol: Integer;
+  ColIdx, CharIdx, EndCol, NextCol: Integer;
   Ch: Char;
   Wide: Boolean;
 begin
@@ -35,6 +40,20 @@ begin
       Ch := ALineText[CharIdx]
     else
       Ch := ' ';
+    if Ch = #9 then
+    begin
+      NextCol := Min(EndCol, ColIdx + EditorCharWidth(Ch, AOrigin + ColIdx - AStartCol));
+      while ColIdx < NextCol do
+      begin
+        ARow[ColIdx].CharValue := ' ';
+        ARow[ColIdx].FgColor := AFg;
+        ARow[ColIdx].BgColor := ABg;
+        ARow[ColIdx].Attributes := ARow[ColIdx].Attributes - [ccaWide, ccaWideTail];
+        Inc(ColIdx);
+      end;
+      Inc(CharIdx);
+      Continue;
+    end;
     // A wide character takes two cells; at the right edge, where its second
     // half would be clipped, it is left blank.
     Wide := CharDisplayWidth(Ch) = 2;

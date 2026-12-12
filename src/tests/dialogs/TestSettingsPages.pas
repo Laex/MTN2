@@ -254,6 +254,9 @@ begin
   Assert.IsTrue(F.Hint <> '', 'hint carried');
   F := Find(Fields, 'reflow_width');
   Assert.AreEqual('Wrap width', F.Caption, 'caption of an input is the label on its row');
+  F := Find(Fields, 'tab_width');
+  Assert.AreEqual('Tab width', F.Caption);
+  Assert.AreEqual('Editor', F.Section);
   F := Find(Fields, 'scrollback');
   Assert.AreEqual('Console', F.Section, 'section of a drop-down');
   Assert.AreEqual('Scrollback', F.Caption, 'caption of a drop-down');

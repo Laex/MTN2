@@ -348,6 +348,15 @@ begin
         end;
     end;
 
+  // A tab can arrive as a virtual key or as a control character.
+  if (K.Matches(vkTab) or (K.Matches(0) and (K.Ch = #9))) and
+     not HostViewOnly(AHost) and not HostMarkdownMode(AHost) then
+  begin
+    AHost.InsertChar(#9);
+    ConsumeKey(AKey, AKeyChar, True);
+    Exit;
+  end;
+
   // Cursor movement and editing keys, then typed characters.
   case K.Key of
     vkUp:            AHost.MoveCursor(-1, 0, Extend);
