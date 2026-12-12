@@ -18,6 +18,7 @@ type
   [TestFixture]
   TTestPanelModel = class
   public
+    [Test] procedure PluginNotFoundShowsDeviceMessage;
     [Test] procedure TestSlowHintAppearsWhileStillLoading;
     [Test] procedure TestSlowHintDoesNotFireForAFastAnswer;
     [Test] procedure TestSlowHintIgnoredAfterNavigatingAway;
@@ -423,6 +424,29 @@ begin
   AModel.Open(AURI);
   Assert.IsTrue(WaitUntil(function: Boolean begin Result := not AModel.IsLoading; end, 5000),
     'listing of ' + AURI + ' finishes');
+end;
+
+type
+  TDisconnectedVfs = class(TNeverAnsweringVfs)
+    procedure ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
+      AOnDone: TVfsListCallback); override;
+  end;
+
+procedure TDisconnectedVfs.ListDirectoryAsync(const AURI: string;
+  ACancel: IJobCancelToken; AOnDone: TVfsListCallback);
+begin
+  AOnDone(nil, TVfsError.Make(vecNotFound, 'Device disconnected', AURI));
+end;
+
+procedure TTestPanelModel.PluginNotFoundShowsDeviceMessage;
+var
+  Model: IPanelModel;
+begin
+  Model := TFilePanelModel.Create(TDisconnectedVfs.Create);
+  OpenAndWaitModel(Model, 'adb:///');
+  Assert.AreEqual('Device disconnected', Model.GetRow(Model.ItemCount - 1).Text);
+  OpenAndWaitModel(Model, 'file:///missing');
+  Assert.AreEqual('Path not found', Model.GetRow(Model.ItemCount - 1).Text);
 end;
 
 procedure TestFilterMaskDropsOnSchemeChange;

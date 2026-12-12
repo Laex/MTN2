@@ -193,6 +193,7 @@ type
     /// <summary>Id of the enabled catalogued plugin that declared AScheme
     /// ('' = none), whether it is loaded or not.</summary>
     function PluginIdForScheme(const AScheme: string): string;
+    function IsSchemeDisabled(const AScheme: string): Boolean;
     /// <summary>Loads the catalogued plugin whose plugin.json lists this
     /// file's extension in archiveExtensions.</summary>
     function EnsureArchiveExtension(const AFileName: string): Boolean;
@@ -2609,6 +2610,22 @@ begin
     for J := 0 to High(FCatalog[I].Schemes) do
       if FCatalog[I].Schemes[J] = Scheme then
         Exit(EnsureIndex(I));
+end;
+
+function TPluginLoader.IsSchemeDisabled(const AScheme: string): Boolean;
+var
+  I: Integer;
+  Scheme: string;
+begin
+  Result := False;
+  for I := 0 to FCatalog.Count - 1 do
+    for Scheme in FCatalog[I].Schemes do
+      if SameText(Scheme, AScheme) then
+      begin
+        if not FCatalog[I].Disabled then
+          Exit(False);
+        Result := True;
+      end;
 end;
 
 function TPluginLoader.PluginIdForScheme(const AScheme: string): string;

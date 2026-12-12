@@ -818,7 +818,12 @@ begin
               Msg := AError.Message
             else
               Msg := 'Access denied';
-          vecNotFound: Msg := 'Path not found';
+          vecNotFound:
+            if IsGenericVfsUri(URI) and (Trim(AError.Message) <> '') and
+               not SameText(AError.Message, 'Not found') then
+              Msg := AError.Message
+            else
+              Msg := 'Path not found';
           // The 7z plugin reports a file that no format opens this way.
           vecInvalidURI:
             if IsSevenZipUri(URI) then

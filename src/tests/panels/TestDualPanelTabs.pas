@@ -16,6 +16,7 @@ type
     [Test] procedure TestSessionExportFilter;
     [Test] procedure MissingFolderFallsBackToExistingParent;
     [Test] procedure FindResultsTabReturnsToItsFolderOnRestore;
+    [Test] procedure DisabledSchemeReturnsToPreviousFolder;
     [Test] [Category('WindowsOnly')] procedure TestResolvePanelDriveUri;
     [Test] procedure PanelPlusFollowsTheLastTab;
     [Test] procedure PanelPlusNeedsRoom;
@@ -452,6 +453,33 @@ begin
   finally
     TDirectory.Delete(Base, True);
   end;
+end;
+
+procedure TTestDualPanelTabs.DisabledSchemeReturnsToPreviousFolder;
+var
+  State: TDualPanelWindowState;
+  Tab: TTab;
+  Base: string;
+begin
+  Base := PathToFileUri(TPath.GetTempPath);
+  State := Default(TDualPanelWindowState);
+  SetLength(State.WorkspaceTabs, 1);
+  State.WorkspaceTabs[0] := MakeWs(1, wkPanels);
+  Tab := MakeTab(1, 'Android', 'adb:///phone');
+  Tab.History := [Base, 'adb:///', 'find://7', 'adb:///phone'];
+  Tab.HistoryIndex := 3;
+  State.WorkspaceTabs[0].State.LeftPanel.Tabs := [Tab, MakeTab(2, 'MTP', 'mtp:///')];
+  State.WorkspaceTabs[0].State.RightPanel.Tabs := [MakeTab(3, 'Android', 'adb:///')];
+  TDualPanelTabManager.ReplaceUnavailableFolders(State,
+    function(Scheme: string): Boolean
+    begin
+      Result := Scheme = 'adb';
+    end);
+  Tab := State.WorkspaceTabs[0].State.LeftPanel.Tabs[0];
+  Assert.AreEqual(Base, Tab.CurrentURI);
+  Assert.IsTrue((Length(Tab.History) = 1) and (Tab.HistoryIndex = 0));
+  Assert.AreEqual('mtp:///', State.WorkspaceTabs[0].State.LeftPanel.Tabs[1].CurrentURI);
+  Assert.IsTrue(State.WorkspaceTabs[0].State.RightPanel.Tabs[0].CurrentURI.StartsWith('file:'));
 end;
 
 procedure TTestDualPanelTabs.FindResultsTabReturnsToItsFolderOnRestore;

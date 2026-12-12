@@ -1697,7 +1697,7 @@ type
 implementation
 
 uses
-  uCommandPalette, uFindRouter,
+  uCommandPalette, uFindRouter, uPluginLoader,
   uPlatformInfo, uPlatformProcess, uPlatformFolders, uPlatformPaths, uImageInfo, uFileClip, uWinFileDragDrop, uStrings, uFileHistory, uChromeRows,
   uExternalTools, uEnvProfiles, uDialogHistory, uCloudFiles, uKeyChord, uConsoleSettings, uZipVfs,
   uCharWidth, uConfigMode, uPluginChrome, uColorPickerControl, uRenameJournal, uConfigLocation,
@@ -2125,7 +2125,11 @@ begin
   Filtered := TDualPanelTabManager.FilterImportedSession(AState);
   if Length(Filtered.WorkspaceTabs) = 0 then
     Exit;
-  TDualPanelTabManager.ReplaceUnavailableFolders(Filtered);
+  TDualPanelTabManager.ReplaceUnavailableFolders(Filtered,
+    function(Scheme: string): Boolean
+    begin
+      Result := PluginLoader.IsSchemeDisabled(Scheme);
+    end);
 
   CloseSearchUi;
   CloseJobUi;

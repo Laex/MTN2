@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.14 – 2026-12-12
+
+### Fixed
+
+- Restored tabs for disabled plugins return to the previous folder. Panels show the plugin's explanation when a device or folder is missing.
+
 ## Dev v0.5.16.12 – 2026-12-12
 
 ### Added

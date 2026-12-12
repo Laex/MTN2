@@ -168,9 +168,10 @@ type
       const AState: TDualPanelWindowState): TDualPanelWindowState;
     /// <summary>Local folders of the restored panel tabs that are missing or
     /// unreachable are replaced by the nearest existing parent, or by the first
-    /// available drive root when no parent is left. Non-file URIs are left
-    /// alone.</summary>
-    class procedure ReplaceUnavailableFolders(var AState: TDualPanelWindowState);
+    /// available drive root when no parent is left. Search results and disabled
+    /// plugin tabs return to the preceding folder.</summary>
+    class procedure ReplaceUnavailableFolders(var AState: TDualPanelWindowState;
+      const ADisabled: TFunc<string, Boolean> = nil);
     class function NextIdAfterSession(const AState: TDualPanelWindowState): Cardinal;
     class procedure RestoreBothVisibleIfHidden(var AWs: TDualPanelWorkspaceTab);
   end;
@@ -861,9 +862,13 @@ begin
   Result := AUri;
 end;
 
-{ Points ATab at the latest folder of its history that is not a find result
-  (the system drive when there is none) and drops find entries from it. }
-procedure LeaveFindResults(var ATab: TTab);
+function UnavailableUri(const Uri: string; const Disabled: TFunc<string, Boolean>): Boolean;
+begin
+  Result := IsFindUri(Uri) or (Assigned(Disabled) and IsGenericVfsUri(Uri) and
+    Disabled(GenericVfsSchemeOf(Uri)));
+end;
+
+procedure RestorePreviousFolder(var ATab: TTab; const Disabled: TFunc<string, Boolean>);
 var
   J: Integer;
   Target: string;
@@ -871,7 +876,7 @@ var
 begin
   Target := '';
   for J := Min(ATab.HistoryIndex, High(ATab.History)) downto 0 do
-    if (ATab.History[J] <> '') and not IsFindUri(ATab.History[J]) then
+    if (ATab.History[J] <> '') and not UnavailableUri(ATab.History[J], Disabled) then
     begin
       Target := ATab.History[J];
       Break;
@@ -879,7 +884,7 @@ begin
   if Target = '' then
     Target := AvailableFolderUri('');
   for J := 0 to High(ATab.History) do
-    if not IsFindUri(ATab.History[J]) then
+    if not UnavailableUri(ATab.History[J], Disabled) then
       Kept := Kept + [ATab.History[J]];
   ATab.History := Kept;
   ATab.HistoryIndex := Length(Kept) - 1;
@@ -899,7 +904,7 @@ begin
 end;
 
 class procedure TDualPanelTabManager.ReplaceUnavailableFolders(
-  var AState: TDualPanelWindowState);
+  var AState: TDualPanelWindowState; const ADisabled: TFunc<string, Boolean>);
 var
   W, I, Side: Integer;
   Panel: TPanelState;
@@ -914,10 +919,8 @@ begin
         Panel := AState.WorkspaceTabs[W].State.RightPanel;
       for I := 0 to High(Panel.Tabs) do
       begin
-        // find:// results live in memory only; after a restart the tab goes
-        // back to the folder it was opened from.
-        if IsFindUri(Panel.Tabs[I].CurrentURI) then
-          LeaveFindResults(Panel.Tabs[I]);
+        if UnavailableUri(Panel.Tabs[I].CurrentURI, ADisabled) then
+          RestorePreviousFolder(Panel.Tabs[I], ADisabled);
         if not Panel.Tabs[I].CurrentURI.StartsWith('file:', True) then
           Continue;
         Path := FileUriToPath(Panel.Tabs[I].CurrentURI);
