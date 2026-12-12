@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.15 – 2026-12-12
+
+### Added
+
+- The editor can insert spaces up to the next tab stop when Tab is pressed. The option is off by default and leaves existing tabs intact.
+
 ## Dev v0.5.16.14 – 2026-12-12
 
 ### Fixed

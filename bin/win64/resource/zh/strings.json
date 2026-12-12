@@ -362,6 +362,8 @@
       "bg_show_hint": "后台运行命令时控制台保持在前台的时间 (Alt+Shift+Enter)。",
       "grp_editor": "编辑器",
       "editor_autowrap": "输入时自动换行",
+      "editor_tab_spaces": "用空格代替制表符",
+      "editor_tab_spaces_hint": "按 Tab 键插入空格直到下一个制表位。已有的制表符保持不变。",
       "lbl_tab_width": "制表符宽度",
       "tab_width_hint": "编辑器和查看器中的制表位间距（1–32 格，默认 8 格）。",
       "lbl_reflow": "换行宽度",

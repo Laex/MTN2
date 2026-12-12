@@ -489,7 +489,7 @@
       "col": 1,
       "row": 3,
       "width": 58,
-      "height": 6,
+      "height": 7,
       "tab": 4
     },
     {
@@ -555,6 +555,18 @@
       "col": 16,
       "row": 7,
       "width": 8,
+      "height": 1,
+      "tab": 4
+    },
+    {
+      "type": "checkbox",
+      "id": "editor_tab_spaces",
+      "hint": "Tab inserts spaces up to the next tab stop. Existing tabs stay unchanged.",
+      "text": "Insert spaces instead of tabs",
+      "checked": false,
+      "col": 3,
+      "row": 8,
+      "width": 53,
       "height": 1,
       "tab": 4
     },

@@ -230,6 +230,7 @@ begin
   FSession.EditorAutoWrap := False;
   FSession.EditorReflowWidth := 72;
   FSession.EditorTabWidth := cEditorTabDefault;
+  FSession.EditorTabSpaces := False;
   FSession.ToastMs := 2500;
   FSession.HintsOnFocus := True;
   FSession.HintsOnHover := True;
@@ -432,6 +433,7 @@ begin
   Result.EditorAutoWrap := GEditorAutoWrap;
   Result.EditorReflowWidth := GEditorReflowWidth;
   Result.EditorTabWidth := GEditorTabWidth;
+  Result.EditorTabSpaces := GEditorTabSpaces;
   Result.ToastMs := GToastDurationMs;
   Result.HintsOnFocus := GHintsOnFocus;
   Result.HintsOnHover := GHintsOnHover;
@@ -501,6 +503,7 @@ begin
   FSession.EditorAutoWrap := ASettings.EditorAutoWrap;
   FSession.EditorReflowWidth := ASettings.EditorReflowWidth;
   FSession.EditorTabWidth := ASettings.EditorTabWidth;
+  FSession.EditorTabSpaces := ASettings.EditorTabSpaces;
   FSession.ToastMs := ASettings.ToastMs;
   FSession.HintsOnFocus := ASettings.HintsOnFocus;
   FSession.HintsOnHover := ASettings.HintsOnHover;
@@ -517,6 +520,7 @@ begin
   GEditorAutoWrap := ASettings.EditorAutoWrap;
   GEditorReflowWidth := ASettings.EditorReflowWidth;
   GEditorTabWidth := ASettings.EditorTabWidth;
+  GEditorTabSpaces := ASettings.EditorTabSpaces;
   GToastDurationMs := ClampToastDurationMs(ASettings.ToastMs);
   GHintsOnFocus := ASettings.HintsOnFocus;
   GHintsOnHover := ASettings.HintsOnHover;
@@ -599,6 +603,7 @@ begin
     Exit;
   FSession := Sess;
   GEditorTabWidth := Sess.EditorTabWidth;
+  GEditorTabSpaces := Sess.EditorTabSpaces;
   FDualPanel.ApplySessionState(Sess.Panels);
   FDualPanel.TerminalCloseOnExit := Sess.TerminalCloseOnExit;
   FDualPanel.ProgramsInTerminal := Sess.ProgramsInTerminal;

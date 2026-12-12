@@ -4433,12 +4433,18 @@ begin
   Result := True;
 end;
 
+function EditorTabSpaces(const ALine: string; ACol: Integer): string;
+begin
+  Result := StringOfChar(' ', EditorCharWidth(#9, EditorCells(ALine, 0, ACol)));
+end;
+
 procedure TEditorWindow.TypeIntoBlock(const AText: string);
 var
-  R1, C1, R2, C2, R: Integer;
-  Line: string;
+  R1, C1, R2, C2, R, CaretCol: Integer;
+  Line, Piece: string;
 begin
   GetBlockRect(R1, C1, R2, C2);
+  CaretCol := C1;
   for R := R1 to R2 do
   begin
     Line := FDoc.GetLine(R);
@@ -4446,16 +4452,20 @@ begin
       Delete(Line, C1 + 1, C2 - C1);
     if Length(Line) < C1 then
       Line := Line + StringOfChar(' ', C1 - Length(Line));
-    Insert(AText, Line, C1 + 1);
+    Piece := AText;
+    if GEditorTabSpaces and (AText = #9) then
+      Piece := EditorTabSpaces(Line, C1);
+    Insert(Piece, Line, C1 + 1);
     FDoc.SetLine(R, Line);
+    if R = FCursorRow then
+      CaretCol := C1 + Length(Piece);
   end;
-  Inc(C1, Length(AText));
   if R2 > R1 then
-    SetBlockCaret(C1)
+    SetBlockCaret(CaretCol)
   else
   begin
     FCursorRow := R1;
-    FCursorCol := C1;
+    FCursorCol := CaretCol;
     ClearSelection;
   end;
 end;
@@ -4975,7 +4985,8 @@ end;
 
 procedure TEditorWindow.InsertChar(ACh: Char);
 var
-  Line: string;
+  Line, Piece: string;
+  ExpandTab: Boolean;
 begin
   if FViewOnly then
     Exit;
@@ -4990,13 +5001,12 @@ begin
     Exit;
   end;
   ClampCursor;
+  ExpandTab := (ACh = #9) and GEditorTabSpaces;
   if FColumnMode and HasSelection then
   begin
-    if not FCoalesceInsert then
-    begin
+    if ExpandTab or not FCoalesceInsert then
       PushUndo;
-      FCoalesceInsert := True;
-    end;
+    FCoalesceInsert := not ExpandTab;
     TypeIntoBlock(ACh);
     EnsureCursorVisible;
     NotifyHost;
@@ -5007,19 +5017,20 @@ begin
     BreakInsertCoalesce;
     PushUndo;
     DeleteSelection;
-    FCoalesceInsert := True;
   end
-  else if not FCoalesceInsert then
-  begin
+  else if ExpandTab or not FCoalesceInsert then
     PushUndo;
-    FCoalesceInsert := True;
-  end;
+  FCoalesceInsert := not ExpandTab;
   Line := FDoc.GetLine(FCursorRow);
-  Insert(ACh, Line, FCursorCol + 1);
+  if ExpandTab then
+    Piece := EditorTabSpaces(Line, FCursorCol)
+  else
+    Piece := ACh;
+  Insert(Piece, Line, FCursorCol + 1);
   FDoc.SetLine(FCursorRow, Line);
-  Inc(FCursorCol);
+  Inc(FCursorCol, Length(Piece));
   ClearSelection;
-  if GEditorAutoWrap and (ACh <> ' ') then
+  if GEditorAutoWrap and not ExpandTab and (ACh <> ' ') then
     WrapLongLine;
   EnsureCursorVisible;
   NotifyHost;

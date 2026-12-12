@@ -254,6 +254,9 @@ begin
   Assert.IsTrue(F.Hint <> '', 'hint carried');
   F := Find(Fields, 'reflow_width');
   Assert.AreEqual('Wrap width', F.Caption, 'caption of an input is the label on its row');
+  F := Find(Fields, 'editor_tab_spaces');
+  Assert.AreEqual('Insert spaces instead of tabs', F.Caption);
+  Assert.AreEqual('Editor', F.Section);
   F := Find(Fields, 'tab_width');
   Assert.AreEqual('Tab width', F.Caption);
   Assert.AreEqual('Editor', F.Section);

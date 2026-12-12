@@ -364,6 +364,8 @@
       "bg_show_hint": "How long the console stays in front of a command run in the background (Alt+Shift+Enter).",
       "grp_editor": "Editor",
       "editor_autowrap": "Auto-wrap long lines while typing",
+      "editor_tab_spaces": "Insert spaces instead of tabs",
+      "editor_tab_spaces_hint": "Tab inserts spaces up to the next tab stop. Existing tabs stay unchanged.",
       "lbl_tab_width": "Tab width",
       "tab_width_hint": "Tab stops in the editor and viewer (1-32 cells, default 8).",
       "lbl_reflow": "Wrap width",

@@ -15,6 +15,7 @@ type
   TTestEditorTyping = class
   public
     [Test] procedure TestTabInsertsOneCharacterAndSupportsUndo;
+    [Test] procedure TestSpacesReachNextVisualTabStop;
     [Test] procedure TestEndTypeBackspace;
     [Test] procedure TestBackspaceJoinsLines;
     [Test] procedure TestCursorLineUsesThemeColor;
@@ -24,7 +25,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.UITypes,
-  uTerminalTypes, uVfsTypes, uThemeTypes, uThemeSpec, uThemeRegistry, uEditorWindow;
+  uTerminalTypes, uVfsTypes, uThemeTypes, uThemeSpec, uThemeRegistry, uEditorWindow, uDisplaySettings;
 
 const
   W = 60;
@@ -118,6 +119,55 @@ begin
     Assert.IsTrue(View.PluginDocLine(0, Line));
     Assert.AreEqual('ab', Line);
   finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorTyping.TestSpacesReachNextVisualTabStop;
+const
+  Prefix = #9#$4E2D;
+var
+  Dir, Path, Line: string;
+  View: TEditorWindow;
+  SavedSpaces: Boolean;
+  SavedWidth: Integer;
+  K: Word;
+  Ch: Char;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'mtn2-typing-' + TPath.GetGUIDFileName(False));
+  ForceDirectories(Dir);
+  Path := TPath.Combine(Dir, 'spaces.txt');
+  TFile.WriteAllText(Path, Prefix + 'ab' + sLineBreak, TEncoding.UTF8);
+  View := TEditorWindow.Create(CreateThemeByName('NDN'), 1);
+  SavedSpaces := GEditorTabSpaces;
+  SavedWidth := GEditorTabWidth;
+  try
+    GEditorTabSpaces := True;
+    GEditorTabWidth := 4;
+    View.Open(PathToFileUri(Path), False);
+    Pump;
+    Assert.IsTrue(View.DocReady);
+    Paint(View);
+    Assert.IsTrue(View.PluginDocSetSelection(0, 2, 0, 3));
+    Send(View, vkTab, #0);
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual(Prefix + '  b', Line);
+    Send(View, 0, #9);
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual(Prefix + '      b', Line);
+    K := Ord('Z');
+    Ch := #0;
+    Assert.IsTrue(View.HandleInput(K, [ssCtrl], Ch));
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual(Prefix + '  b', Line);
+    Send(View, vkLeft, #0);
+    Send(View, 0, 'x');
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual(Prefix + ' x b', Line);
+  finally
+    GEditorTabSpaces := SavedSpaces;
+    GEditorTabWidth := SavedWidth;
     View.Free;
     TDirectory.Delete(Dir, True);
   end;

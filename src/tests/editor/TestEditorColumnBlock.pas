@@ -17,6 +17,7 @@ type
     [Test] procedure TestShortLineDoesNotNarrowTheBlock;
     [Test] procedure TestDeleteRemovesTheRectangle;
     [Test] procedure TestTypingGoesIntoEveryRow;
+    [Test] procedure TestTabSpacesUseEachRowsVisualColumn;
     [Test] procedure TestBackspaceErasesOneCharacterPerRow;
     [Test] procedure TestShiftArrowTurnsTheBlockIntoAStreamSelection;
     [Test] procedure TestPlainCursorKeyDropsTheBlock;
@@ -29,7 +30,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.UITypes,
-  uVfsTypes, uThemeRegistry, uEditorWindow;
+  uVfsTypes, uThemeRegistry, uEditorWindow, uDisplaySettings;
 
 procedure Pump(AMs: Integer = 600);
 var
@@ -139,6 +140,40 @@ begin
     Assert.AreEqual('gjkl', View.LineText(1));
     Assert.AreEqual('mpqr', View.LineText(2));
   finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorColumnBlock.TestTabSpacesUseEachRowsVisualColumn;
+var
+  Dir, Line: string;
+  View: TEditorWindow;
+  SavedSpaces: Boolean;
+  SavedWidth: Integer;
+begin
+  View := OpenText('abc' + sLineBreak + #9'ef' + sLineBreak, Dir);
+  SavedSpaces := GEditorTabSpaces;
+  SavedWidth := GEditorTabWidth;
+  try
+    GEditorTabSpaces := True;
+    GEditorTabWidth := 4;
+    View.SetViewPos(0, 0, 1);
+    BlockKey(View, vkRight);
+    BlockKey(View, vkDown);
+    Send(View, vkTab, []);
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual('a   c', Line);
+    Assert.IsTrue(View.PluginDocLine(1, Line));
+    Assert.AreEqual(#9'    f', Line);
+    Send(View, Ord('Z'), [ssCtrl]);
+    Assert.IsTrue(View.PluginDocLine(0, Line));
+    Assert.AreEqual('abc', Line);
+    Assert.IsTrue(View.PluginDocLine(1, Line));
+    Assert.AreEqual(#9'ef', Line);
+  finally
+    GEditorTabSpaces := SavedSpaces;
+    GEditorTabWidth := SavedWidth;
     View.Free;
     TDirectory.Delete(Dir, True);
   end;

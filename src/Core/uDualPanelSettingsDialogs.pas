@@ -457,6 +457,7 @@ begin
   DialogSetCheckbox(Result, 'show_sort_letter', ACur.ShowSortLetter);
   DialogSetCheckbox(Result, 'editor_autoindent', ACur.EditorAutoIndent);
   DialogSetCheckbox(Result, 'editor_autowrap', ACur.EditorAutoWrap);
+  DialogSetCheckbox(Result, 'editor_tab_spaces', ACur.EditorTabSpaces);
   DialogSetInputValue(Result, 'tab_width', IntToStr(ACur.EditorTabWidth));
   DialogSetInputValue(Result, 'reflow_width', IntToStr(ACur.EditorReflowWidth));
   DialogSetCheckbox(Result, 'exact_sizes', ACur.ExactSelectionSize);
@@ -1111,6 +1112,7 @@ begin
   Disp.ShowSortLetter := FDialog.GetCheckbox('show_sort_letter');
   Disp.EditorAutoIndent := FDialog.GetCheckbox('editor_autoindent');
   Disp.EditorAutoWrap := FDialog.GetCheckbox('editor_autowrap');
+  Disp.EditorTabSpaces := FDialog.GetCheckbox('editor_tab_spaces');
   Disp.EditorTabWidth := EnsureRange(StrToIntDef(Trim(FDialog.GetInputValue('tab_width')),
     FOpenDisplay.EditorTabWidth), 1, cEditorTabMax);
   Disp.EditorReflowWidth := EnsureRange(StrToIntDef(Trim(FDialog.GetInputValue('reflow_width')),

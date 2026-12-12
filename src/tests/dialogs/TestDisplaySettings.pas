@@ -122,6 +122,7 @@ begin
   Result.EditorAutoWrap := True;
   Result.EditorReflowWidth := 66;
   Result.EditorTabWidth := 4;
+  Result.EditorTabSpaces := True;
   Result.ExactSelectionSize := True;
   Result.ToastMs := 6000;
   Result.HintsOnFocus := False;
@@ -182,6 +183,7 @@ begin
     Assert.IsTrue(not Loaded.EditorAutoIndent, 'editorAutoIndent saved');
     Assert.IsTrue(Loaded.EditorAutoWrap, 'editorAutoWrap saved');
     Assert.AreEqual(4, Loaded.EditorTabWidth);
+    Assert.IsTrue(Loaded.EditorTabSpaces);
     Assert.AreEqual(66, Loaded.EditorReflowWidth, 'editorReflowWidth saved');
     Assert.IsTrue(Loaded.ExactSelectionSize, 'exactSelectionSize saved');
     Assert.AreEqual(6000, Loaded.ToastMs, 'toastMs saved');
@@ -266,6 +268,7 @@ begin
     if Assigned(Pair) then
       Pair.Free;
     Root.RemovePair('editorTabWidth').Free;
+    Root.RemovePair('editorTabSpaces').Free;
     Pair := Root.RemovePair('editorReflowWidth');
     if Assigned(Pair) then
       Pair.Free;
@@ -346,6 +349,7 @@ begin
     Assert.IsTrue(Sess.EditorAutoIndent, 'missing editorAutoIndent -> auto-indent on');
     Assert.IsFalse(Sess.EditorAutoWrap, 'missing editorAutoWrap -> no auto-wrap');
     Assert.AreEqual(8, Sess.EditorTabWidth);
+    Assert.IsFalse(Sess.EditorTabSpaces);
     Assert.AreEqual(72, Sess.EditorReflowWidth, 'missing editorReflowWidth -> 72');
     Assert.IsTrue(not Sess.ExactSelectionSize, 'missing exactSelectionSize -> short sizes');
     Assert.AreEqual(2500, Sess.ToastMs, 'missing toastMs -> 2.5 s');

@@ -363,6 +363,8 @@
       "bg_show_hint": "Wie lange die Konsole bei einem Hintergrundbefehl sichtbar bleibt (Alt+Shift+Enter).",
       "grp_editor": "Editor",
       "editor_autowrap": "Lange Zeilen beim Tippen umbrechen",
+      "editor_tab_spaces": "Leerzeichen statt Tabulatoren einfügen",
+      "editor_tab_spaces_hint": "Tab fügt Leerzeichen bis zum nächsten Tabstopp ein. Vorhandene Tabulatoren bleiben erhalten.",
       "lbl_tab_width": "Tabulatorbreite",
       "tab_width_hint": "Abstand der Tabstopps in Editor und Betrachter (1–32 Zellen, Standard 8).",
       "lbl_reflow": "Umbruchbreite",

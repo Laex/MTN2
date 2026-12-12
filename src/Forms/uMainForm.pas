@@ -1690,6 +1690,7 @@ begin
   Result.EditorAutoWrap := GEditorAutoWrap;
   Result.EditorReflowWidth := GEditorReflowWidth;
   Result.EditorTabWidth := GEditorTabWidth;
+  Result.EditorTabSpaces := GEditorTabSpaces;
   Result.ToastMs := GToastDurationMs;
   Result.HintsOnFocus := GHintsOnFocus;
   Result.HintsOnHover := GHintsOnHover;
@@ -1759,6 +1760,7 @@ begin
   FSession.EditorAutoWrap := ASettings.EditorAutoWrap;
   FSession.EditorReflowWidth := ASettings.EditorReflowWidth;
   FSession.EditorTabWidth := ASettings.EditorTabWidth;
+  FSession.EditorTabSpaces := ASettings.EditorTabSpaces;
   FSession.ToastMs := ASettings.ToastMs;
   FSession.HintsOnFocus := ASettings.HintsOnFocus;
   FSession.HintsOnHover := ASettings.HintsOnHover;
@@ -1775,6 +1777,7 @@ begin
   GEditorAutoWrap := ASettings.EditorAutoWrap;
   GEditorReflowWidth := ASettings.EditorReflowWidth;
   GEditorTabWidth := ASettings.EditorTabWidth;
+  GEditorTabSpaces := ASettings.EditorTabSpaces;
   GToastDurationMs := ClampToastDurationMs(ASettings.ToastMs);
   GHintsOnFocus := ASettings.HintsOnFocus;
   GHintsOnHover := ASettings.HintsOnHover;
@@ -1944,6 +1947,7 @@ begin
   GEditorAutoWrap := Sess.EditorAutoWrap;
   GEditorReflowWidth := Sess.EditorReflowWidth;
   GEditorTabWidth := Sess.EditorTabWidth;
+  GEditorTabSpaces := Sess.EditorTabSpaces;
   GToastDurationMs := ClampToastDurationMs(Sess.ToastMs);
   GHintsOnFocus := Sess.HintsOnFocus;
   GHintsOnHover := Sess.HintsOnHover;
@@ -2086,6 +2090,7 @@ begin
   Sess.EditorAutoWrap := GEditorAutoWrap;
   Sess.EditorReflowWidth := GEditorReflowWidth;
   Sess.EditorTabWidth := GEditorTabWidth;
+  Sess.EditorTabSpaces := GEditorTabSpaces;
   Sess.ToastMs := GToastDurationMs;
   Sess.HintsOnFocus := GHintsOnFocus;
   Sess.HintsOnHover := GHintsOnHover;
@@ -3002,6 +3007,7 @@ begin
   FSession.EditorAutoWrap := False;
   FSession.EditorReflowWidth := 72;
   FSession.EditorTabWidth := cEditorTabDefault;
+  FSession.EditorTabSpaces := False;
   FSession.ToastMs := 2500;
   FSession.HintsOnFocus := True;
   FSession.HintsOnHover := True;

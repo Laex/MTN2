@@ -46,6 +46,7 @@ var
   /// <summary>Width auto-wrap breaks lines at and the Format text command starts from.</summary>
   GEditorReflowWidth: Integer = 72;
   GEditorTabWidth: Integer = cEditorTabDefault;
+  GEditorTabSpaces: Boolean = False;
 
 const
   /// <summary>Range of GEditorReflowWidth accepted from the settings.</summary>
@@ -122,6 +123,7 @@ type
     /// <summary>uDisplaySettings.GEditorReflowWidth.</summary>
     EditorReflowWidth: Integer;
     EditorTabWidth: Integer;
+    EditorTabSpaces: Boolean;
     /// <summary>uToast.GToastDurationMs.</summary>
     ToastMs: Integer;
     /// <summary>uDialogHost.GHintsOnFocus / GHintsOnHover.</summary>
@@ -455,6 +457,7 @@ begin
   Result.EditorAutoWrap := False;
   Result.EditorReflowWidth := 72;
   Result.EditorTabWidth := cEditorTabDefault;
+  Result.EditorTabSpaces := False;
   Result.ToastMs := 2500;
   Result.HintsOnFocus := True;
   Result.HintsOnHover := True;
