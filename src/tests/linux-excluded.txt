@@ -22,6 +22,7 @@ vfs/TestRecycleBinFailure
 vfs/TestVfsDelete
 vfs/TestWinFileAttr            # R/H/S/A attributes and ACL owners
 core/TestElevatedProtocol      # UAC helper protocol
+plugins/TestMtp                # Windows Portable Devices COM interfaces
 dialogs/TestSetAttrDialog      # R/H/S/A attributes and creation times
 vfs/TestLongPaths              # \?\ extended-length paths
 vfs/TestResolveLocalDirPath    # drive roots
