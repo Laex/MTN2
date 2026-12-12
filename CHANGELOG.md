@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.10 – 2026-12-12
+
+### Fixed
+
+- The Git help chip responds to clicks when both the status line and the window title bar are hidden.
+
 ## Dev v0.5.16.9 – 2026-12-11
 
 ### Changed

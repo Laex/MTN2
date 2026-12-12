@@ -8,9 +8,16 @@ interface
 uses
   System.SysUtils, System.UITypes,
   uFunctionBar, uDualPanelUiTypes, uDualPanelTypes, uThemeTypes, uTerminalTypes,
-  uStatusSegments, uPluginChrome;
+  uStatusSegments, uPluginChrome, uWindowChrome;
 
 type
+  TCompactPluginLayout = record
+    StartCol: Integer;
+    Runs: TStatusSpans;
+    SegmentIndexes: TArray<Integer>;
+    function RunAt(ACol: Integer): Integer;
+  end;
+
   TPanelChromeStatus = record
     Path: string;
     JobTitle: string;
@@ -104,6 +111,10 @@ function PluginStatusSpans(ASegCount: Integer;
 /// fitting AWidth columns; later segments are dropped first. ASegOfRun[i] is the
 /// index (in PluginChrome.StatusSegments) of the segment run i belongs to, -1 for a blank run.</summary>
 function CompactPluginRuns(AWidth: Integer; out ASegOfRun: TArray<Integer>): TStatusSpans;
+function LayoutCompactPluginChips(const AChrome: TTabBarChrome;
+  AShowStatusLine: Boolean): TCompactPluginLayout;
+function HitTabBarDragZone(const AChrome: TTabBarChrome; AShowStatusLine: Boolean;
+  ACol: Integer): Boolean;
 /// <summary>Draws the status line; ASpans (nil = none) holds the colored parts of
 /// each segment of ASegs, painted over the segment's text.</summary>
 procedure DrawAppStatusLineRow(const ABuffer: TTerminalGrid;
@@ -590,11 +601,16 @@ begin
           Break;
         Text := Runs[J].Text;
         if TextDisplayWidth(Text) > Room then
-          Text := Copy(Text, 1, Room);
-        Runs[J].Text := Text;
+          Text := Copy(Text, 1, TextFitChars(Text, Room));
+        if Text = '' then
+          Break;
         Dec(Room, TextDisplayWidth(Text));
+        Run := Runs[J];
+        Runs[J].Text := Text;
         Result := Result + [Runs[J]];
         ASegOfRun := ASegOfRun + [I];
+        if Text <> Run.Text then
+          Break;
       end;
       Break;
     end;
@@ -611,6 +627,53 @@ begin
       ASegOfRun := ASegOfRun + [I];
     Inc(Used, SegW);
   end;
+end;
+
+function TCompactPluginLayout.RunAt(ACol: Integer): Integer;
+var
+  I, EndCol: Integer;
+begin
+  Result := -1;
+  if ACol < StartCol then
+    Exit;
+  EndCol := StartCol;
+  for I := 0 to High(Runs) do
+  begin
+    Inc(EndCol, TextDisplayWidth(Runs[I].Text));
+    if ACol < EndCol then
+    begin
+      if SegmentIndexes[I] >= 0 then
+        Result := I;
+      Exit;
+    end;
+  end;
+end;
+
+function LayoutCompactPluginChips(const AChrome: TTabBarChrome;
+  AShowStatusLine: Boolean): TCompactPluginLayout;
+var
+  FreeWidth: Integer;
+  Run: TStatusSpan;
+begin
+  Result := Default(TCompactPluginLayout);
+  Result.StartCol := AChrome.FreeRight;
+  FreeWidth := AChrome.FreeRight - AChrome.FreeLeft;
+  if AShowStatusLine or (FreeWidth < cMinTitleWidth) then
+    Exit;
+  Result.Runs := CompactPluginRuns(FreeWidth, Result.SegmentIndexes);
+  for Run in Result.Runs do
+    Dec(Result.StartCol, TextDisplayWidth(Run.Text));
+end;
+
+function HitTabBarDragZone(const AChrome: TTabBarChrome; AShowStatusLine: Boolean;
+  ACol: Integer): Boolean;
+var
+  Chips: TCompactPluginLayout;
+begin
+  if not InTabBarFreeZone(AChrome, ACol) then
+    Exit(False);
+  Chips := LayoutCompactPluginChips(AChrome, AShowStatusLine);
+  Result := Chips.RunAt(ACol) < 0;
 end;
 
 procedure PaintSegmentSpans(const ABuffer: TTerminalGrid; AY, AWidth: Integer;

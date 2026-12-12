@@ -20,6 +20,8 @@ type
     [Test] procedure TestPluginChromeInPanelsBars;
     [Test] procedure TestColoredPartsArePaintedOverPluginSegment;
     [Test] procedure TestCompactRunsUseShortTextsAndFitTheWidth;
+    [Test] procedure CompactPluginChipsLeaveTheWindowDragZone;
+    [Test] procedure CompactPluginChipsClipAtCellBoundaries;
   end;
 
 implementation
@@ -38,6 +40,7 @@ uses
   uTopMenuBar,
   uCommandRegistry,
   uPluginChrome,
+  uWindowChrome,
   uDualPanelKeymapDialog,
   System.IOUtils;
 
@@ -615,6 +618,55 @@ begin
     Assert.AreEqual(' ma', Joined, 'a lone first segment is clipped');
   finally
     PluginChrome.UnregisterPlugin('t.cmp');
+  end;
+end;
+
+procedure TTestDualPanelStatus.CompactPluginChipsLeaveTheWindowDragZone;
+var
+  Chrome: TTabBarChrome;
+  Plugins: TCompactPluginLayout;
+  HelpCol, GapCol, Hit: Integer;
+begin
+  try
+    PluginChrome.SetStatusSegmentStyled('t.chips', 'help',
+      '[{"t":" ? ","s":" ? ","c":"git.help"}]');
+    PluginChrome.SetStatusSegment('t.chips', 'branch', 'main');
+    Chrome := LayoutTabBarChrome(7, 80, True, nil);
+    Plugins := LayoutCompactPluginChips(Chrome, False);
+    HelpCol := Chrome.FreeRight - 9;
+    Hit := Plugins.RunAt(HelpCol);
+    Assert.IsTrue(Hit >= 0);
+    Assert.AreEqual('git.help', Plugins.Runs[Hit].Command);
+    Assert.IsFalse(HitTabBarDragZone(Chrome, False, HelpCol), 'help is a client hit');
+    Assert.IsFalse(HitTabBarDragZone(Chrome, False, Chrome.FreeRight - 1), 'branch is a client hit');
+    GapCol := HelpCol + 2;
+    Assert.IsTrue(HitTabBarDragZone(Chrome, False, GapCol), 'separator can drag the window');
+    Assert.IsTrue(HitTabBarDragZone(Chrome, False, Chrome.FreeLeft), 'space before the chips can drag the window');
+    Assert.IsTrue(HitTabBarDragZone(Chrome, True, HelpCol), 'no compact chips with a visible status line');
+    Assert.IsFalse(HitTabBarDragZone(Chrome, False, Chrome.FreeRight), 'outside the free area');
+  finally
+    PluginChrome.UnregisterPlugin('t.chips');
+  end;
+end;
+
+procedure TTestDualPanelStatus.CompactPluginChipsClipAtCellBoundaries;
+var
+  Chrome: TTabBarChrome;
+  Plugins: TCompactPluginLayout;
+begin
+  try
+    PluginChrome.SetStatusSegmentStyled('t.wide', 'label',
+      '[{"t":"' + #$4E00#$4E8C#$4E09 + '"},{"t":"!"}]');
+    Chrome := LayoutTabBarChrome(7, 80, False, nil);
+    Chrome.FreeLeft := Chrome.FreeRight - 5;
+    Plugins := LayoutCompactPluginChips(Chrome, False);
+    Assert.AreEqual(Chrome.FreeLeft + 1, Plugins.StartCol);
+    Assert.AreEqual<Integer>(1, Length(Plugins.Runs));
+    Assert.AreEqual(string(#$4E00#$4E8C), Plugins.Runs[0].Text);
+    Assert.IsTrue(HitTabBarDragZone(Chrome, False, Chrome.FreeLeft));
+    Assert.IsFalse(HitTabBarDragZone(Chrome, False, Chrome.FreeRight - 1));
+  finally
+    PluginChrome.UnregisterPlugin('t.wide');
   end;
 end;
 

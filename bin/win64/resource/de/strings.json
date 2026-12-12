@@ -889,7 +889,7 @@
       "cancel": "Abbrechen",
       "lbl_prompt": "Shell-Profil wählen:",
       "hint_copy": "Ins - Profil kopieren   Del - Kopie löschen",
-      "hint_keys": "Ctrl+Up/Down - Reihenfolge  F4 - Tasten  F6 - Umgebung"
+      "hint_keys": "Ctrl + Up / Down - Reihenfolge  F4 - Tasten  F6 - Umgebung"
     },
     "DIALOG_CONSOLEPROFILE": {
       "$title": "Hintergrundkonsole",

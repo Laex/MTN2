@@ -13221,9 +13221,8 @@ var
   Chip: TJobChip;
   Fg, Bg, ChipFg, ChipBg, ActFg, ActBg: TAlphaColor;
   TitleW: Integer;
-  PluginW, X: Integer;
-  Runs: TStatusSpans;
-  SegOf: TArray<Integer>;
+  X: Integer;
+  Plugins: TCompactPluginLayout;
   Run: TStatusSpan;
   RunFg, RunBg: TAlphaColor;
   RunAttr: TCharCellAttributes;
@@ -13241,37 +13240,27 @@ begin
       PutGridText(Buffer, Chrome.PlusLeft, TabBarRow, cPlusCaption, ActFg, ActBg);
   end;
 
-  TitleW := Chrome.FreeRight - Chrome.FreeLeft;
   // With the status line hidden the plugins' status segments (git branch, a
   // macro recording) show in compact form, coloured like the status line and
   // right-aligned against the job chips (the free part ends where they begin).
-  if (not GShowStatusLine) and (TitleW >= cMinTitleWidth) then
+  Plugins := LayoutCompactPluginChips(Chrome, GShowStatusLine);
+  X := Plugins.StartCol;
+  for Run in Plugins.Runs do
   begin
-    Runs := CompactPluginRuns(TitleW, SegOf);
-    PluginW := 0;
-    for Run in Runs do
-      Inc(PluginW, TextDisplayWidth(Run.Text));
-    if PluginW > 0 then
-    begin
-      X := Chrome.FreeRight - PluginW;
-      for Run in Runs do
-      begin
-        RunFg := ActFg;
-        RunBg := ActBg;
-        RunAttr := [];
-        if Run.HasFg then
-          RunFg := Run.Fg;
-        if Run.HasBg then
-          RunBg := Run.Bg;
-        if Run.Bold then
-          Include(RunAttr, ccaBold);
-        PutGridTextClipped(Buffer, X, TabBarRow, Chrome.FreeRight - 1, Run.Text,
-          RunFg, RunBg, RunAttr);
-        Inc(X, TextDisplayWidth(Run.Text));
-      end;
-      Dec(TitleW, PluginW + 1);
-    end;
+    RunFg := ActFg;
+    RunBg := ActBg;
+    RunAttr := [];
+    if Run.HasFg then
+      RunFg := Run.Fg;
+    if Run.HasBg then
+      RunBg := Run.Bg;
+    if Run.Bold then
+      Include(RunAttr, ccaBold);
+    PutGridTextClipped(Buffer, X, TabBarRow, Chrome.FreeRight - 1, Run.Text,
+      RunFg, RunBg, RunAttr);
+    Inc(X, TextDisplayWidth(Run.Text));
   end;
+  TitleW := Plugins.StartCol - Chrome.FreeLeft - Ord(Length(Plugins.Runs) > 0);
   if (not GShowTitleBar) and (TitleW >= cMinTitleWidth) then
     PutGridText(Buffer, Chrome.FreeLeft, TabBarRow,
       ComposeTitle(FWindowTitleParts, TitleW),
@@ -13473,7 +13462,7 @@ begin
     Exit(InMenuBarFreeZone(MenuEnd, Area.Width, ALocalCol));
   end;
   if ALocalRow = TabBarRow then
-    Result := InTabBarFreeZone(TabBarChrome(Area.Width), ALocalCol);
+    Result := HitTabBarDragZone(TabBarChrome(Area.Width), GShowStatusLine, ALocalCol);
 end;
 
 function TDualPanelWindow.ClickJobStrip(ACol: Integer): Boolean;
@@ -13496,53 +13485,39 @@ end;
 
 function TDualPanelWindow.ClickPluginChip(ACol: Integer): Boolean;
 var
-  Chrome: TTabBarChrome;
-  Runs: TStatusSpans;
-  SegOf: TArray<Integer>;
+  Plugins: TCompactPluginLayout;
   Segs: TArray<string>;
   Request: TNoticeRequest;
-  I, X, W, TitleW, Total: Integer;
+  I, SegmentIndex: Integer;
   Detail: string;
 begin
   Result := False;
-  if GShowStatusLine or not Assigned(FToast) then
+  Plugins := LayoutCompactPluginChips(TabBarChrome(Area.Width), GShowStatusLine);
+  I := Plugins.RunAt(ACol);
+  if I < 0 then
     Exit;
-  Chrome := TabBarChrome(Area.Width);
-  TitleW := Chrome.FreeRight - Chrome.FreeLeft;
-  if TitleW < cMinTitleWidth then
-    Exit;
-  Runs := CompactPluginRuns(TitleW, SegOf);
-  Total := 0;
-  for I := 0 to High(Runs) do
-    Inc(Total, TextDisplayWidth(Runs[I].Text));
-  X := Chrome.FreeRight - Total;
-  for I := 0 to High(Runs) do
+  if Plugins.Runs[I].Command <> '' then
   begin
-    W := TextDisplayWidth(Runs[I].Text);
-    if (ACol >= X) and (ACol < X + W) and (SegOf[I] >= 0) then
-    begin
-      if Runs[I].Command <> '' then
-      begin
-        CommandRegistry.TryExecute(Runs[I].Command);
-        NotifyChanged;
-        Exit(True);
-      end;
-      Segs := PluginChrome.StatusSegments;
-      if SegOf[I] > High(Segs) then
-        Exit;
-      // The segment's full text, blank runs collapsed.
-      Detail := Trim(Segs[SegOf[I]]);
-      while Pos('  ', Detail) > 0 do
-        Detail := StringReplace(Detail, '  ', ' ', [rfReplaceAll]);
-      Request := TNoticeRequest.Make('%s', Detail);
-      Request.Always := True;
-      Request.DurationMs := 6000;
-      FToast.ShowRequest(Request);
-      NotifyChanged;
-      Exit(True);
-    end;
-    Inc(X, W);
+    CommandRegistry.TryExecute(Plugins.Runs[I].Command);
+    NotifyChanged;
+    Exit(True);
   end;
+  if not Assigned(FToast) then
+    Exit;
+  Segs := PluginChrome.StatusSegments;
+  SegmentIndex := Plugins.SegmentIndexes[I];
+  if SegmentIndex > High(Segs) then
+    Exit;
+  // The segment's full text, blank runs collapsed.
+  Detail := Trim(Segs[SegmentIndex]);
+  while Pos('  ', Detail) > 0 do
+    Detail := StringReplace(Detail, '  ', ' ', [rfReplaceAll]);
+  Request := TNoticeRequest.Make('%s', Detail);
+  Request.Always := True;
+  Request.DurationMs := 6000;
+  FToast.ShowRequest(Request);
+  NotifyChanged;
+  Result := True;
 end;
 
 function TDualPanelWindow.ClickChrome(ALocalCol, ALocalRow: Integer): Boolean;

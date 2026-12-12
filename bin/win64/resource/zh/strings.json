@@ -888,7 +888,7 @@
       "cancel": "取消",
       "lbl_prompt": "选择 Shell 配置:",
       "hint_copy": "Ins - 复制配置   Del - 删除副本",
-      "hint_keys": "Ctrl+Up/Down - 顺序  F4 - 按键  F6 - 环境"
+      "hint_keys": "Ctrl + Up / Down - 顺序  F4 - 按键  F6 - 环境"
     },
     "DIALOG_CONSOLEPROFILE": {
       "$title": "后台控制台",
