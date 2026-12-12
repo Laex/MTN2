@@ -201,8 +201,7 @@ var
 begin
   if not TDirectory.Exists(CliPluginsDirectory) then
     Exit;
-  if not TryReadDisabledPlugins(GetConfigFilePath(cDisabledPluginsFile), Disabled) then
-    Disabled := nil;
+  Disabled := DisabledPluginsForProfile(GetConfigFilePath(cDisabledPluginsFile));
   Dirs := TDirectory.GetDirectories(CliPluginsDirectory);
   TArray.Sort<string>(Dirs);
   for Dir in Dirs do

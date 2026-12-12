@@ -193,8 +193,7 @@ begin
   // Plugins the user trusts to replace built-in handlers; must be set
   // before cataloguing, which loads those plugins right away.
   TryReadOverrideAllowList(GPluginsDir, Allowed);
-  // Every plugin is on until the user switches it off in Options - Plugins.
-  TryReadDisabledPlugins(GetConfigFilePath(cDisabledPluginsFile), Disabled);
+  Disabled := DisabledPluginsForProfile(GetConfigFilePath(cDisabledPluginsFile));
   PluginLoader.SetDisabledPlugins(Disabled);
   TryReadPluginOrder(GetConfigFilePath(cPluginOrderFile), Order);
   PluginLoader.SetPluginOrder(Order);

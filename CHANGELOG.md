@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.12 – 2026-12-12
+
+### Added
+
+- On Windows, **Portable devices (MTP)** in the drive menu (Alt+F1 or Alt+F2) opens phone storage and copies files over USB without adb or USB debugging. New Windows profiles enable MTP by default. **Android (ADB)** remains available in plugin settings.
+
 ## Dev v0.5.16.11 – 2026-12-12
 
 ### Fixed

@@ -1,7 +1,7 @@
 {
   "ui": {
     "drive": {
-      "adb": "Android"
+      "adb": "Android (ADB)"
     },
     "error": {
       "noAdb": "adb не найден: установите Android platform-tools или добавьте их папку в PATH.",

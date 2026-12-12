@@ -66,6 +66,9 @@ uses
   TestDockerVfs in 'TestDockerVfs.pas',
   TestAdbFormat in 'TestAdbFormat.pas',
   TestAdbVfs in 'TestAdbVfs.pas',
+{$IFDEF MSWINDOWS}
+  TestMtp in 'TestMtp.pas',
+{$ENDIF}
   TestRcloneFormat in 'TestRcloneFormat.pas',
   TestRcloneVfs in 'TestRcloneVfs.pas',
   TestRcloneLive in 'TestRcloneLive.pas',

@@ -333,13 +333,22 @@ begin
   FileName := TPath.Combine(Dir, NativePath('sub/disabled-plugins.json'));
   try
     Assert.IsTrue(not TryReadDisabledPlugins(FileName, Ids) and (Length(Ids) = 0), 'missing file');
+    Ids := DisabledPluginsForProfile(FileName);
+{$IFDEF MSWINDOWS}
+    Assert.IsTrue((Length(Ids) = 1) and (Ids[0] = 'mtn.adb'), 'Windows starts with MTP');
+{$ELSE}
+    Assert.IsTrue(Length(Ids) = 0);
+{$ENDIF}
     WriteDisabledPlugins(FileName, ['mtn.7z', 'mtn.ws']);
     Assert.IsTrue(TryReadDisabledPlugins(FileName, Ids), 'written file reads back');
     Assert.IsTrue((Length(Ids) = 2) and (Ids[0] = 'mtn.7z') and (Ids[1] = 'mtn.ws'), 'ids round-trip');
     TFile.WriteAllText(FileName, 'not json', TEncoding.UTF8);
     Assert.IsTrue(not TryReadDisabledPlugins(FileName, Ids) and (Length(Ids) = 0), 'invalid file');
     WriteDisabledPlugins(FileName, []);
+    Assert.IsTrue(Length(DisabledPluginsForProfile(FileName)) = 0, 'all plugins explicitly enabled');
+{$IFNDEF MSWINDOWS}
     Assert.IsTrue(not TFile.Exists(FileName), 'an empty list removes the file');
+{$ENDIF}
   finally
     if TDirectory.Exists(Dir) then
       TDirectory.Delete(Dir, True);

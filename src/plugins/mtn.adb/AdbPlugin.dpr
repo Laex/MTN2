@@ -1,7 +1,7 @@
 library AdbPlugin;
 
 { Native MTN2 plugin: Android devices connected through adb as folders of the
-  panels (adb:///). Adds Android to the Change Drive list (Alt+F1 / Alt+F2);
+  panels (adb:///). Adds Android (ADB) to the Change Drive list (Alt+F1 / Alt+F2);
   the root lists the devices, colored by their state, and each device is a
   folder with its files. }
 
@@ -118,7 +118,7 @@ begin
     if Assigned(AHostApi.RegisterDriveItem) then
     begin
       Item := 'adb';
-      Caption := UTF8String(Tr('ui.drive.adb', 'Android'));
+      Caption := UTF8String(Tr('ui.drive.adb', 'Android (ADB)'));
       Uri := 'adb:///';
       AHostApi.RegisterDriveItem(PAnsiChar(Id), PAnsiChar(Item), PAnsiChar(Caption), PAnsiChar(Uri),
         cDrivePriority);

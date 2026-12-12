@@ -220,7 +220,8 @@ function TryReadDisabledPlugins(const AFileName: string;
 function TryReadPluginOrder(const AFileName: string; out AIds: TArray<string>): Boolean;
 /// <summary>Writes the load order file; an empty list removes it.</summary>
 procedure WritePluginOrder(const AFileName: string; const AIds: TArray<string>);
-/// <summary>Writes the disabled-plugins file; an empty list removes it.</summary>
+function DisabledPluginsForProfile(const AFileName: string): TArray<string>;
+/// <summary>An explicit empty list enables all plugins, including opt-in plugins.</summary>
 procedure WriteDisabledPlugins(const AFileName: string; const AIds: TArray<string>);
 function TryReadPluginManifest(const APluginDir: string;
   out AManifest: TPluginManifest): Boolean;
@@ -913,6 +914,15 @@ begin
   end;
 end;
 
+function DisabledPluginsForProfile(const AFileName: string): TArray<string>;
+begin
+  if TryReadDisabledPlugins(AFileName, Result) then
+    Exit;
+{$IFDEF MSWINDOWS}
+  Result := ['mtn.adb'];
+{$ENDIF}
+end;
+
 procedure WriteDisabledPlugins(const AFileName: string; const AIds: TArray<string>);
 var
   Root: TJSONObject;
@@ -922,12 +932,14 @@ begin
   if AFileName = '' then
     Exit;
   try
+{$IFNDEF MSWINDOWS}
     if Length(AIds) = 0 then
     begin
       if TFile.Exists(AFileName) then
         TFile.Delete(AFileName);
       Exit;
     end;
+{$ENDIF}
     Root := TJSONObject.Create;
     try
       Arr := TJSONArray.Create;

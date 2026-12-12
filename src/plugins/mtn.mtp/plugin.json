@@ -1,0 +1,19 @@
+{
+  "id": "mtn.mtp",
+  "name": "Portable devices (MTP)",
+  "version": "0.1.0",
+  "abi": 9,
+  "platforms": ["windows"],
+  "declarative": true,
+  "driveItems": [
+    {"id": "mtp", "caption": {"en": "Portable devices (MTP)", "ru": "Портативные устройства (MTP)"}, "uri": "mtp:///", "priority": 124}
+  ],
+  "resources": 1,
+  "schemes": ["mtp"],
+  "description": {
+    "en": "Browse phones and transfer files through Windows Portable Devices without adb or USB debugging.",
+    "ru": "Просмотр папок телефона и передача файлов через Windows Portable Devices без adb и отладки по USB."
+  },
+  "author": "MTN2",
+  "help": "help.md"
+}
