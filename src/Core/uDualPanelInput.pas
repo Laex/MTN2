@@ -156,6 +156,13 @@ type
     NavigateToRecycleBin: TKeymapProc;
     RestoreCursorItemFromRecycleBin: TKeymapProc;
     ActivateSide: TKeymapSideProc;
+    ReopenTab: TKeymapProc;
+    ClosedTabs: TKeymapProc;
+    ClearClosedTabs: TKeymapProc;
+    DuplicateTab: TKeymapProc;
+    NamePanelTab: TKeymapProc;
+    ResetPanelTabName: TKeymapProc;
+    ColorPanelTab: TKeymapProc;
     NewPanelTab: TKeymapProc;
     NextPanelTab: TKeymapProc;
     PrevPanelTab: TKeymapProc;
@@ -585,6 +592,13 @@ function ApplyPanelTab(const AHost: TDualPanelKeymapHost; AAction: TKeymapAction
 begin
   Result := True;
   case AAction of
+    kaReopenTab: AHost.ReopenTab();
+    kaClosedTabs: AHost.ClosedTabs();
+    kaClearClosedTabs: AHost.ClearClosedTabs();
+    kaDuplicateTab: AHost.DuplicateTab();
+    kaNamePanelTab: AHost.NamePanelTab();
+    kaResetPanelTabName: AHost.ResetPanelTabName();
+    kaColorPanelTab: AHost.ColorPanelTab();
     kaNewTab: AHost.NewPanelTab();
     kaNextPanelTab: AHost.NextPanelTab();
     kaPrevPanelTab: AHost.PrevPanelTab();

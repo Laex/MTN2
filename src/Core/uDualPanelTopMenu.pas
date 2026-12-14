@@ -173,6 +173,13 @@ begin
     tmaCmdSplitRight: CallProc(AHost.SplitRight);
     tmaCmdEqualizeOther: CallProc(AHost.EqualizeOtherPanelToActive);
     tmaCmdEqualizeActive: CallProc(AHost.EqualizeActivePanelFromOther);
+    tmaCmdReopenTab: CallProc(AHost.ReopenTab);
+    tmaCmdClosedTabs: CallProc(AHost.ClosedTabs);
+    tmaCmdClearClosedTabs: CallProc(AHost.ClearClosedTabs);
+    tmaCmdDuplicateTab: CallProc(AHost.DuplicateTab);
+    tmaCmdNamePanelTab: CallProc(AHost.NamePanelTab);
+    tmaCmdResetPanelTabName: CallProc(AHost.ResetPanelTabName);
+    tmaCmdColorPanelTab: CallProc(AHost.ColorPanelTab);
     tmaCmdPairedFolders: CallProc(AHost.TogglePairedFolders);
     tmaCmdGroupBy: CallProc(AHost.CycleGroupBy);
     tmaCmdInsertName: CallBool(AHost.InsertPanelItemToCmdLine, False);

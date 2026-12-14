@@ -12,6 +12,8 @@ type
   [TestFixture]
   TTestDualPanelJobsManager = class
   public
+    [Test] procedure ReplacedFindHitRequiresExplicitDecision;
+    [Test] procedure FindHitChecksIdentityTypeAndMetadata;
     [Test] procedure TestListFacade;
     [Test] procedure TestBackgroundReloadsPanels;
     [Test] procedure TestCancelConfirm;
@@ -30,7 +32,7 @@ uses
   uVfsTypes,
   uFileVfs,
   uZipVfs,
-  uFindSession,
+  uFindSession, uFileFind,
   uFindVfs,
   uVfsRegistry,
   uVfsRouter,
@@ -52,6 +54,123 @@ begin
     procedure(ASucceeded: Boolean) begin end,
     procedure(const AOriginSrc, AOriginDst: string) begin end,
     procedure(const AOriginSrc: string; const AKeep: TArray<string>) begin end);
+end;
+
+procedure TTestDualPanelJobsManager.FindHitChecksIdentityTypeAndMetadata;
+var
+  Hit, Other: TFindHit;
+begin
+  Hit := Default(TFindHit);
+  Hit.HasEntry := True;
+  Hit.Entry.Size := 10;
+  Hit.Entry.ModificationTime := 40000;
+  Hit.FileIdentity := '1/3';
+  Other := Hit;
+  Assert.IsTrue(CompareFindHits(Hit, Other) = fhsSame);
+  Other.FileIdentity := '1/4';
+  Assert.IsTrue(CompareFindHits(Hit, Other) = fhsChanged);
+  Other.FileIdentity := '';
+  Assert.IsTrue(CompareFindHits(Hit, Other) = fhsUnknown);
+  Other := Hit;
+  Other.Entry.IsLink := True;
+  Assert.IsTrue(CompareFindHits(Hit, Other) = fhsChanged);
+  Other := Hit;
+  Other.Entry.IsDirectory := True;
+  Assert.IsTrue(CompareFindHits(Hit, Other) = fhsChanged);
+  Other := Hit;
+  Other.Entry.Size := 11;
+  Assert.IsTrue(CompareFindHits(Hit, Other) = fhsChanged);
+  Other := Hit;
+  Other.Entry.ModificationTime := 40001;
+  Assert.IsTrue(CompareFindHits(Hit, Other) = fhsChanged);
+end;
+
+procedure TTestDualPanelJobsManager.ReplacedFindHitRequiresExplicitDecision;
+var
+  Root, Path, Uri, Session, Destination: string;
+  Saved, Fresh: TFindHit;
+  Jobs: TPanelJobList;
+  Data: TFindSessionData;
+
+  procedure WaitForDecision;
+  var
+    I: Integer;
+  begin
+    for I := 1 to 500 do
+    begin
+      CheckSynchronize(10);
+      if Jobs.Phase <> pjpRunning then
+        Break;
+    end;
+  end;
+
+  procedure StartDelete;
+  begin
+    Jobs.BeginJob([Uri], '', pjkDelete, False, Session);
+    Jobs.ConfirmJob;
+    WaitForDecision;
+    Assert.IsTrue(Jobs.Phase = pjpIOErrorAsk);
+    Assert.IsTrue(Jobs.State.AskFindChange);
+    Assert.IsTrue(TFile.Exists(Path));
+  end;
+
+begin
+  Root := TPath.Combine(TPath.GetTempPath, 'mtn2-hit-' + TGUID.NewGuid.ToString);
+  ForceDirectories(Root);
+  Jobs := MakeList;
+  try
+    Path := TPath.Combine(Root, 'item.txt');
+    Uri := PathToFileUri(Path);
+    TFile.WriteAllText(Path, 'one');
+    Assert.IsTrue(ReadFindHit(Path, Saved) = fhsSame);
+    Session := MakeFindSessionUri(RegisterFindSession(Root, '*', [Saved]));
+    TFile.Move(Path, Path + '.saved');
+    Assert.IsTrue(ReadFindHit(Path, Fresh) = fhsMissing);
+    TFile.WriteAllText(Path, 'two');
+    Assert.IsTrue(ReadFindHit(Path, Fresh) = fhsSame);
+    Assert.IsTrue(Saved.FileIdentity <> Fresh.FileIdentity);
+    StartDelete;
+    Jobs.ResolveIOErrorAsk(jioSkip);
+    Assert.AreEqual('two', TFile.ReadAllText(Path));
+    StartDelete;
+    Jobs.ResolveIOErrorAsk(jioRetry);
+    WaitForDecision;
+    Assert.IsTrue(TryGetFindSessionFromUri(Session, Data));
+    Assert.AreEqual(Fresh.FileIdentity, Data.Hits[0].FileIdentity);
+    Assert.IsTrue(TFile.Exists(Path));
+    TFile.WriteAllText(Path, 'changed');
+    StartDelete;
+    Jobs.ResolveIOErrorAsk(jioCancel);
+    Assert.AreEqual('changed', TFile.ReadAllText(Path));
+
+    Destination := TPath.Combine(Root, 'target');
+    ForceDirectories(Destination);
+    TFile.WriteAllText(TPath.Combine(Destination, 'item.txt'), 'original');
+    Assert.IsTrue(ReadFindHit(Path, Saved) = fhsSame);
+    Session := MakeFindSessionUri(RegisterFindSession(Root, '*', [Saved]));
+    Jobs.BeginJob([Uri], PathToFileUri(Destination), pjkCopy, True, Session);
+    Jobs.ConfirmJob;
+    WaitForDecision;
+    Assert.IsTrue(Jobs.Phase = pjpOverwriteAsk);
+    TFile.WriteAllText(Path, 'after prompt');
+    Jobs.ResolveOverwriteAsk(jcaOverwrite, False);
+    WaitForDecision;
+    Assert.IsTrue(Jobs.State.AskFindChange);
+    Assert.AreEqual('original', TFile.ReadAllText(TPath.Combine(Destination, 'item.txt')));
+    Jobs.ResolveIOErrorAsk(jioProceed);
+    WaitForDecision;
+    Assert.AreEqual('after prompt', TFile.ReadAllText(TPath.Combine(Destination, 'item.txt')));
+    TFile.Delete(TPath.Combine(Destination, 'item.txt'));
+    Jobs.BeginJob([Uri], PathToFileUri(Destination), pjkMove, True, Session);
+    Jobs.ConfirmJob;
+    WaitForDecision;
+    Assert.IsTrue(Jobs.State.AskFindChange);
+    Jobs.ResolveIOErrorAsk(jioCancel);
+    Assert.IsTrue(TFile.Exists(Path));
+  finally
+    Jobs.Free;
+    TDirectory.Delete(Root, True);
+  end;
 end;
 
 procedure TestListFacade;

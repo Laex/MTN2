@@ -6,6 +6,19 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### Added
+
+- Ctrl+Alt+P links individual panel tabs. Each workspace supports multiple numbered pairs. The Commands menu sets a tab name and color.
+- Operations from a search results panel prompt for a decision if an item has changed, disappeared or cannot be verified.
+- Ctrl+Shift+T reopens a closed panel tab. The Commands menu offers the last 20 closed tabs per workspace, clears the list or duplicates the current tab with its history and selection.
+- The F5/F6 destination list shows folders from the opposite panel and other workspaces before recent destinations.
+
+- With the 7-Zip plugin enabled, Shift+F2 unpacks 7z, RAR, TAR and other formats supported by 7-Zip into the opposite panel. Each archive gets a folder named after it.
+
+### Fixed
+
+- Paired panels stay aligned on return from a folder missing on the other side. Going above the starting root pauses the link.
+
 ## Dev v0.5.16.15 – 2026-12-12
 
 ### Added

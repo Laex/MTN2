@@ -42,7 +42,8 @@ type
     /// <summary>Of the open history list: how many rows are history entries (the
     /// rest are mask groups and the editor row) and whether the last row opens
     /// the mask groups editor.</summary>
-    FDropHistoryCount: Integer;
+    FDropHistoryCount, FDropTabCount: Integer;
+    FOnDestinations: TFunc<TArray<string>>;
     FDropActionRow: Boolean;
     FTheme: IThemeRenderer;
     FVisible: Boolean;
@@ -311,6 +312,7 @@ type
     function PopDialog(out ATag: Integer): Boolean;
     /// <summary>Mask history lists end with a row that calls OnEditMaskGroups; it is
     /// shown while OnMaskGroupsAvailable (when set) answers True.</summary>
+    property OnDestinations: TFunc<TArray<string>> read FOnDestinations write FOnDestinations;
     property OnEditMaskGroups: TProc read FOnEditMaskGroups write FOnEditMaskGroups;
     property OnMaskGroupsAvailable: TFunc<Boolean> read FOnMaskGroupsAvailable
       write FOnMaskGroupsAvailable;
@@ -968,7 +970,10 @@ var
 begin
   Hist := DialogHistoryItems(FDecl.Controls[AControlIndex].History);
   Items := Hist;
-  FDropHistoryCount := Length(Hist);
+  FDropTabCount := 0;
+  if SameText(FDecl.Controls[AControlIndex].History, 'copydest') and Assigned(FOnDestinations) then
+    Items := MergeDestinations(FOnDestinations(), Hist, FDropTabCount);
+  FDropHistoryCount := Length(Items);
   FDropActionRow := False;
   if IsMaskHistoryKey(FDecl.Controls[AControlIndex].History) then
   begin
@@ -1044,7 +1049,7 @@ begin
     Exit;
   C := FDecl.Controls[FDropOpenIndex];
   // Mask groups and the editor row are not history entries.
-  if (FDropHover < 0) or (FDropHover >= FDropHistoryCount) or
+  if (FDropHover < FDropTabCount) or (FDropHover >= FDropHistoryCount) or
      (FDropHover > High(C.Items)) then
     Exit;
   DialogHistoryRemove(C.History, C.Items[FDropHover]);

@@ -250,6 +250,10 @@ begin
   Result := TJSONObject.Create;
   Result.AddPair('id', TJSONNumber.Create(ATab.Id));
   Result.AddPair('title', ATab.Title);
+  if ATab.AliasName <> '' then
+    Result.AddPair('alias', ATab.AliasName);
+  if ATab.ColorIndex in [1..6] then
+    Result.AddPair('tabColor', TJSONNumber.Create(ATab.ColorIndex));
   Result.AddPair('uri', ATab.CurrentURI);
   Result.AddPair('cursor', TJSONNumber.Create(ATab.CursorIndex));
   Result.AddPair('scroll', TJSONNumber.Create(ATab.ScrollOffset));
@@ -363,6 +367,10 @@ begin
   Result.CursorIndex := Max(JsonInt(O, 'cursor', 0), 0);
   Result.ScrollOffset := Max(JsonInt(O, 'scroll', 0), 0);
   Result.HistoryIndex := Max(JsonInt(O, 'historyIndex', 0), 0);
+  Result.AliasName := Trim(JsonStr(O, 'alias', ''));
+  Result.ColorIndex := JsonInt(O, 'tabColor', 0);
+  if not (Result.ColorIndex in [1..6]) then
+    Result.ColorIndex := 0;
   Result.Locked := (O.GetValue('locked') is TJSONBool) and TJSONBool(O.GetValue('locked')).AsBoolean;
 
   SetLength(Result.History, 0);

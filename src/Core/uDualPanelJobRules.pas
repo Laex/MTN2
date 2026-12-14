@@ -11,6 +11,7 @@ uses
 
 const
   cMaxPanelJobs = 8;
+  cUnpackSourceError = 'Select a supported archive or items inside an archive';
 
 var
   /// <summary>Copy and move jobs that touch the same drive run one after
@@ -161,10 +162,39 @@ function BuildJobProgressSnapshot(const AJob: TPanelJobState;
 /// <summary>Line AIndex (0-based) of a plugin job's status text; '' past the last line.</summary>
 function PluginStatusLine(const AText: string; AIndex: Integer): string;
 
+function ResolveUnpackSource(const AURI: string; out ASourceURI, AName: string): Boolean;
+
 implementation
 
 uses
-  System.IOUtils, uDialogTypes, uDialogResources, uStrings;
+  System.IOUtils, uDialogTypes, uDialogResources, uStrings, uVfsRegistry;
+
+function ResolveUnpackSource(const AURI: string; out ASourceURI, AName: string): Boolean;
+var
+  Backend: IVirtualFileSystem;
+begin
+  ASourceURI := AURI;
+  AName := FileUriTitle(AURI);
+  if AName.EndsWith('/') then
+    Delete(AName, Length(AName), 1);
+  if HasArchiveChain(AURI) then
+    Exit(True);
+
+  if IsZipFileName(AName) then
+    ASourceURI := EnsureArchiveRootUri(AURI)
+  else
+  begin
+    if not AURI.StartsWith('file://', True) then
+      Exit(False);
+    // The plugin detects formats by content, including unlisted extensions.
+    ASourceURI := PathToSevenZipRootUri(FileUriToPath(AURI));
+    if not GlobalVfsRegistry.TryResolve(ASourceURI, Backend) then
+      Exit(False);
+  end;
+
+  AName := ChangeFileExt(AName, '');
+  Result := (ASourceURI <> '') and (AName <> '') and (AName <> '.') and (AName <> '..');
+end;
 
 function JobCanRecycle(const ASources: TArray<string>): Boolean;
 var

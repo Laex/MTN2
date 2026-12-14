@@ -272,7 +272,7 @@ The window title shows **[Administrator]** when MTN2 itself was started as admin
 | Ctrl+U | swap the panels |
 | Ctrl+] | passive panel := folder of the active one |
 | Ctrl+[ | active panel := folder of the passive one |
-| Ctrl+Alt+P | paired folders on / off: entering a subfolder (Enter, Ctrl+PgDn) or going up (`..`, Ctrl+PgUp) in one panel does the same in the other, if the other panel has a folder of that name (or a parent); both panels must show plain local folders; the setting belongs to the tab and is turned off when the program restarts; while it is on, the status line shows "Paired" (click it to turn the mode off) |
+| Ctrl+Alt+P | link the two current local folder tabs or unlink the active tab |
 | Ctrl+Alt+G | group the rows: by type, by date, none (each press moves to the next) |
 | Ctrl+F1 / Ctrl+F2 | hide / show the left / right panel |
 | Ctrl+Num5 | give both panels the same width again; the border between the panels can be dragged with the mouse, each tab keeps its own widths |
@@ -285,7 +285,9 @@ The window title shows **[Administrator]** when MTN2 itself was started as admin
 | Alt+F10 | folder tree of the drive over the active panel (see below) |
 | Alt+letter | quick search by name in the panel |
 
-**Paired folders (Ctrl+Alt+P)** – example: the left panel shows `D:\Work1`, the right one `D:\Work2`, both have `src\Core`. With the mode on, Enter on `src` in the left panel opens `D:\Work1\src` and `D:\Work2\src` at once, and Enter on `Core` goes one level deeper in both; `..` in one panel goes up in both. If the other panel has no folder of that name (say `v2` has no `docs`), it stays where it is. Good for comparing two copies of a tree folder by folder.
+**Paired folders (Ctrl+Alt+P)** – both tabs show the same number, such as `#1`. The two current folders become roots. Entering `src/Core` on one side opens `src/Core` relative to the other root. Switching the opposite tab, entering an unavailable folder or going above a root leaves the other side in place. The linked tab shows “Paused” and the pair number in the status line. Selecting both tabs and navigating to a shared branch resumes the link.
+
+Each workspace can have several pairs. A new pair requires two free tabs. Closing one tab leaves the other open and unlinked. Duplicating or restoring a tab or restarting the program does not recreate a link.
 
 **Grouping (Ctrl+Alt+G)** – the rows are ordered by group first, and the current sort applies inside each group; the first row of a group shows its heading at the right of the name, and every other group has a slightly tinted background. By type: folders, images, audio, video, documents, archives, programs, code and data, other. By date: today, yesterday, last 7 days, last 30 days, last year, older, no date. Example: press Ctrl+Alt+G twice in a Downloads folder and sort by size – the files of each day are listed together, the largest first. The mode is kept per panel and saved with the session.
 
@@ -470,9 +472,18 @@ The **..** entry in system folders and the Recycle Bin takes you back to where y
 | Key | Action |
 | --- | --- |
 | Ctrl+T | new tab |
+| Ctrl+Shift+T | reopen the last closed panel tab |
 | Ctrl+W | close the tab |
 | Ctrl+Alt+T | lock or unlock the tab (a locked tab has an accent-coloured background: going to another folder opens a new tab, and it cannot be closed) |
 | Ctrl+Tab / Ctrl+Shift+Tab | next / previous panel tab (on a document or terminal – workspace) |
+
+The Commands menu duplicates a tab with its history, cursor and selection, reopens a closed tab or clears the list. Each workspace remembers up to 20 closed tabs for the session. In the list, `<` means left and `>` means right. If the folder is unavailable, the entry remains available for retry. In terminals that cannot distinguish Ctrl+T from Ctrl+Shift+T, use F9 or Shift+F9.
+
+The Commands menu sets or resets the panel tab name and selects one of six colors or the theme default. Names and colors survive navigation and restart. With multiple tabs, `*` marks the active tab. `!` marks a locked tab and `#` with a number marks a linked one.
+
+The F5/F6 destination drop-down lists folders from the opposite panel first, then other workspaces and recent destinations. Picking a folder changes only the destination field.
+
+**Operations on search results.** Before copying, moving or deleting an item from a results panel, MTN2 compares its type, size, modification time and file identity. If it changed, disappeared or cannot be verified, Refresh reads its metadata again and skips it in this job. Skip leaves the result unchanged. Proceed acts on the current item at that path. Cancel stops the job. A file can still change between verification and the operation.
 
 <!--workspaces-->**Workspaces** – the tabs of the top row (**Ctrl+Shift+W** creates one, **Ctrl+Alt+PgDn** / **Ctrl+Alt+PgUp** switch). Each one holds its own pair of panels or a terminal. A double click on a tab renames it; the **[+]** button right after the last tab creates a new one.
 

@@ -9,6 +9,7 @@ type
   [TestFixture]
   TTestDualPanelTabs = class
   public
+    [Test] procedure ClosedTabsKeepIndependentState;
     [Test] procedure TestTabManager;
     [Test] procedure TestClonePanelAndWorkspaceTitle;
     [Test] procedure TestWorkspaceLifecycle;
@@ -39,6 +40,48 @@ type
     procedure CloseTerminal(AIndex: Integer);
     procedure RemoveWorkspace(AIndex: Integer);
   end;
+
+procedure TTestDualPanelTabs.ClosedTabsKeepIndependentState;
+var
+  State: TDualPanelState;
+  Panel: TPanelState;
+  I: Integer;
+begin
+  State := Default(TDualPanelState);
+  Panel := Default(TPanelState);
+  Panel.Tabs := [MakeTab(1, 'a', 'file:///a')];
+  RememberClosedTab(State, psRight, Panel, 0);
+  Assert.AreEqual(0, Integer(Length(State.ClosedTabs)));
+  Panel.Tabs := Panel.Tabs + [MakeTab(2, 'b', 'file:///b')];
+  Panel.Tabs[1].Locked := True;
+  RememberClosedTab(State, psRight, Panel, 1);
+  Assert.AreEqual(0, Integer(Length(State.ClosedTabs)));
+  Panel.Tabs[1].Locked := False;
+  Panel.Tabs[1].History := ['a', 'b'];
+  Panel.Tabs[1].SelectedURIs := ['x'];
+  Panel.Tabs[1].PrevSelectedURIs := ['y'];
+  Panel.Tabs[1].ScrollOffset := 4;
+  for I := 1 to 21 do
+  begin
+    Panel.Tabs[1].CursorIndex := I;
+    RememberClosedTab(State, psRight, Panel, 1);
+  end;
+  Assert.AreEqual(20, Integer(Length(State.ClosedTabs)));
+  Assert.AreEqual(2, State.ClosedTabs[19].Tab.CursorIndex);
+  Panel.Tabs[1].History[0] := 'other';
+  State.RightPanel.Tabs := [Panel.Tabs[0]];
+  InsertTabCopy(State, State.ClosedTabs[0], 42);
+  Assert.IsTrue(State.ActiveSide = psRight);
+  Assert.AreEqual(1, State.RightPanel.ActiveTabIndex);
+  Assert.IsTrue(State.RightPanel.Tabs[1].Id = 42);
+  Assert.AreEqual(21, State.RightPanel.Tabs[1].CursorIndex);
+  Assert.AreEqual(4, State.RightPanel.Tabs[1].ScrollOffset);
+  Assert.AreEqual('a', State.RightPanel.Tabs[1].History[0]);
+  State.RightPanel.Tabs[1].SelectedURIs[0] := 'z';
+  State.RightPanel.Tabs[1].PrevSelectedURIs[0] := 'z';
+  Assert.AreEqual('x', State.ClosedTabs[0].Tab.SelectedURIs[0]);
+  Assert.AreEqual('y', State.ClosedTabs[0].Tab.PrevSelectedURIs[0]);
+end;
 
 procedure TestTabManager;
 var

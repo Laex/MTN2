@@ -75,6 +75,9 @@ type
     FOnAfterClose: TProc;
     FOnBeforeExecute: TProc;
     FJob: TPanelJobState;
+    FFindUri: string;
+    FFindContinue: TProc;
+    FFindSources: TArray<TFindHit>;
     FLife: IJobLife;
     FLastProgressInvalidateTick: UInt64;
     FProgressInvalidateQueued: Boolean;
@@ -136,6 +139,11 @@ type
     procedure StartJobExecution;
     procedure ApplyThrottle;
     procedure RunJobItem;
+    procedure CheckFindSource(AIndex: Integer; ARefresh: Boolean);
+    procedure ContinueFindAction;
+    procedure DeleteVerified(const ASrcURI: string; AIndex: Integer; APermanent: Boolean);
+    procedure TransferVerified(const ASrcURI, ADstURI: string; AIndex: Integer;
+      AOverwrite, AAppend: Boolean);
     function CanOfferElevate(const AError: TVfsError; AFromIndex: Integer): Boolean;
     function ActiveVfs: IVirtualFileSystem;
     procedure RunElevatedRemainder(AFromIndex: Integer);
@@ -213,7 +221,8 @@ type
     procedure DrawJobPopup(const AGrid: TTerminalGrid;
       AClientWidth, AClientHeight: Integer);
     procedure BeginJob(const ASources: TArray<string>; const ADestDirURI: string;
-      AKind: TPanelJobKind; ADeleteToRecycleBin: Boolean = True);
+      AKind: TPanelJobKind; ADeleteToRecycleBin: Boolean = True;
+      const AFindUri: string = '');
     /// <summary>Copy/move with explicit per-source destinations (Sync).</summary>
     procedure BeginJobPairs(const ASources, ADestURIs: TArray<string>;
       AKind: TPanelJobKind; AAutoStart: Boolean = True;
@@ -267,7 +276,7 @@ implementation
 
 uses
   System.SyncObjs, System.Generics.Collections, uLinkUtils, uNotice,
-  uSourceStream;
+  uSourceStream, uFindSession;
 
 // False when either side is not a readable file (a folder, a missing path, an
 // unreachable share): a conflict rule cannot decide those.
@@ -845,6 +854,10 @@ begin
   FJob.Kind := pjkNone;
   FJob.Id := 0;
   FJob.Presentation := jpForeground;
+  FFindContinue := nil;
+  FFindSources := nil;
+  FFindUri := '';
+  FJob.AskFindChange := False;
   FJob.OriginSrcDirURI := '';
   FJob.OriginDstDirURI := '';
   FJob.DeleteToRecycleBin := True;
@@ -964,7 +977,7 @@ end;
 
 procedure TPanelJobController.BeginJob(const ASources: TArray<string>;
   const ADestDirURI: string; AKind: TPanelJobKind;
-  ADeleteToRecycleBin: Boolean);
+  ADeleteToRecycleBin: Boolean; const AFindUri: string);
 var
   ConfirmMsg: string;
   SrcName, Prefix, Suffix: string;
@@ -974,6 +987,14 @@ begin
   if Length(ASources) = 0 then
     Exit;
 
+  FFindContinue := nil;
+  FFindSources := nil;
+  FFindUri := '';
+  if IsFindUri(AFindUri) and (AKind in [pjkCopy, pjkMove, pjkDelete]) then
+  begin
+    FFindUri := AFindUri;
+    FFindSources := FindSourceSnapshots(AFindUri, ASources);
+  end;
   FJob.Kind := AKind;
   // The question and the job title must say what happens: outside the disk
   // there is no Recycle Bin, the items go for good.
@@ -1770,6 +1791,89 @@ begin
   StartTransferInvalidate(ASrcURI, ADstURI, AIndex, AllowOverwrite, False);
 end;
 
+procedure TPanelJobController.ContinueFindAction;
+var
+  Action: TProc;
+begin
+  Action := FFindContinue;
+  FFindContinue := nil;
+  if Assigned(Action) then
+    Action();
+end;
+
+procedure TPanelJobController.CheckFindSource(AIndex: Integer; ARefresh: Boolean);
+var
+  Life: IJobLife;
+  Token: IJobCancelToken;
+  Saved: TFindHit;
+  Source: string;
+begin
+  Life := FLife;
+  Token := FJob.Cancel;
+  Saved := FFindSources[AIndex];
+  Source := FJob.Sources[AIndex];
+  TThread.CreateAnonymousThread(
+    procedure
+    var
+      Fresh: TFindHit;
+      Status: TFindHitState;
+    begin
+      try
+        Status := ReadFindHit(Saved.Path, Fresh);
+        if Status = fhsSame then
+          Status := CompareFindHits(Saved, Fresh);
+      except
+        Fresh := Default(TFindHit);
+        Status := fhsUnknown;
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          if not Life.Alive or (FJob.Phase <> pjpRunning) or
+             (FJob.Index <> AIndex) or (FJob.Cancel <> Token) then
+            Exit;
+          if JobCancelRequested(Token) then
+          begin
+            FinishJob(False, TVfsError.Make(vecCancelled, 'Cancelled', Source));
+            Exit;
+          end;
+          if ARefresh then
+          begin
+            RefreshFindSnapshot(FFindUri, Saved, Fresh);
+            if Assigned(FOnReloadPanels) then
+              FOnReloadPanels(Saved.Path, '');
+            NoteSkippedItem(Source);
+            AdvanceJobAfterItem(AIndex);
+            Exit;
+          end;
+          if Status = fhsSame then
+          begin
+            ContinueFindAction;
+            Exit;
+          end;
+          FJob.Phase := pjpIOErrorAsk;
+          FJob.AskFindChange := True;
+          FJob.AskOfferElevate := False;
+          FJob.AskPath := Saved.Path;
+          if FJob.AskPath = '' then
+            FJob.AskPath := Source;
+          case Status of
+            fhsChanged: FJob.AskHeadline := T('ui.find.changed', 'The item has changed since the search');
+            fhsMissing: FJob.AskHeadline := T('ui.find.missing', 'The item is missing or inaccessible');
+          else
+            FJob.AskHeadline := T('ui.find.unknown', 'Cannot verify the search result');
+          end;
+          FJob.AskErrorLine := T('ui.find.decision', 'Refresh skips this item. Proceed uses the current item at this path.');
+          if Assigned(FOnIOErrorAsk) then
+            FOnIOErrorAsk(FJob.AskHeadline, FJob.AskPath, FJob.AskErrorLine)
+          else
+            FinishJob(False, TVfsError.Make(vecCancelled, FJob.AskHeadline, Source));
+          if Assigned(FOnInvalidate) then
+            FOnInvalidate;
+        end);
+    end).Start;
+end;
+
 procedure TPanelJobController.RunJobItem;
 var
   SrcURI, DstURI, Name: string;
@@ -1827,20 +1931,12 @@ begin
   end
   else if Kind = pjkUnpack then
   begin
-    if HasArchiveChain(SrcURI) then
-      DstURI := JoinFileUri(FJob.DestDirURI, Name)
-    else if IsZipFileName(Name) then
+    if not ResolveUnpackSource(FJob.Sources[Idx], SrcURI, Name) then
     begin
-      // Whole .zip on disk -> extract into Dest\<archiveName>\
-      SrcURI := EnsureArchiveRootUri(SrcURI);
-      DstURI := JoinFileUri(FJob.DestDirURI, ChangeFileExt(Name, ''));
-    end
-    else
-    begin
-      FinishJob(False, TVfsError.Make(vecInvalidURI,
-        'Select a ZIP file or items inside an archive', SrcURI));
+      FinishJob(False, TVfsError.Make(vecInvalidURI, cUnpackSourceError, FJob.Sources[Idx]));
       Exit;
     end;
+    DstURI := JoinFileUri(FJob.DestDirURI, Name);
   end
   else if (Length(FJob.DestURIs) = Length(FJob.Sources)) and
     (Idx >= 0) and (Idx <= High(FJob.DestURIs)) then
@@ -2274,6 +2370,26 @@ end;
 procedure TPanelJobController.ExecuteDeleteItem(const ASrcURI: string;
   AIndex: Integer; APermanent: Boolean);
 var
+  Source: string;
+begin
+  if (AIndex < 0) or (AIndex >= Length(FFindSources)) then
+  begin
+    DeleteVerified(ASrcURI, AIndex, APermanent);
+    Exit;
+  end;
+  Source := ASrcURI;
+  FJob.Phase := pjpRunning;
+  FFindContinue :=
+    procedure
+    begin
+      DeleteVerified(Source, AIndex, APermanent);
+    end;
+  CheckFindSource(AIndex, False);
+end;
+
+procedure TPanelJobController.DeleteVerified(const ASrcURI: string;
+  AIndex: Integer; APermanent: Boolean);
+var
   DelMode: TVfsDeleteMode;
   Cancel: IJobCancelToken;
   SrcURI: string;
@@ -2555,6 +2671,29 @@ var
 begin
   if FJob.Phase <> pjpIOErrorAsk then
     Exit;
+  if FJob.AskFindChange then
+  begin
+    FJob.AskFindChange := False;
+    FJob.Phase := pjpRunning;
+    Idx := FJob.Index;
+    SrcURI := FJob.Sources[Idx];
+    if JobCancelRequested(FJob.Cancel) then
+      AAction := jioCancel;
+    if AAction <> jioProceed then
+      FFindContinue := nil;
+    case AAction of
+      jioRetry: CheckFindSource(Idx, True);
+      jioProceed: ContinueFindAction;
+      jioSkip:
+        begin
+          NoteSkippedItem(SrcURI);
+          AdvanceJobAfterItem(Idx);
+        end;
+    else
+      FinishJob(False, TVfsError.Make(vecCancelled, 'Cancelled', SrcURI));
+    end;
+    Exit;
+  end;
   if Assigned(FConflictWait) then
   begin
     FJob.PendingErrorMessage := '';
@@ -2687,6 +2826,27 @@ begin
 end;
 
 procedure TPanelJobController.ExecuteTransfer(const ASrcURI, ADstURI: string;
+  AIndex: Integer; AOverwrite, AAppend: Boolean);
+var
+  Source, Dest: string;
+begin
+  if (AIndex < 0) or (AIndex >= Length(FFindSources)) then
+  begin
+    TransferVerified(ASrcURI, ADstURI, AIndex, AOverwrite, AAppend);
+    Exit;
+  end;
+  Source := ASrcURI;
+  Dest := ADstURI;
+  FJob.Phase := pjpRunning;
+  FFindContinue :=
+    procedure
+    begin
+      TransferVerified(Source, Dest, AIndex, AOverwrite, AAppend);
+    end;
+  CheckFindSource(AIndex, False);
+end;
+
+procedure TPanelJobController.TransferVerified(const ASrcURI, ADstURI: string;
   AIndex: Integer; AOverwrite, AAppend: Boolean);
 var
   Kind: TPanelJobKind;

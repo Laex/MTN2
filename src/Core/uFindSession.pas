@@ -50,10 +50,13 @@ function TryGetFindSessionFromUri(const AURI: string;
 function FindSessionParentFileUri(const AFindUri: string): string;
 function FindSessionTitle(const AFindUri: string): string;
 
+function FindSourceSnapshots(const AUri: string; const Sources: TArray<string>): TArray<TFindHit>;
+procedure RefreshFindSnapshot(const AUri: string; const Saved, Fresh: TFindHit);
+
 implementation
 
 uses
-  uVfsTypes;
+  uVfsTypes, uFindArchive;
 
 var
   GLock: TObject;
@@ -153,6 +156,56 @@ begin
   end;
 end;
 
+function FindSourceSnapshots(const AUri: string; const Sources: TArray<string>): TArray<TFindHit>;
+var
+  Data: TFindSessionData;
+  ByUri: TDictionary<string, Integer>;
+  I, Index: Integer;
+begin
+  Result := nil;
+  if not IsFindUri(AUri) then
+    Exit;
+  SetLength(Result, Length(Sources));
+  ByUri := TDictionary<string, Integer>.Create;
+  try
+    if TryGetFindSessionFromUri(AUri, Data) then
+      for I := 0 to High(Data.Hits) do
+        ByUri.AddOrSetValue(FindHitUri(Data.Hits[I].Path), I);
+    for I := 0 to High(Sources) do
+      if ByUri.TryGetValue(Sources[I], Index) then
+        Result[I] := Data.Hits[Index]
+      else
+        Result[I].Path := FileUriToPath(Sources[I]);
+  finally
+    ByUri.Free;
+  end;
+end;
+
+procedure RefreshFindSnapshot(const AUri: string; const Saved, Fresh: TFindHit);
+var
+  Data: TFindSessionData;
+  I: Integer;
+begin
+  if not Fresh.HasEntry or not TryGetFindSessionFromUri(AUri, Data) then
+    Exit;
+  Data.Hits := Copy(Data.Hits);
+  for I := 0 to High(Data.Hits) do
+    if SameLocalPath(Data.Hits[I].Path, Saved.Path) and
+       (Data.Hits[I].FileIdentity = Saved.FileIdentity) and
+       (Data.Hits[I].Entry.ModificationTime = Saved.Entry.ModificationTime) then
+      Data.Hits[I] := Fresh;
+  UpdateFindSession(Data.Id, Data.RootPath, Data.Mask, Data.Hits);
+end;
+
+function FindPathKey(const Path: string): string;
+begin
+  {$IFDEF MSWINDOWS}
+  Result := LowerCase(Path);
+  {$ELSE}
+  Result := Path;
+  {$ENDIF}
+end;
+
 function FindSessionTouchesPath(const ASessionId, APath: string): Boolean;
 var
   Data: TFindSessionData;
@@ -161,11 +214,11 @@ var
 begin
   if (APath = '') or not TryGetFindSession(ASessionId, Data) then
     Exit(False);
-  Dir := LowerCase(IncludeTrailingPathDelimiter(APath));
+  Dir := FindPathKey(IncludeTrailingPathDelimiter(APath));
   for I := 0 to High(Data.Hits) do
   begin
-    Hit := LowerCase(Data.Hits[I].Path);
-    if (Hit = LowerCase(APath)) or Hit.StartsWith(Dir) then
+    Hit := FindPathKey(Data.Hits[I].Path);
+    if (Hit = FindPathKey(APath)) or Hit.StartsWith(Dir) then
       Exit(True);
   end;
   Result := False;
@@ -186,12 +239,12 @@ begin
   N := 0;
   for I := 0 to High(Data.Hits) do
   begin
-    Hit := LowerCase(Data.Hits[I].Path);
+    Hit := FindPathKey(Data.Hits[I].Path);
     Match := False;
     for P in APaths do
     begin
-      Dir := LowerCase(IncludeTrailingPathDelimiter(P));
-      if (P = '') or (Hit = LowerCase(P)) or Hit.StartsWith(Dir) then
+      Dir := FindPathKey(IncludeTrailingPathDelimiter(P));
+      if (P = '') or (Hit = FindPathKey(P)) or Hit.StartsWith(Dir) then
       begin
         Match := True;
         Break;
@@ -221,11 +274,11 @@ begin
   Gone := TDictionary<string, Boolean>.Create;
   try
     for P in APaths do
-      Gone.AddOrSetValue(LowerCase(P), True);
+      Gone.AddOrSetValue(FindPathKey(P), True);
     SetLength(Kept, Length(Data.Hits));
     N := 0;
     for I := 0 to High(Data.Hits) do
-      if not Gone.ContainsKey(LowerCase(Data.Hits[I].Path)) then
+      if not Gone.ContainsKey(FindPathKey(Data.Hits[I].Path)) then
       begin
         Kept[N] := Data.Hits[I];
         Inc(N);

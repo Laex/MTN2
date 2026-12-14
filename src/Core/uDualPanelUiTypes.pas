@@ -40,9 +40,10 @@ type
   /// <summary>Answer when a copy/move transfer fails with an I/O error (not a
   /// name conflict - those go through TJobConflictAction) after the job's
   /// automatic retry budget (RetryLimit/RetryLeft) is exhausted.</summary>
-  TJobIOErrorAction = (jioRetry, jioSkip, jioSkipAll, jioCancel, jioElevate);
+  TJobIOErrorAction = (jioRetry, jioSkip, jioSkipAll, jioCancel, jioElevate, jioProceed);
 
   TPanelJobState = record
+    AskFindChange: Boolean;
     Phase: TPanelJobPhase;
     Kind: TPanelJobKind;
     Id: Integer;

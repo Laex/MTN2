@@ -42,6 +42,13 @@ type
     kaEqualizeOtherPanel,   // Ctrl+] - other panel := active URI
     kaEqualizeActivePanel,  // Ctrl+[ - active panel := other URI
     kaCursorToSameName,     // Ctrl+Alt+M - other panel cursor := row named like the active cursor row
+    kaReopenTab,
+    kaClosedTabs,
+    kaClearClosedTabs,
+    kaDuplicateTab,
+    kaNamePanelTab,
+    kaResetPanelTabName,
+    kaColorPanelTab,
     kaPairedFolders,        // Ctrl+Alt+P - a step into a subfolder / up is repeated in the other panel
     kaGroupBy,              // Ctrl+Alt+G - group the rows by type / by date / not at all
     kaInfoPanel,
@@ -670,6 +677,7 @@ begin
   AddBinding(Result, kaFocusCmdLine, KeyBinding(vkDown, False, False, True));
 
   // Tab management
+  AddBinding(Result, kaReopenTab, KeyBinding(Ord('T'), True, False, True));
   AddBinding(Result, kaNewTab, KeyBinding(Ord('T'), False, False, True));
   AddBinding(Result, kaCloseTab, KeyBinding(Ord('W'), False, False, True));
 
@@ -975,6 +983,13 @@ const
     'EqualizeOtherPanel',    // kaEqualizeOtherPanel
     'EqualizeActivePanel',   // kaEqualizeActivePanel
     'CursorToSameName',      // kaCursorToSameName
+    'ReopenTab',
+    'ClosedTabs',
+    'ClearClosedTabs',
+    'DuplicateTab',
+    'NamePanelTab',
+    'ResetPanelTabName',
+    'ColorPanelTab',
     'PairedFolders',         // kaPairedFolders
     'GroupBy',               // kaGroupBy
     'InfoPanel',             // kaInfoPanel

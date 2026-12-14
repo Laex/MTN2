@@ -17,6 +17,8 @@ const
   cDialogHistoryMax = 20;
 
 function DialogHistoryItems(const AKey: string): TArray<string>;
+function MergeDestinations(const ATabs, AHistory: TArray<string>;
+  out ATabCount: Integer): TArray<string>;
 /// <summary>Moves AValue to the top of AKey's list (blank values ignored)
 /// and saves the file.</summary>
 procedure DialogHistoryAdd(const AKey, AValue: string);
@@ -29,7 +31,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, System.JSON, System.Generics.Collections,
-  uConfigLocation, uVfsUtils;
+  uConfigLocation, uVfsUtils, uVfsTypes;
 
 var
   GLoaded: Boolean;
@@ -115,13 +117,47 @@ begin
   end;
 end;
 
-function Without(const AItems: TArray<string>; const AValue: string): TArray<string>;
+function SameDestination(const A, B: string): Boolean;
+begin
+  if (Pos('://', A) > 0) or (Pos('://', B) > 0) then
+    Exit(A = B);
+  Result := SameLocalPath(IncludeTrailingPathDelimiter(A), IncludeTrailingPathDelimiter(B));
+end;
+
+function MergeDestinations(const ATabs, AHistory: TArray<string>;
+  out ATabCount: Integer): TArray<string>;
+var
+  Value: string;
+
+  procedure AppendUnique(const S: string);
+  var
+    Existing: string;
+  begin
+    if S = '' then
+      Exit;
+    for Existing in Result do
+      if SameDestination(Existing, S) then
+        Exit;
+    Result := Result + [S];
+  end;
+
+begin
+  Result := nil;
+  for Value in ATabs do
+    AppendUnique(Value);
+  ATabCount := Length(Result);
+  for Value in AHistory do
+    AppendUnique(Value);
+end;
+
+function Without(const AItems: TArray<string>; const AValue, AKey: string): TArray<string>;
 var
   S: string;
 begin
   SetLength(Result, 0);
   for S in AItems do
-    if not SameText(S, AValue) then
+    if (SameText(AKey, 'copydest') and not SameDestination(S, AValue)) or
+       (not SameText(AKey, 'copydest') and not SameText(S, AValue)) then
       Result := Result + [S];
 end;
 
@@ -138,7 +174,7 @@ var
 begin
   if (AKey = '') or (Trim(AValue) = '') then
     Exit;
-  Items := [AValue] + Without(DialogHistoryItems(AKey), AValue);
+  Items := [AValue] + Without(DialogHistoryItems(AKey), AValue, AKey);
   if Length(Items) > cDialogHistoryMax then
     SetLength(Items, cDialogHistoryMax);
   GLists.AddOrSetValue(LowerCase(AKey), Items);
@@ -149,7 +185,7 @@ procedure DialogHistoryRemove(const AKey, AValue: string);
 begin
   if AKey = '' then
     Exit;
-  GLists.AddOrSetValue(LowerCase(AKey), Without(DialogHistoryItems(AKey), AValue));
+  GLists.AddOrSetValue(LowerCase(AKey), Without(DialogHistoryItems(AKey), AValue, AKey));
   Save;
 end;
 

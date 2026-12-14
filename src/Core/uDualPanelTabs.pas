@@ -37,6 +37,7 @@ function WorkspaceTabTitleFit(const ATitle: string; AMaxCols: Integer): string;
 
 /// <summary>Format panel tab caption with optional close mark.
 /// Example: '[ home ]' or '[ home x ]'.</summary>
+function PanelTabTitle(const Tab: TTab; MaxCols: Integer): string;
 function PanelTabCaption(const ATitle: string; AShowClose: Boolean): string;
 
 /// <summary>First column right of the workspace tabs and the gap after them,
@@ -232,6 +233,21 @@ begin
   Result := cMinWorkspaceTabTitle;
 end;
 
+function PanelTabTitle(const Tab: TTab; MaxCols: Integer): string;
+var
+  Prefix, Name: string;
+begin
+  Prefix := '';
+  if Tab.Pair.Number > 0 then
+    Prefix := '#' + IntToStr(Tab.Pair.Number) + ' ';
+  if Tab.Locked then
+    Prefix := Prefix + '!';
+  Name := Tab.AliasName;
+  if Name = '' then
+    Name := VfsUriDirTabTitle(Tab.CurrentURI, MaxCols);
+  Result := WorkspaceTabTitleFit(Prefix + Name, MaxCols);
+end;
+
 function PanelTabCaption(const ATitle: string; AShowClose: Boolean): string;
 begin
   if AShowClose then
@@ -299,7 +315,7 @@ begin
   for I := 0 to High(APanel.Tabs) do
   begin
     Cap := PanelTabCaption(
-      VfsUriDirTabTitle(APanel.Tabs[I].CurrentURI, TabMaxLen), ShowClose);
+      PanelTabTitle(APanel.Tabs[I], TabMaxLen), ShowClose);
     if HeadX + TextDisplayWidth(Cap) >= TabsRight then
       Exit(-1);
     Inc(HeadX, TextDisplayWidth(Cap));
@@ -369,7 +385,7 @@ begin
   for I := 0 to High(APanel.Tabs) do
   begin
     Cap := PanelTabCaption(
-      VfsUriDirTabTitle(APanel.Tabs[I].CurrentURI, TabMaxLen), ShowClose);
+      PanelTabTitle(APanel.Tabs[I], TabMaxLen), ShowClose);
     if HeadX + TextDisplayWidth(Cap) >= TabsRight then
       Break;
     if (ACol >= HeadX) and (ACol < HeadX + TextDisplayWidth(Cap)) then
@@ -393,20 +409,7 @@ end;
 class function TDualPanelTabManager.CreateDefaultTab(AId: Cardinal;
   const ATitle, AURI: string): TTab;
 begin
-  Result.Id := AId;
-  Result.Title := ATitle;
-  Result.CurrentURI := AURI;
-  SetLength(Result.History, 1);
-  Result.History[0] := AURI;
-  Result.HistoryIndex := 0;
-  Result.CursorIndex := 0;
-  Result.ScrollOffset := 0;
-  SetLength(Result.SelectedURIs, 0);
-  Result.WorkspaceBackUri := '';
-  Result.WorkspaceBackTarget := '';
-  Result.JunctionBackName := '';
-  Result.WorkspaceOriginUri := '';
-  Result.Locked := False;
+  Result := MakeTab(AId, ATitle, AURI);
 end;
 
 class function TDualPanelTabManager.FindTabById(const ATabs: TArray<TTab>;

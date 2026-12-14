@@ -105,6 +105,8 @@ function PlatformListUncShares(const AServer: string;
   out ANames: TArray<string>; out ADenied: Boolean;
   out AErrorText: string): Boolean;
 
+function PlatformFindIdentity(const APath: string): string;
+
 implementation
 
 uses
@@ -208,13 +210,13 @@ end;
 
 // Reads the identity of a file or folder, following links.
 function ReadFileIdentity(const APath: string;
-  out AInfo: TByHandleFileInformation): Boolean;
+  out AInfo: TByHandleFileInformation; AFlags: DWORD = 0): Boolean;
 var
   Handle: THandle;
 begin
   Handle := CreateFile(PChar(WinApiPath(APath)), 0,
     FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE, nil, OPEN_EXISTING,
-    FILE_FLAG_BACKUP_SEMANTICS, 0);
+    FILE_FLAG_BACKUP_SEMANTICS or AFlags, 0);
   if Handle = INVALID_HANDLE_VALUE then
     Exit(False);
   try
@@ -224,6 +226,16 @@ begin
   finally
     CloseHandle(Handle);
   end;
+end;
+
+function PlatformFindIdentity(const APath: string): string;
+var
+  Info: TByHandleFileInformation;
+begin
+  Result := '';
+  if ReadFileIdentity(APath, Info, FILE_FLAG_OPEN_REPARSE_POINT) then
+    Result := IntToHex(Info.dwVolumeSerialNumber, 8) +
+      IntToHex(Info.nFileIndexHigh, 8) + IntToHex(Info.nFileIndexLow, 8);
 end;
 
 function PlatformIsSameFileObject(const AFirst, ASecond: string): Boolean;

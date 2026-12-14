@@ -139,6 +139,7 @@ function JobDeleteFailActionFromCommand(const AControlId: string;
   AToRecycleBin: Boolean): TJobDeleteFailAction;
 function JobIOErrorActionFromCommand(const AControlId: string): TJobIOErrorAction;
 function JobDestRejectedReason(AKind: TPanelJobKind; const ADestURI: string): string;
+function CanSuggestDestination(AKind: TPanelJobKind; const AUri: string): Boolean;
 function JobDestFailTitle(AKind: TPanelJobKind): string;
 /// <summary>True when both panel folders are the same place: the same local
 /// folder (case and a trailing separator aside) or the same location URI.</summary>
@@ -631,7 +632,9 @@ end;
 
 function JobIOErrorActionFromCommand(const AControlId: string): TJobIOErrorAction;
 begin
-  if DialogCmdIs(AControlId, cDlgCmdRetry) or DialogCmdIsOk(AControlId) then
+  if DialogCmdIs(AControlId, 'proceed') then
+    Result := jioProceed
+  else if DialogCmdIs(AControlId, cDlgCmdRetry) or DialogCmdIsOk(AControlId) then
     Result := jioRetry
   else if DialogCmdIs(AControlId, cDlgCmdElevate) then
     Result := jioElevate
@@ -728,6 +731,27 @@ begin
   end;
 end;
 
+function CanSuggestDestination(AKind: TPanelJobKind; const AUri: string): Boolean;
+var
+  Scheme, Archive: string;
+  Mark: Integer;
+begin
+  Result := False;
+  if (AUri = '') or IsRecycleBinUri(AUri) or
+     (JobDestRejectedReason(AKind, AUri) <> '') then
+    Exit;
+  if IsSevenZipUri(AUri) then
+  begin
+    Mark := Pos('!/', AUri);
+    Archive := Copy(AUri, 1, Mark - 1);
+    Exit((AKind = pjkCopy) and (Mark > 0) and
+      SameText(ExtractFileExt(Archive), '.7z') and (Pos('!/', AUri, Mark + 2) = 0));
+  end;
+  Scheme := GenericVfsSchemeOf(AUri);
+  Result := (Scheme <> 'jtree') and (Scheme <> 'reg') and (Scheme <> 'proc') and
+    (Scheme <> 'svc') and (Scheme <> 'net');
+end;
+
 function JobDestFailTitle(AKind: TPanelJobKind): string;
 begin
   case AKind of
@@ -776,29 +800,16 @@ end;
 function UnpackSourcesAreValid(const ASources: TArray<string>;
   out AError: string): Boolean;
 var
-  I: Integer;
-  Name: string;
-  Ok: Boolean;
+  URI, SourceURI, Name: string;
 begin
   AError := '';
-  Ok := False;
-  for I := 0 to High(ASources) do
-  begin
-    if HasArchiveChain(ASources[I]) then
-      Ok := True
-    else
+  for URI in ASources do
+    if not ResolveUnpackSource(URI, SourceURI, Name) then
     begin
-      Name := FileUriTitle(ASources[I]);
-      if IsZipFileName(Name) then
-        Ok := True
-      else
-      begin
-        AError := 'Select a ZIP file or items inside an archive';
-        Exit(False);
-      end;
+      AError := cUnpackSourceError;
+      Exit(False);
     end;
-  end;
-  Result := Ok;
+  Result := Length(ASources) > 0;
 end;
 
 constructor TJobDialogController.Create(ADialog: TDialogHost;

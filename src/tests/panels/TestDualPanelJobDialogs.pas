@@ -16,6 +16,7 @@ type
     [Test] procedure TestPanelFoldersAreSame;
     [Test] procedure TestPasteIntoSourceFolderWantsAName;
     [Test] procedure TestConfirmIntoSameFolderStaysOpen;
+    [Test] procedure TestUnpackRegisteredSevenZipArchives;
     [Test] procedure TestPackIntoRenamedSevenZip;
     [Test] procedure TestTypedNameMakesANewItem;
     [Test] procedure TestNewNameRules;
@@ -44,7 +45,7 @@ uses
   System.SysUtils, System.Classes, System.IOUtils,
   uDialogTypes, uDialogBuilders,
   uDialogHost,
-  uVfsTypes,
+  uVfsTypes, uVfsRegistry,
   uDualPanelTypes,
   uDualPanelUiTypes,
   uDualPanelSelection,
@@ -335,6 +336,13 @@ begin
   Assert.AreEqual(-1, JobPackTypeFromPath('C:\x\a.rar'));
   Assert.IsTrue(JobConfirmDestUri(pjkPack, 'C:\out\a.7z', 'file:///C:/dst/') =
     PathToFileUri('C:\out\a.7z'), 'pack dest already 7z');
+  Assert.IsTrue(CanSuggestDestination(pjkCopy, 'ws:///'));
+  Assert.IsTrue(CanSuggestDestination(pjkCopy, 'sftp://host/Docs'));
+  Assert.IsTrue(CanSuggestDestination(pjkCopy, 'mtp://phone/storage'));
+  Assert.IsTrue(CanSuggestDestination(pjkCopy, '7z:///a.7z!/'));
+  Assert.IsFalse(CanSuggestDestination(pjkCopy, '7z:///a.rar!/'));
+  Assert.IsFalse(CanSuggestDestination(pjkCopy, 'jtree:///a.json'));
+  Assert.IsFalse(CanSuggestDestination(pjkMove, 'find://7'));
   Assert.IsTrue(JobDestRejectedReason(pjkPack, '7z:///C:/a.7z!/') = '',
     'pack into 7z:// allowed');
   Assert.IsTrue(JobDestRejectedReason(pjkCopy, '7z:///C:/a.7z!/') = '',
@@ -1015,6 +1023,32 @@ end;
 procedure TTestDualPanelJobDialogs.TestDestAndPack;
 begin
   TestDualPanelJobDialogs.TestDestAndPack;
+end;
+
+procedure TTestDualPanelJobDialogs.TestUnpackRegisteredSevenZipArchives;
+const
+  PluginId = 'test.unpack';
+var
+  Src, Name, Err, Archive, Zip: string;
+begin
+  Archive := PathToFileUri(TPath.Combine(TPath.GetTempPath, 'backup.part.RAR'));
+  Zip := PathToFileUri(TPath.Combine(TPath.GetTempPath, 'data.zip'));
+  GlobalVfsRegistry.RegisterPluginScheme(PluginId, '7z', GlobalVfsRegistry.Resolve(Zip));
+  try
+    Assert.IsTrue(UnpackSourcesAreValid([Zip, Archive], Err), Err);
+    Assert.IsTrue(ResolveUnpackSource(Archive, Src, Name));
+    Assert.AreEqual(PathToSevenZipRootUri(FileUriToPath(Archive)), Src);
+    Assert.AreEqual('backup.part', Name);
+    Assert.IsTrue(ResolveUnpackSource(Zip, Src, Name));
+    Assert.AreEqual(EnsureArchiveRootUri(Zip), Src);
+    Assert.AreEqual('data', Name);
+    Assert.IsTrue(ResolveUnpackSource(Archive + '.unknown', Src, Name));
+    Assert.AreEqual('backup.part.RAR', Name);
+    Assert.IsFalse(UnpackSourcesAreValid([Archive, 'sftp://host/data.rar'], Err));
+  finally
+    GlobalVfsRegistry.UnregisterPlugin(PluginId);
+  end;
+  Assert.IsFalse(UnpackSourcesAreValid([Zip, Archive], Err));
 end;
 
 procedure TTestDualPanelJobDialogs.TestPackIntoRenamedSevenZip;

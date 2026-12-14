@@ -428,7 +428,7 @@ begin
   for I := 0 to High(APanel.Tabs) do
   begin
     Cap := PanelTabCaption(
-      VfsUriDirTabTitle(APanel.Tabs[I].CurrentURI, TabMaxLen),
+      PanelTabTitle(APanel.Tabs[I], TabMaxLen),
       Length(APanel.Tabs) > 1);
     if HeadX + TextDisplayWidth(Cap) >= TabsRight then
       Break;
@@ -437,6 +437,19 @@ begin
       AResolveChrome(pcpPanelTabActive, AActive, TabFg, TabBg)
     else
       AResolveChrome(pcpPanelTabIdle, AActive, TabFg, TabBg);
+    if APanel.Tabs[I].ColorIndex in [1..6] then
+    begin
+      case APanel.Tabs[I].ColorIndex of
+        1: Discard := $FFCF4848;
+        2: Discard := $FFD89727;
+        3: Discard := $FF37A560;
+        4: Discard := $FF228EAC;
+        5: Discard := $FF4675D6;
+        6: Discard := $FFA158BA;
+      end;
+      TabBg := MixTint(Discard, TabBg, 60);
+      TabFg := ContrastingGlyphFg(TabBg, TabFg, TabFg);
+    end;
     // A locked tab takes the theme's accent as its background, so it differs
     // in hue from the other tabs; the text stays readable on it.
     if APanel.Tabs[I].Locked then
@@ -444,6 +457,8 @@ begin
       TabBg := MixTint(AccentFg, TabBg, 65);
       TabFg := ContrastingGlyphFg(TabBg, TabFg, TabFg);
     end;
+    if (I = APanel.ActiveTabIndex) and (Length(APanel.Tabs) > 1) then
+      Cap[2] := '*';
     PutGridText(ABuffer, HeadX, ABounds.Top, Cap, TabFg, TabBg);
     if Length(APanel.Tabs) > 1 then
       PaintTabCloseMark(ABuffer, TabCaptionCloseCol(HeadX, Cap, True, True),

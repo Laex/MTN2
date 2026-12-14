@@ -86,6 +86,13 @@ type
     tmaCmdSplitRight,
     tmaCmdEqualizeOther,
     tmaCmdEqualizeActive,
+    tmaCmdReopenTab,
+    tmaCmdClosedTabs,
+    tmaCmdClearClosedTabs,
+    tmaCmdDuplicateTab,
+    tmaCmdNamePanelTab,
+    tmaCmdResetPanelTabName,
+    tmaCmdColorPanelTab,
     tmaCmdPairedFolders,
     tmaCmdGroupBy,
     tmaCmdUserMenu,
@@ -607,6 +614,13 @@ begin
       Result := kaEqualizeOtherPanel;
     tmaCmdEqualizeActive:
       Result := kaEqualizeActivePanel;
+    tmaCmdReopenTab: Result := kaReopenTab;
+    tmaCmdClosedTabs: Result := kaClosedTabs;
+    tmaCmdClearClosedTabs: Result := kaClearClosedTabs;
+    tmaCmdDuplicateTab: Result := kaDuplicateTab;
+    tmaCmdNamePanelTab: Result := kaNamePanelTab;
+    tmaCmdResetPanelTabName: Result := kaResetPanelTabName;
+    tmaCmdColorPanelTab: Result := kaColorPanelTab;
     tmaCmdPairedFolders:
       Result := kaPairedFolders;
     tmaCmdGroupBy:
@@ -1378,7 +1392,7 @@ begin
   FCategories[4].Title := 'Commands';
   FCategories[4].HotChar := 'C';
   FCategories[4].HotPos := 1;
-  SetLength(FCategories[4].Items, 22);
+  SetLength(FCategories[4].Items, 29);
   FCategories[4].Items[0] := SubItem('Find file...', 'F', 'Alt+F7', tmaCmdFind);
   FCategories[4].Items[1] := SubItem('Synchronize dirs...', 'Y', 'Ctrl+Alt+S', tmaCmdDirSync);
   FCategories[4].Items[2] := SubItem('Background jobs...', 'J', 'Ctrl+Shift+J', tmaCmdJobList);
@@ -1400,6 +1414,13 @@ begin
   FCategories[4].Items[18] := SubItem('Sync console dir', 'I', 'Ctrl+Shift+O', tmaCmdSyncConsoleDir);
   FCategories[4].Items[19] := SubItem('New terminal...', 'M', 'Ctrl+Shift+N', tmaCmdNewTerminal);
   FCategories[4].Items[20] := SubItem('Paired folders', 'D', 'Ctrl+Alt+P', tmaCmdPairedFolders);
+  FCategories[4].Items[22] := SubItem('Reopen closed tab', #0, 'Ctrl+Shift+T', tmaCmdReopenTab);
+  FCategories[4].Items[23] := SubItem('Recently closed tabs...', #0, '', tmaCmdClosedTabs);
+  FCategories[4].Items[24] := SubItem('Clear closed tabs', #0, '', tmaCmdClearClosedTabs);
+  FCategories[4].Items[25] := SubItem('Duplicate panel tab', #0, '', tmaCmdDuplicateTab);
+  FCategories[4].Items[26] := SubItem('Rename panel tab...', #0, '', tmaCmdNamePanelTab);
+  FCategories[4].Items[27] := SubItem('Reset panel tab name', #0, '', tmaCmdResetPanelTabName);
+  FCategories[4].Items[28] := SubItem('Panel tab color...', #0, '', tmaCmdColorPanelTab);
   FCategories[4].Items[21] := SubItem('Group by type / date', 'O', 'Ctrl+Alt+G', tmaCmdGroupBy);
 
   // 5: Options

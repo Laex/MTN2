@@ -50,7 +50,17 @@ type
     pscPlugin
   );
 
+  TTabPair = record
+    Number: Integer;
+    PeerId: Cardinal;
+    Root: string;
+    Paused: Boolean;
+  end;
+
   TTab = record
+    Pair: TTabPair;
+    AliasName: string;
+    ColorIndex: Integer;
     Id: Cardinal;
     Title: string;            // Panel Tab caption (e.g. 'home', 'documents')
     CurrentURI: string;       // e.g. 'file:///D:/Work'
@@ -116,7 +126,14 @@ type
     ShowHiddenFiles: Boolean;  // Ctrl+H toggle - Hidden/System files in listing
   end;
 
+  TClosedPanelTab = record
+    Tab: TTab;
+    Side: TPanelSide;
+    Position: Integer;
+  end;
+
   TDualPanelState = record
+    ClosedTabs: TArray<TClosedPanelTab>;
     LeftPanel: TPanelState;
     RightPanel: TPanelState;
     ActiveSide: TPanelSide;
@@ -125,10 +142,6 @@ type
     /// <summary>Thousandths of the width the border between the panels is
     /// moved right of the middle; 0 = equal widths.</summary>
     SplitShift: Integer;
-    /// <summary>Paired folders: a step into a subfolder or up to the parent in
-    /// one panel is repeated in the other one. Not saved in the session: the
-    /// mode is off after every start.</summary>
-    PairedFolders: Boolean;
   end;
 
   /// <summary>Dual Panel Tabs: panels snapshot, Viewer/Editor document, or a
@@ -249,13 +262,19 @@ procedure PanelSelectionTotals(const ATab: TTab; const ARows: TPanelRows;
   out ABytes: Int64; out AFiles, AFolders: Integer);
 function ActiveTab(const APanel: TPanelState): TTab;
 procedure SetActiveTab(var APanel: TPanelState; const ATab: TTab);
-/// <summary>Paired folders: a panel went from AOldUri to ANewUri by one step
-/// (into a subfolder or up to the parent); returns the folder the panel that
-/// shows AOppUri takes the same step to, or '' when it does not move. A
-/// subfolder step needs a folder of the same name inside AOppUri, a step up
-/// needs a parent. Only plain local folders take part (not archives, search
-/// results, remote or plugin folders).</summary>
-function PairedFolderTarget(const AOldUri, ANewUri, AOppUri: string): string;
+function PairDestination(const ARoot, ACurrent, AOtherRoot: string): string;
+function PairFolderAvailable(AExists, AIsDir: Boolean; const AError: TVfsError): Boolean;
+function ActivePair(const State: TDualPanelState): Boolean;
+function LinkActiveTabs(var State: TDualPanelState): Boolean;
+procedure UnlinkTab(var State: TDualPanelState; ANumber: Integer);
+procedure PauseActivePair(var State: TDualPanelState; APaused: Boolean);
+function SnapshotTab(const ATab: TTab): TTab;
+procedure RememberClosedTab(var AState: TDualPanelState; ASide: TPanelSide;
+  const APanel: TPanelState; AIndex: Integer);
+procedure InsertTabCopy(var AState: TDualPanelState; const AItem: TClosedPanelTab;
+  AId: Cardinal);
+function PairReplyCurrent(const Ws: TDualPanelWorkspaceTab; AWorkspaceId,
+  ALeftId, ARightId, ARequest, ACurrentRequest: Cardinal): Boolean;
 /// <summary>What the color rules see of a row: name, kind, size, time, attributes.</summary>
 function PanelRowColorItem(const ARow: TPanelRow; const AName: string): TColorCodingItem;
 /// <summary>Deep-copy panel tabs + layout settings; assigns fresh tab Ids.</summary>
@@ -368,6 +387,7 @@ uses
 
 function MakeTab(AId: Cardinal; const ATitle, AURI: string): TTab;
 begin
+  Result := Default(TTab);
   Result.Id := AId;
   Result.Title := ATitle;
   Result.CurrentURI := AURI;
@@ -685,11 +705,152 @@ end;
 
 // FileUriToPath is '' for every non-file scheme; an archive path still has a
 // file: base, hence the explicit check.
+function PairFolderAvailable(AExists, AIsDir: Boolean; const AError: TVfsError): Boolean;
+begin
+  Result := AExists and AIsDir and (AError.Code = vecOk);
+end;
+
+function ActivePair(const State: TDualPanelState): Boolean;
+var
+  L, R: TTab;
+begin
+  L := ActiveTab(State.LeftPanel);
+  R := ActiveTab(State.RightPanel);
+  Result := (L.Pair.Number > 0) and (L.Pair.Number = R.Pair.Number) and
+    (L.Pair.PeerId = R.Id) and (R.Pair.PeerId = L.Id);
+end;
+
+procedure UnlinkTab(var State: TDualPanelState; ANumber: Integer);
+
+  procedure Clear(var Panel: TPanelState);
+  var
+    I: Integer;
+  begin
+    for I := 0 to High(Panel.Tabs) do
+      if Panel.Tabs[I].Pair.Number = ANumber then
+        Panel.Tabs[I].Pair := Default(TTabPair);
+  end;
+
+begin
+  if ANumber <= 0 then
+    Exit;
+  Clear(State.LeftPanel);
+  Clear(State.RightPanel);
+end;
+
+function LinkActiveTabs(var State: TDualPanelState): Boolean;
+var
+  L, R, Tab: TTab;
+  N: Integer;
+begin
+  L := ActiveTab(State.LeftPanel);
+  R := ActiveTab(State.RightPanel);
+  Result := False;
+  if (Length(State.LeftPanel.Tabs) = 0) or (Length(State.RightPanel.Tabs) = 0) or
+     (L.Pair.Number <> 0) or (R.Pair.Number <> 0) or
+     (PairDestination(L.CurrentURI, L.CurrentURI, R.CurrentURI) = '') then
+    Exit;
+  N := 1;
+  for Tab in State.LeftPanel.Tabs do
+    N := Max(N, Tab.Pair.Number + 1);
+  L.Pair.Number := N;
+  R.Pair.Number := N;
+  L.Pair.PeerId := R.Id;
+  R.Pair.PeerId := L.Id;
+  L.Pair.Root := L.CurrentURI;
+  R.Pair.Root := R.CurrentURI;
+  SetActiveTab(State.LeftPanel, L);
+  SetActiveTab(State.RightPanel, R);
+  Result := True;
+end;
+
+procedure PauseActivePair(var State: TDualPanelState; APaused: Boolean);
+begin
+  if not ActivePair(State) then
+    Exit;
+  State.LeftPanel.Tabs[State.LeftPanel.ActiveTabIndex].Pair.Paused := APaused;
+  State.RightPanel.Tabs[State.RightPanel.ActiveTabIndex].Pair.Paused := APaused;
+end;
+
+function SnapshotTab(const ATab: TTab): TTab;
+begin
+  Result := ATab;
+  Result.Pair := Default(TTabPair);
+  Result.History := Copy(ATab.History);
+  Result.SelectedURIs := Copy(ATab.SelectedURIs);
+  Result.PrevSelectedURIs := Copy(ATab.PrevSelectedURIs);
+end;
+
+procedure RememberClosedTab(var AState: TDualPanelState; ASide: TPanelSide;
+  const APanel: TPanelState; AIndex: Integer);
+var
+  Item: TClosedPanelTab;
+begin
+  if (Length(APanel.Tabs) <= 1) or (AIndex < 0) or
+     (AIndex > High(APanel.Tabs)) or APanel.Tabs[AIndex].Locked then
+    Exit;
+  Item.Tab := SnapshotTab(APanel.Tabs[AIndex]);
+  Item.Side := ASide;
+  Item.Position := AIndex;
+  AState.ClosedTabs := [Item] + Copy(AState.ClosedTabs, 0, 19);
+end;
+
+procedure InsertTabCopy(var AState: TDualPanelState; const AItem: TClosedPanelTab;
+  AId: Cardinal);
+var
+  Panel: TPanelState;
+  Tab: TTab;
+begin
+  if AItem.Side = psLeft then
+    Panel := AState.LeftPanel
+  else
+    Panel := AState.RightPanel;
+  Tab := SnapshotTab(AItem.Tab);
+  Tab.Id := AId;
+  Tab.Locked := False;
+  Panel.ActiveTabIndex := EnsureRange(AItem.Position, 0, Length(Panel.Tabs));
+  Insert(Tab, Panel.Tabs, Panel.ActiveTabIndex);
+  AState.ActiveSide := AItem.Side;
+  if AItem.Side = psLeft then
+  begin
+    AState.LeftPanel := Panel;
+    AState.LeftVisible := True;
+  end
+  else
+  begin
+    AState.RightPanel := Panel;
+    AState.RightVisible := True;
+  end;
+end;
+
 function PairedLocalPath(const AUri: string): string;
 begin
   if (AUri = '') or HasArchiveChain(AUri) then
     Exit('');
   Result := FileUriToPath(AUri);
+end;
+
+function PairDestination(const ARoot, ACurrent, AOtherRoot: string): string;
+var
+  Root, Path, Part: string;
+begin
+  Result := '';
+  Root := PairedLocalPath(ARoot);
+  Path := PairedLocalPath(ACurrent);
+  if (Root = '') or (Path = '') or (PairedLocalPath(AOtherRoot) = '') then
+    Exit;
+  Root := IncludeTrailingPathDelimiter(Root);
+  if SameLocalPath(IncludeTrailingPathDelimiter(Path), Root) then
+    Exit(AOtherRoot);
+  if not SameLocalPath(Copy(Path, 1, Length(Root)), Root) then
+    Exit;
+  Result := AOtherRoot;
+  for Part in Copy(Path, Length(Root) + 1, MaxInt).Split([PathDelim], TStringSplitOptions.ExcludeEmpty) do
+  begin
+    if (Part = '.') or (Part = '..') then
+      Exit('');
+    Result := JoinFileUri(Result, Part);
+  end;
 end;
 
 function PanelRowColorItem(const ARow: TPanelRow; const AName: string): TColorCodingItem;
@@ -707,26 +868,12 @@ begin
   if ARow.IsLink then Include(Result.Attrs, ccatLink);
 end;
 
-function PairedFolderTarget(const AOldUri, ANewUri, AOppUri: string): string;
-var
-  OldPath, NewPath: string;
+function PairReplyCurrent(const Ws: TDualPanelWorkspaceTab; AWorkspaceId,
+  ALeftId, ARightId, ARequest, ACurrentRequest: Cardinal): Boolean;
 begin
-  Result := '';
-  OldPath := PairedLocalPath(AOldUri);
-  NewPath := PairedLocalPath(ANewUri);
-  if (OldPath = '') or (NewPath = '') or (PairedLocalPath(AOppUri) = '') or
-     SameLocalPath(OldPath, NewPath) then
-    Exit;
-  if SameLocalPath(NewPath, FileUriToPath(ParentFileUri(AOldUri))) then
-    Result := ParentFileUri(AOppUri)
-  else if SameLocalPath(OldPath, FileUriToPath(ParentFileUri(ANewUri))) then
-  begin
-    Result := JoinFileUri(AOppUri, FileUriTitle(ANewUri));
-    if not LocalPathIsDirectory(FileUriToPath(Result)) then
-      Result := '';
-  end;
-  if SameVfsUri(Result, AOppUri) then
-    Result := '';
+  Result := (ARequest = ACurrentRequest) and (Ws.Id = AWorkspaceId) and
+    ActivePair(Ws.State) and (ActiveTab(Ws.State.LeftPanel).Id = ALeftId) and
+    (ActiveTab(Ws.State.RightPanel).Id = ARightId);
 end;
 
 function ActiveTab(const APanel: TPanelState): TTab;
@@ -771,12 +918,9 @@ begin
   SetLength(Result.Tabs, Length(APanel.Tabs));
   for I := 0 to High(APanel.Tabs) do
   begin
-    Result.Tabs[I] := APanel.Tabs[I];
+    Result.Tabs[I] := SnapshotTab(APanel.Tabs[I]);
     Result.Tabs[I].Id := ANextId;
     Inc(ANextId);
-    Result.Tabs[I].History := Copy(APanel.Tabs[I].History);
-    Result.Tabs[I].SelectedURIs := Copy(APanel.Tabs[I].SelectedURIs);
-    Result.Tabs[I].PrevSelectedURIs := Copy(APanel.Tabs[I].PrevSelectedURIs);
   end;
   if (Result.ActiveTabIndex < 0) or (Result.ActiveTabIndex > High(Result.Tabs)) then
     Result.ActiveTabIndex := 0;

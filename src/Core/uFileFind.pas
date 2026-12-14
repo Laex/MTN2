@@ -97,7 +97,9 @@ type
 
   /// <summary>One search hit. Line/Snippet are 0/'' unless ContainingText was
   /// set - then they point at the first matching line (1-based).</summary>
+  TFindHitState = (fhsSame, fhsChanged, fhsMissing, fhsUnknown);
   TFindHit = record
+    FileIdentity: string;
     Path: string;
     Line: Integer;
     Snippet: string;
@@ -208,6 +210,9 @@ function FindNeedsContent(const AOptions: TFindOptions): Boolean;
 procedure FindFilesAsync(const AOptions: TFindOptions; ACancel: IJobCancelToken;
   AOnProgress: TFindProgressCallback; AOnDone: TFindDoneCallback;
   AOnHits: TFindHitsCallback = nil);
+
+function CompareFindHits(const Saved, Current: TFindHit): TFindHitState;
+function ReadFindHit(const APath: string; out Hit: TFindHit): TFindHitState;
 
 implementation
 
@@ -1206,6 +1211,7 @@ function MakeFindHit(const APath: string; const SR: TSearchRec; AIsDir: Boolean;
   ALine: Integer; const ASnippet: string): TFindHit;
 begin
   Result.Path := APath;
+  Result.FileIdentity := PlatformFindIdentity(APath);
   Result.Line := ALine;
   Result.Snippet := ASnippet;
   Result.Entry := Default(TVfsEntry);
@@ -1216,6 +1222,46 @@ begin
     Result.Entry.Size := SR.Size;
   PlatformFillEntry(SR, Result.Entry);
   Result.HasEntry := True;
+end;
+
+function CompareFindHits(const Saved, Current: TFindHit): TFindHitState;
+begin
+  if not Saved.HasEntry or not Current.HasEntry then
+    Exit(fhsUnknown);
+  if (Saved.Entry.IsDirectory <> Current.Entry.IsDirectory) or
+     (Saved.Entry.IsLink <> Current.Entry.IsLink) or
+     ((Saved.FileIdentity <> '') and (Current.FileIdentity <> '') and
+      (Saved.FileIdentity <> Current.FileIdentity)) or
+     ((Saved.Entry.Size >= 0) and (Current.Entry.Size >= 0) and
+      (Saved.Entry.Size <> Current.Entry.Size)) or
+     ((Saved.Entry.ModificationTime <> 0) and (Current.Entry.ModificationTime <> 0) and
+      (Saved.Entry.ModificationTime <> Current.Entry.ModificationTime)) then
+    Exit(fhsChanged);
+  if (Saved.FileIdentity = '') or (Current.FileIdentity = '') or
+     (Saved.Entry.ModificationTime = 0) or (Current.Entry.ModificationTime = 0) or
+     (not Saved.Entry.IsDirectory and ((Saved.Entry.Size < 0) or (Current.Entry.Size < 0))) then
+    Exit(fhsUnknown);
+  Result := fhsSame;
+end;
+
+function ReadFindHit(const APath: string; out Hit: TFindHit): TFindHitState;
+var
+  SR: TSearchRec;
+begin
+  Hit := Default(TFindHit);
+  if (APath = '') or (Pos('://', APath) > 0) or
+     (Pos('*', APath) > 0) or (Pos('?', APath) > 0) then
+    Exit(fhsUnknown);
+  if FindFirst(WinApiPath(APath), faAnyFile, SR) <> 0 then
+    Exit(fhsMissing);
+  try
+    if not SameLocalPath(SR.Name, ExtractFileName(APath)) then
+      Exit(fhsUnknown);
+    Hit := MakeFindHit(APath, SR, (SR.Attr and faDirectory) <> 0, 0, '');
+    Result := fhsSame;
+  finally
+    FindClose(SR);
+  end;
 end;
 
 type

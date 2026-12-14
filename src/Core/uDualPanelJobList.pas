@@ -117,7 +117,8 @@ type
     procedure DrawJobPopup(const AGrid: TTerminalGrid;
       AClientWidth, AClientHeight: Integer);
     procedure BeginJob(const ASources: TArray<string>; const ADestDirURI: string;
-      AKind: TPanelJobKind; ADeleteToRecycleBin: Boolean = True);
+      AKind: TPanelJobKind; ADeleteToRecycleBin: Boolean = True;
+      const AFindUri: string = '');
     procedure BeginJobPairs(const ASources, ADestURIs: TArray<string>;
       AKind: TPanelJobKind; AOverwriteMode: TJobOverwriteMode = jomOverwrite);
     procedure ApplyCopyMoveOptions(const ADestDirURI: string;
@@ -941,7 +942,7 @@ end;
 
 procedure TPanelJobList.BeginJob(const ASources: TArray<string>;
   const ADestDirURI: string; AKind: TPanelJobKind;
-  ADeleteToRecycleBin: Boolean);
+  ADeleteToRecycleBin: Boolean; const AFindUri: string);
 var
   Job: TPanelJobController;
 begin
@@ -951,7 +952,7 @@ begin
     Exit;
   Job := SpawnJob;
   HookJob(Job);
-  Job.BeginJob(ASources, ADestDirURI, AKind, ADeleteToRecycleBin);
+  Job.BeginJob(ASources, ADestDirURI, AKind, ADeleteToRecycleBin, AFindUri);
   if Job.Phase = pjpNone then
     QueuePruneIdle;
 end;

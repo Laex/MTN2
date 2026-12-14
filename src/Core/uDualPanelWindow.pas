@@ -142,6 +142,7 @@ type
     /// only while PlatformClipboardSequence equals FFileClipSeq.</summary>
     FFileClipUris: TArray<string>;
     FFileClipCut: Boolean;
+    FFileClipOrigin: string;
     FFileClipSeq: Cardinal;
     FJobs: TPanelJobList;
     FJobAskDeferred: Boolean;
@@ -172,6 +173,7 @@ type
     /// <summary>True while a paired-folders step is being repeated in the other
     /// panel, so that the repeated step does not bounce back.</summary>
     FPairedBusy: Boolean;
+    FPairRequest, FRestoreRequest: Cardinal;
     /// <summary>Screen position (cursor minus scroll) a folder had when it was
     /// entered, by lower-cased URI; leaving the folder restores it.</summary>
     FEnterViewPos: TDictionary<string, Integer>;
@@ -641,10 +643,8 @@ type
     procedure NavigateSideTo(ASide: TPanelSide; const AURI: string;
       AAddToHistory: Boolean = True);
     procedure NavigateActiveTo(const AURI: string);
-    /// <summary>Paired folders: when ASide went from AOldUri to ANewUri by one
-    /// step (into a subfolder or up to the parent), the other panel takes the
-    /// same step. A subfolder step needs a folder of the same name there; a step
-    /// up needs a parent. Only plain local folders take part.</summary>
+    /// <summary>Apply a verified local destination without taking focus.</summary>
+    procedure ApplyPairTarget(ASide: TPanelSide; const Target: string);
     procedure MirrorPairedStep(ASide: TPanelSide; const AOldUri, ANewUri: string);
     procedure NavigateActiveToDriveRoot;
     /// <summary>"Go to file": navigate the active panel to the folder holding
@@ -782,7 +782,7 @@ type
     procedure BeginJob(AKind: TPanelJobKind; ADeleteToRecycleBin: Boolean = True);
     procedure BeginDeleteCursor;
     procedure BeginTransferJob(const ASources: TArray<string>; const ADestDirURI: string;
-      AKind: TPanelJobKind);
+      AKind: TPanelJobKind; const AOrigin: string = '');
     procedure BeginPackZip;
     procedure BeginUnpackZip;
     function CollectActiveSources: TArray<string>;
@@ -1092,6 +1092,16 @@ type
     procedure NewWorkspace;
     procedure NextPanelTab;
     procedure PrevPanelTab;
+    function TabDestinations: TArray<string>;
+    procedure RestoreClosedTab(AIndex: Integer);
+    procedure ReopenTab;
+    procedure ClosedTabs;
+    procedure ClearClosedTabs;
+    procedure DuplicateTab;
+    procedure SetTabAppearance(AId: Cardinal; const AName: string; AColor: Integer);
+    procedure NamePanelTab;
+    procedure ResetPanelTabName;
+    procedure ColorPanelTab;
     procedure NewPanelTab;
     /// <summary>Ctrl+Shift+T for an explicitly named side - used by the
     /// double-click-on-empty-panel-tab-row path, where the panel that was
@@ -1697,7 +1707,7 @@ type
 implementation
 
 uses
-  uCommandPalette, uFindRouter, uPluginLoader,
+  uCommandPalette, uFindRouter, uPluginLoader, uDialogResources,
   uPlatformInfo, uPlatformProcess, uPlatformFolders, uPlatformPaths, uImageInfo, uFileClip, uWinFileDragDrop, uStrings, uFileHistory, uChromeRows,
   uExternalTools, uEnvProfiles, uDialogHistory, uCloudFiles, uKeyChord, uConsoleSettings, uZipVfs,
   uCharWidth, uConfigMode, uPluginChrome, uColorPickerControl, uRenameJournal, uConfigLocation,
@@ -2047,6 +2057,7 @@ begin
     begin
       Result := FDialogKind <> hdkMaskGroups;
     end;
+  FDialog.OnDestinations := TabDestinations;
   FDialog.OnEditMaskGroups :=
     procedure
     begin
@@ -2562,6 +2573,13 @@ begin
   FKeymapHost.NavigateToRecycleBin := NavigateToRecycleBin;
   FKeymapHost.RestoreCursorItemFromRecycleBin := RestoreCursorItemFromRecycleBin;
   FKeymapHost.ActivateSide := ActivateSide;
+  FKeymapHost.ReopenTab := ReopenTab;
+  FKeymapHost.ClosedTabs := ClosedTabs;
+  FKeymapHost.ClearClosedTabs := ClearClosedTabs;
+  FKeymapHost.DuplicateTab := DuplicateTab;
+  FKeymapHost.NamePanelTab := NamePanelTab;
+  FKeymapHost.ResetPanelTabName := ResetPanelTabName;
+  FKeymapHost.ColorPanelTab := ColorPanelTab;
   FKeymapHost.NewPanelTab := NewPanelTab;
   FKeymapHost.NextPanelTab := NextPanelTab;
   FKeymapHost.PrevPanelTab := PrevPanelTab;
@@ -3302,12 +3320,24 @@ end;
 
 procedure TDualPanelWindow.HostOpenIOErrorAsk(const AHeadline, APath,
   AErrorLine: string);
+var
+  Decl: TDialogDeclaration;
+  I: Integer;
 begin
   if not JobUiPrepareAsk(FDialog, FDialogKind, FJobProgressRes, FJobAskDeferred) then
     Exit;
   FDialogKind := hdkIOError;
-  FDialog.Open(BuildIOErrorDialog(AHeadline, APath, AErrorLine,
-    FJobs.State.AskOfferElevate), DialogCommand);
+  Decl := BuildIOErrorDialog(AHeadline, APath, AErrorLine, FJobs.State.AskOfferElevate);
+  if FJobs.State.AskFindChange then
+  begin
+    Decl.Title := T('ui.find.check', 'Search result');
+    DialogSetButtonText(Decl, cDlgCmdRetry, T('ui.find.refresh', 'Refresh'));
+    DialogSetButtonText(Decl, cDlgCmdSkipAll, T('ui.find.proceed', 'Proceed'));
+    for I := 0 to High(Decl.Controls) do
+      if SameText(Decl.Controls[I].Id, cDlgCmdSkipAll) then
+        Decl.Controls[I].Id := 'proceed';
+  end;
+  FDialog.Open(Decl, DialogCommand);
 end;
 
 procedure TDualPanelWindow.HostJobFinished(ASuccess: Boolean);
@@ -4563,6 +4593,7 @@ begin
   end;
   Paths := FileUrisToLocalPaths(Uris);
   FFileClipUris := Uris;
+  FFileClipOrigin := HostActivePanelUri;
   FFileClipCut := ACut;
   ClipboardSetPanelItems(Paths, Uris, ACut);
   FFileClipSeq := PlatformClipboardSequence;
@@ -4639,7 +4670,10 @@ begin
     FFileOps.BeginCopyInPlaceOf(Name, Uris[0]);
     Exit;
   end;
-  BeginTransferJob(Uris, DestURI, Kind);
+  if FileClipStillOurs then
+    BeginTransferJob(Uris, DestURI, Kind, FFileClipOrigin)
+  else
+    BeginTransferJob(Uris, DestURI, Kind);
   if Cut then
   begin
     ClipboardClearPanelItems;
@@ -5417,6 +5451,8 @@ begin
     Panel := Ws.State.LeftPanel
   else
     Panel := Ws.State.RightPanel;
+  Inc(FPairRequest);
+  Inc(FRestoreRequest);
   Tab := ActiveTab(Panel);
   M := ModelForSide(ASide);
   if not Assigned(M) or (Tab.CurrentURI = '') then
@@ -5537,7 +5573,13 @@ begin
           if not Life.Alive then
             Exit;
           RemoveFindSessionHits(Sid, Gone);
-          LoadSide(ASide);
+          if ASide = psLeft then
+          begin
+            if FindSessionIdFromUri(ActiveTab(ActiveWorkspace.State.LeftPanel).CurrentURI) = Sid then
+              LoadSide(ASide);
+          end
+          else if FindSessionIdFromUri(ActiveTab(ActiveWorkspace.State.RightPanel).CurrentURI) = Sid then
+            LoadSide(ASide);
         end);
     end).Start;
 end;
@@ -5789,15 +5831,14 @@ var
   Ws: TDualPanelWorkspaceTab;
   Opp: TPanelSide;
   OppPanel: TPanelState;
-  Target, SavedName, SavedFolder: string;
-  SavedSide: TPanelSide;
-  SavedPinned, SavedUntilCreated: Boolean;
-  SavedMisses: Integer;
+  Target: string;
+  Life: ILifeFlag;
+  Request, WorkspaceId, LeftId, RightId: Cardinal;
 begin
-  if FPairedBusy then
+  if FPairedBusy or SameVfsUri(AOldUri, ANewUri) then
     Exit;
   Ws := ActiveWorkspace;
-  if (Ws.Kind <> wkPanels) or not Ws.State.PairedFolders then
+  if (Ws.Kind <> wkPanels) or not ActivePair(Ws.State) then
     Exit;
   Opp := OppositeSide(ASide);
   if not IsPanelVisible(Opp) then
@@ -5806,10 +5847,55 @@ begin
     OppPanel := Ws.State.LeftPanel
   else
     OppPanel := Ws.State.RightPanel;
-  Target := PairedFolderTarget(AOldUri, ANewUri, ActiveTab(OppPanel).CurrentURI);
-  if Target = '' then
+  Inc(FPairRequest);
+  Target := PairDestination(ActiveTab(ActivePanel(Ws)).Pair.Root, ANewUri,
+    ActiveTab(OppPanel).Pair.Root);
+  if (Target = '') or SameVfsUri(Target, ActiveTab(OppPanel).CurrentURI) then
+  begin
+    PauseActivePair(Ws.State, Target = '');
+    SaveActiveWorkspace(Ws);
+    if Target = '' then
+      FToast.Show(T('ui.toast.pairOutside', 'Pair paused: outside the linked folders'));
+    NotifyChanged;
     Exit;
+  end;
+  Request := FPairRequest;
+  WorkspaceId := Ws.Id;
+  LeftId := ActiveTab(Ws.State.LeftPanel).Id;
+  RightId := ActiveTab(Ws.State.RightPanel).Id;
+  Life := FLife;
+  FVfs.ExistsAsync(Target, nil,
+    procedure(const Exists, IsDir: Boolean; const Err: TVfsError)
+    var
+      Current: TDualPanelWorkspaceTab;
+    begin
+      if not Life.Alive then
+        Exit;
+      Current := ActiveWorkspace;
+      if not PairReplyCurrent(Current, WorkspaceId, LeftId, RightId, Request, FPairRequest) or
+         not IsPanelVisible(Opp) then
+        Exit;
+      PauseActivePair(Current.State, not PairFolderAvailable(Exists, IsDir, Err));
+      SaveActiveWorkspace(Current);
+      if ActiveTab(Current.State.LeftPanel).Pair.Paused then
+      begin
+        FToast.Show(T('ui.toast.pairMissing', 'Pair paused: folder unavailable') + ' ' + FileUriToPath(Target));
+        NotifyChanged;
+      end
+      else
+        ApplyPairTarget(Opp, Target);
+    end);
+end;
 
+procedure TDualPanelWindow.ApplyPairTarget(ASide: TPanelSide; const Target: string);
+var
+  Ws: TDualPanelWorkspaceTab;
+  SavedName, SavedFolder: string;
+  SavedSide, FocusSide: TPanelSide;
+  SavedPinned, SavedUntilCreated: Boolean;
+  SavedMisses: Integer;
+begin
+  FocusSide := ActiveWorkspace.State.ActiveSide;
   SavedName := FPendingSelectName;
   SavedSide := FPendingSelectSide;
   SavedPinned := FPendingSelectPinned;
@@ -5818,7 +5904,7 @@ begin
   SavedUntilCreated := FPendingSelectUntilCreated;
   FPairedBusy := True;
   try
-    NavigateSideTo(Opp, Target, True);
+    NavigateSideTo(ASide, Target, True);
   finally
     FPairedBusy := False;
   end;
@@ -5834,7 +5920,7 @@ begin
   end;
   // NavigateSideTo focuses the destination side - focus stays where it was.
   Ws := ActiveWorkspace;
-  Ws.State.ActiveSide := ASide;
+  Ws.State.ActiveSide := FocusSide;
   SaveActiveWorkspace(Ws);
   NotifyShellCwdSync;
 end;
@@ -5846,9 +5932,22 @@ begin
   Ws := ActiveWorkspace;
   if Ws.Kind <> wkPanels then
     Exit;
-  Ws.State.PairedFolders := not Ws.State.PairedFolders;
+  Inc(FPairRequest);
+  if ActiveTab(ActivePanel(Ws)).Pair.Number > 0 then
+    UnlinkTab(Ws.State, ActiveTab(ActivePanel(Ws)).Pair.Number)
+  else if (ActiveTab(Ws.State.LeftPanel).Pair.Number > 0) or
+          (ActiveTab(Ws.State.RightPanel).Pair.Number > 0) then
+  begin
+    FToast.Show(T('ui.toast.pairBusy', 'The opposite tab is already linked'));
+    Exit;
+  end
+  else if not LinkActiveTabs(Ws.State) then
+  begin
+    FToast.Show(T('ui.toast.pairLocal', 'Pairing requires two local folders'));
+    Exit;
+  end;
   SaveActiveWorkspace(Ws);
-  if Ws.State.PairedFolders then
+  if ActivePair(Ws.State) then
     FToast.Show(T('ui.toast.pairedFoldersOn', 'Paired folders: on'))
   else
     FToast.Show(T('ui.toast.pairedFoldersOff', 'Paired folders: off'));
@@ -12757,6 +12856,251 @@ begin
   SelectPanelTab(Ws.State.ActiveSide, Idx);
 end;
 
+function TDualPanelWindow.TabDestinations: TArray<string>;
+var
+  Ws: TDualPanelWorkspaceTab;
+  I: Integer;
+
+  procedure AddPanel(const Panel: TPanelState);
+  var
+    Tab: TTab;
+    Uri: string;
+  begin
+    for Tab in Panel.Tabs do
+    begin
+      Uri := Tab.CurrentURI;
+      if not CanSuggestDestination(FJobs.Kind, Uri) then
+        Continue;
+      Result := Result + [JobConfirmDestText(FJobs.Kind, Uri)];
+    end;
+  end;
+
+begin
+  Result := nil;
+  if not Assigned(FJobs) or not (FJobs.Kind in [pjkCopy, pjkMove]) then
+    Exit;
+  Ws := ActiveWorkspace;
+  if Ws.State.ActiveSide = psLeft then
+    AddPanel(Ws.State.RightPanel)
+  else
+    AddPanel(Ws.State.LeftPanel);
+  for I := 0 to High(FState.WorkspaceTabs) do
+  begin
+    Ws := FState.WorkspaceTabs[I];
+    if (I = FState.ActiveWorkspaceIndex) or (Ws.Kind <> wkPanels) then
+      Continue;
+    AddPanel(Ws.State.LeftPanel);
+    AddPanel(Ws.State.RightPanel);
+  end;
+end;
+
+procedure TDualPanelWindow.SetTabAppearance(AId: Cardinal; const AName: string; AColor: Integer);
+var
+  Ws: TDualPanelWorkspaceTab;
+  Panel: TPanelState;
+  Tab: TTab;
+begin
+  Ws := ActiveWorkspace;
+  Panel := ActivePanel(Ws);
+  Tab := ActiveTab(Panel);
+  if (Ws.Kind <> wkPanels) or (Tab.Id <> AId) then
+    Exit;
+  Tab.AliasName := Trim(AName);
+  Tab.ColorIndex := EnsureRange(AColor, 0, 6);
+  SetActiveTab(Panel, Tab);
+  SetActivePanel(Ws, Panel);
+  SaveActiveWorkspace(Ws);
+  NotifyChanged;
+end;
+
+procedure TDualPanelWindow.NamePanelTab;
+var
+  Ws: TDualPanelWorkspaceTab;
+  Tab: TTab;
+  Options: TInputDialogOptions;
+begin
+  Ws := ActiveWorkspace;
+  Tab := ActiveTab(ActivePanel(Ws));
+  Options := Default(TInputDialogOptions);
+  Options.FieldId := 'alias';
+  FDialog.Open(BuildInputDialog(T('ui.keymap.action.NamePanelTab', 'Rename panel tab...'),
+    Tab.AliasName, [T('ui.workspace.namePrompt', 'Name:')], Options),
+    procedure(const Cmd, Values: string)
+    var
+      Name: string;
+    begin
+      Name := FDialog.GetInputValue('alias');
+      FDialog.Close;
+      if DialogCmdIsAccept(Cmd) then
+        SetTabAppearance(Tab.Id, Name, Tab.ColorIndex);
+      NotifyChanged;
+    end);
+  NotifyChanged;
+end;
+
+procedure TDualPanelWindow.ResetPanelTabName;
+var
+  Ws: TDualPanelWorkspaceTab;
+  Tab: TTab;
+begin
+  Ws := ActiveWorkspace;
+  Tab := ActiveTab(ActivePanel(Ws));
+  SetTabAppearance(Tab.Id, '', Tab.ColorIndex);
+end;
+
+procedure TDualPanelWindow.ColorPanelTab;
+var
+  Ws: TDualPanelWorkspaceTab;
+  Tab: TTab;
+begin
+  Ws := ActiveWorkspace;
+  Tab := ActiveTab(ActivePanel(Ws));
+  FDialog.Open(BuildDropDownChoiceDialog(dclStacked,
+    T('ui.keymap.action.ColorPanelTab', 'Panel tab color...'), '', 'choice',
+    T('ui.tab.colors', 'Theme|Red|Amber|Green|Cyan|Blue|Purple').Split(['|']),
+    Tab.ColorIndex, 'OK', 'Cancel', ''),
+    procedure(const Cmd, Values: string)
+    var
+      Index: Integer;
+    begin
+      Index := FDialog.GetListSelectedIndex('choice');
+      FDialog.Close;
+      if DialogCmdIsAccept(Cmd) then
+        SetTabAppearance(Tab.Id, Tab.AliasName, Index);
+      NotifyChanged;
+    end);
+  NotifyChanged;
+end;
+
+procedure TDualPanelWindow.DuplicateTab;
+var
+  Ws: TDualPanelWorkspaceTab;
+  Panel: TPanelState;
+  Item: TClosedPanelTab;
+begin
+  Ws := ActiveWorkspace;
+  if Ws.Kind <> wkPanels then
+    Exit;
+  Item.Side := Ws.State.ActiveSide;
+  RememberCursorName(Item.Side);
+  Ws := ActiveWorkspace;
+  Panel := ActivePanel(Ws);
+  Item.Tab := ActiveTab(Panel);
+  Item.Position := Panel.ActiveTabIndex + 1;
+  InsertTabCopy(Ws.State, Item, FNextTabId);
+  Inc(FNextTabId);
+  SaveActiveWorkspace(Ws);
+  LoadSide(Item.Side);
+  Invalidate;
+end;
+
+procedure TDualPanelWindow.RestoreClosedTab(AIndex: Integer);
+var
+  Ws: TDualPanelWorkspaceTab;
+  Item: TClosedPanelTab;
+  Life: ILifeFlag;
+  Request, WorkspaceId: Cardinal;
+begin
+  Ws := ActiveWorkspace;
+  if Ws.Kind <> wkPanels then
+    Exit;
+  if (AIndex < 0) or (AIndex > High(Ws.State.ClosedTabs)) then
+  begin
+    FToast.Show(T('ui.toast.noClosedTabs', 'No recently closed tabs'));
+    Exit;
+  end;
+  Item := Ws.State.ClosedTabs[AIndex];
+  Inc(FRestoreRequest);
+  Request := FRestoreRequest;
+  WorkspaceId := Ws.Id;
+  Life := FLife;
+  FVfs.ExistsAsync(Item.Tab.CurrentURI, nil,
+    procedure(const Exists, IsDir: Boolean; const Err: TVfsError)
+    var
+      Current: TDualPanelWorkspaceTab;
+      Reason: string;
+    begin
+      if not Life.Alive or (Request <> FRestoreRequest) then
+        Exit;
+      Current := ActiveWorkspace;
+      if (Current.Id <> WorkspaceId) or (AIndex > High(Current.State.ClosedTabs)) or
+         (Current.State.ClosedTabs[AIndex].Tab.Id <> Item.Tab.Id) then
+        Exit;
+      if not PairFolderAvailable(Exists, IsDir, Err) then
+      begin
+        Reason := Err.Message;
+        if Reason = '' then
+          Reason := T('ui.toast.tabMissing', 'Folder unavailable');
+        FToast.Show(Reason + ' ' + Item.Tab.CurrentURI);
+        NotifyChanged;
+        Exit;
+      end;
+      RememberCursorName(Item.Side);
+      Current := ActiveWorkspace;
+      Delete(Current.State.ClosedTabs, AIndex, 1);
+      InsertTabCopy(Current.State, Item, FNextTabId);
+      Inc(FNextTabId);
+      SaveActiveWorkspace(Current);
+      LoadSide(Item.Side);
+      Invalidate;
+    end);
+end;
+
+procedure TDualPanelWindow.ReopenTab;
+begin
+  RestoreClosedTab(0);
+end;
+
+procedure TDualPanelWindow.ClearClosedTabs;
+var
+  Ws: TDualPanelWorkspaceTab;
+begin
+  Ws := ActiveWorkspace;
+  Inc(FRestoreRequest);
+  Ws.State.ClosedTabs := nil;
+  SaveActiveWorkspace(Ws);
+  FToast.Show(T('ui.toast.noClosedTabs', 'No recently closed tabs'));
+  NotifyChanged;
+end;
+
+procedure TDualPanelWindow.ClosedTabs;
+var
+  Ws: TDualPanelWorkspaceTab;
+  Items: TArray<string>;
+  I: Integer;
+begin
+  Ws := ActiveWorkspace;
+  if Length(Ws.State.ClosedTabs) = 0 then
+  begin
+    ReopenTab;
+    Exit;
+  end;
+  SetLength(Items, Length(Ws.State.ClosedTabs));
+  for I := 0 to High(Items) do
+  begin
+    if Ws.State.ClosedTabs[I].Side = psLeft then
+      Items[I] := '< '
+    else
+      Items[I] := '> ';
+    Items[I] := Items[I] + Ws.State.ClosedTabs[I].Tab.CurrentURI;
+  end;
+  FDialog.Open(BuildDropDownChoiceDialog(dclStacked,
+    T('ui.keymap.action.ClosedTabs', 'Recently closed tabs...'),
+    T('ui.keymap.action.ReopenTab', 'Reopen closed tab'), 'choice', Items, 0,
+    'OK', 'Cancel', ''),
+    procedure(const Cmd, Values: string)
+    var
+      Index: Integer;
+    begin
+      Index := FDialog.GetListSelectedIndex('choice');
+      FDialog.Close;
+      if DialogCmdIsAccept(Cmd) then
+        RestoreClosedTab(Index);
+      NotifyChanged;
+    end);
+  NotifyChanged;
+end;
+
 procedure TDualPanelWindow.NewPanelTab;
 begin
   NewPanelTabOnSide(ActiveWorkspace.State.ActiveSide);
@@ -12905,6 +13249,14 @@ begin
     Exit;
   if Panel.Tabs[AIndex].Locked then
     Exit;
+  RememberCursorName(ASide);
+  Ws := ActiveWorkspace;
+  if ASide = psLeft then
+    Panel := Ws.State.LeftPanel
+  else
+    Panel := Ws.State.RightPanel;
+  UnlinkTab(Ws.State, Panel.Tabs[AIndex].Pair.Number);
+  RememberClosedTab(Ws.State, ASide, Panel, AIndex);
   for I := AIndex to High(Panel.Tabs) - 1 do
     Panel.Tabs[I] := Panel.Tabs[I + 1];
   SetLength(Panel.Tabs, Length(Panel.Tabs) - 1);
@@ -14586,7 +14938,14 @@ begin
   Snap.FreeText := FFreeText;
   Snap.Path := TruncateStatusPath(Path);
 
-  Snap.PairedFolders := (Ws.Kind = wkPanels) and Ws.State.PairedFolders;
+  Snap.PairNumber := Tab.Pair.Number;
+  if Snap.PairNumber = 0 then
+    if Ws.State.ActiveSide = psLeft then
+      Snap.PairNumber := ActiveTab(Ws.State.RightPanel).Pair.Number
+    else
+      Snap.PairNumber := ActiveTab(Ws.State.LeftPanel).Pair.Number;
+  Snap.PairedFolders := (Ws.Kind = wkPanels) and (Snap.PairNumber > 0);
+  Snap.PairPaused := Tab.Pair.Paused or not ActivePair(Ws.State);
   if Ws.Kind = wkPanels then
   begin
     if Ws.State.ActiveSide = psLeft then
@@ -14859,7 +15218,7 @@ begin
 
   if AKind in [pjkDelete, pjkMove] then
     ReleaseShellDirs(Sources);
-  FJobs.BeginJob(Sources, DestURI, AKind, ADeleteToRecycleBin);
+  FJobs.BeginJob(Sources, DestURI, AKind, ADeleteToRecycleBin, HostActivePanelUri);
 end;
 
 procedure TDualPanelWindow.BeginDeleteCursor;
@@ -14880,11 +15239,11 @@ begin
   if (not HostTryGetCursorItem(Name, Uri, TargetUri, IsParent)) or IsParent or (Uri = '') then
     Exit;
   ReleaseShellDirs([Uri]);
-  FJobs.BeginJob([Uri], '', pjkDelete, True);
+  FJobs.BeginJob([Uri], '', pjkDelete, True, HostActivePanelUri);
 end;
 
 procedure TDualPanelWindow.BeginTransferJob(const ASources: TArray<string>;
-  const ADestDirURI: string; AKind: TPanelJobKind);
+  const ADestDirURI: string; AKind: TPanelJobKind; const AOrigin: string);
 begin
   if not CanBeginAnotherJob then
     Exit;
@@ -14896,7 +15255,7 @@ begin
     CloseDrivePopup;
   if AKind in [pjkDelete, pjkMove] then
     ReleaseShellDirs(ASources);
-  FJobs.BeginJob(ASources, ADestDirURI, AKind, True);
+  FJobs.BeginJob(ASources, ADestDirURI, AKind, True, AOrigin);
 end;
 
 procedure TDualPanelWindow.BeginPackZip;
@@ -16070,7 +16429,7 @@ begin
     Kind := pjkMove
   else
     Kind := pjkCopy;
-  BeginTransferJob(Uris, Dest, Kind);
+  BeginTransferJob(Uris, Dest, Kind, SourceUri);
   NotifyChanged;
 end;
 

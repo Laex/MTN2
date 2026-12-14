@@ -18,6 +18,7 @@ type
     [Test] procedure TestEllipsizeLeavesAsciiAlone;
     [Test] procedure TestRowNameFitsColumn;
     [Test] procedure TestCursorInfoLineFitsWidth;
+    [Test] procedure NamedTabKeepsCloseMarkInBounds;
     [Test] procedure TestWorkspaceTabHitTestUsesCells;
     [Test] [Category('WindowsOnly')] procedure TestPanelTabTitleFitsCells;
     [Test] [Category('WindowsOnly')] procedure TestPanelTabTitleKeepsAsManyFoldersAsFit;
@@ -106,6 +107,21 @@ begin
   Line := FormatPanelCursorInfoLine(Row, 40);
   Assert.AreEqual(40, TextDisplayWidth(Line));
   Assert.IsTrue(Line.EndsWith('2026-10-08'));
+end;
+
+procedure TTestWidePanelText.NamedTabKeepsCloseMarkInBounds;
+var
+  Tab: TTab;
+  Caption: string;
+begin
+  Tab := MakeTab(10, 'folder', 'file:///folder');
+  Tab.AliasName := 'Архив' + Repeated(cHan, 20);
+  Tab.Pair.Number := 2;
+  Tab.Locked := True;
+  Caption := PanelTabCaption(PanelTabTitle(Tab, 10), True);
+  Assert.IsTrue(Caption.Contains('#2 !'));
+  Assert.IsTrue(TextDisplayWidth(Caption) <= 16);
+  Assert.AreEqual(TextDisplayWidth(Caption) - 3, TabCaptionCloseCol(0, Caption, True, True));
 end;
 
 procedure TTestWidePanelText.TestWorkspaceTabHitTestUsesCells;

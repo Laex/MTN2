@@ -103,6 +103,8 @@ function PlatformListUncShares(const AServer: string;
   out ANames: TArray<string>; out ADenied: Boolean;
   out AErrorText: string): Boolean;
 
+function PlatformFindIdentity(const APath: string): string;
+
 implementation
 
 uses
@@ -277,6 +279,17 @@ begin
   else
     AError := TVfsError.Make(vecIOError, SysErrorMessage(Code), PathToFileUri(APath));
   Result := False;
+end;
+
+function PlatformFindIdentity(const APath: string): string;
+var
+  St: _stat;
+  P: UTF8String;
+begin
+  Result := '';
+  P := UTF8String(APath);
+  if (lstat(MarshaledAString(P), St) = 0) and (St.st_ino <> 0) then
+    Result := UIntToStr(UInt64(St.st_dev)) + '/' + UIntToStr(UInt64(St.st_ino));
 end;
 
 function PlatformIsSameFileObject(const AFirst, ASecond: string): Boolean;

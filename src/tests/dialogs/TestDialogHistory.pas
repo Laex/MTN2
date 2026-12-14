@@ -18,6 +18,8 @@ type
   public
     [SetupFixture] procedure SetupFixture;
     [TearDownFixture] procedure TearDownFixture;
+    [Test] procedure TabSuggestionsLeaveDefaultAndHistoryIntact;
+    [Test] procedure CopyTargetsKeepPathCaseAndTabOrder;
     [Test] procedure TestStore;
     [Test] procedure TestHost;
     [Test] procedure TestMaskFieldListOffersGroupsAndEditor;
@@ -228,6 +230,54 @@ procedure TTestDialogHistory.TearDownFixture;
 begin
   if TFile.Exists(Path) then
     TFile.Delete(Path);
+end;
+
+procedure TTestDialogHistory.TabSuggestionsLeaveDefaultAndHistoryIntact;
+var
+  Host: TDialogHost;
+begin
+  DialogHistoryUseFile(Path);
+  DialogHistoryAdd('copydest', 'recent');
+  Host := TDialogHost.Create(nil);
+  try
+    Host.OnDestinations :=
+      function: TArray<string>
+      begin
+        Result := ['opposite', 'workspace'];
+      end;
+    Host.Open(BuildCopyMoveDialog('Copy', 'To', 'default'), nil);
+    Assert.AreEqual('default', Host.GetInputValue('job_dest'));
+    Key(Host, vkDown, [ssCtrl]);
+    Assert.IsTrue(Host.DropDownOpen);
+    Key(Host, vkDelete);
+    Key(Host, vkDown);
+    Key(Host, vkReturn);
+    Assert.AreEqual('workspace', Host.GetInputValue('job_dest'));
+    Assert.AreEqual('recent', Joined(DialogHistoryItems('copydest')));
+  finally
+    Host.Free;
+    DialogHistoryRemove('copydest', 'recent');
+  end;
+end;
+
+procedure TTestDialogHistory.CopyTargetsKeepPathCaseAndTabOrder;
+var
+  Items: TArray<string>;
+  Count: Integer;
+begin
+  Items := MergeDestinations(['a', 'a' + PathDelim, 'sftp://server/Docs'],
+    ['a', 'sftp://server/docs', 'b'], Count);
+  Assert.AreEqual(2, Count);
+  Assert.AreEqual(4, Integer(Length(Items)));
+  Assert.AreEqual('a', Items[0]);
+  Assert.AreEqual('sftp://server/docs', Items[2]);
+  Assert.AreEqual('b', Items[3]);
+  Items := MergeDestinations(['Docs', 'docs'], nil, Count);
+  {$IFDEF MSWINDOWS}
+  Assert.AreEqual(1, Integer(Length(Items)));
+  {$ELSE}
+  Assert.AreEqual(2, Integer(Length(Items)));
+  {$ENDIF}
 end;
 
 procedure TTestDialogHistory.TestStore;
