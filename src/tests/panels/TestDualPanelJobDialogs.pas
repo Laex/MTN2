@@ -332,6 +332,11 @@ begin
   Assert.AreEqual(5, JobPackLevelFromIndex(-1), 'no pick -> Normal');
   Assert.AreEqual('.zip', JobPackArchiveExt(cPackTypeZip));
   Assert.AreEqual('.7z', JobPackArchiveExt(cPackType7z));
+  Assert.AreEqual('D:\out\custom.v2.7z',
+    JobPackPathForType('D:\out\custom.v2.ZIP', cPackType7z));
+  Assert.AreEqual('custom.v2.zip', JobPackPathForType('custom.v2.7z', cPackTypeZip));
+  Assert.AreEqual('custom.v2.7z', JobPackPathForType('custom.v2', cPackType7z));
+  Assert.AreEqual('', JobPackPathForType('', cPackTypeZip));
   Assert.AreEqual(cPackType7z, JobPackTypeFromPath('C:\x\A.7Z'));
   Assert.AreEqual(-1, JobPackTypeFromPath('C:\x\a.rar'));
   Assert.IsTrue(JobConfirmDestUri(pjkPack, 'C:\out\a.7z', 'file:///C:/dst/') =
@@ -368,12 +373,20 @@ begin
   Src[1] := PathToFileUri('C:\work\proj\b.txt');
   Assert.AreEqual('proj.zip', SuggestPackArchiveName(Src), 'name of the source folder');
   Assert.AreEqual('proj.7z', SuggestPackArchiveName(Src, cPackType7z), '7z extension');
+  Src[0] := PathToFileUri('C:\a.txt');
+  Src[1] := PathToFileUri('C:\b.txt');
+  Assert.AreEqual('C.zip', SuggestPackArchiveName(Src), 'drive root -> drive letter');
   SetLength(Src, 1);
   Src[0] := PathToFileUri('C:\work\proj\sub');
-  Assert.AreEqual('proj.zip', SuggestPackArchiveName(Src),
-    'a folder is named after the folder that holds it');
+  Assert.AreEqual('sub.zip', SuggestPackArchiveName(Src, cPackTypeZip, True));
+  Src[0] := PathToFileUri('C:\work\Project.v2');
+  Assert.AreEqual('Project.v2.7z', SuggestPackArchiveName(Src, cPackType7z, True));
+  Src[0] := PathToFileUri('C:\work\report.v2.docx');
+  Assert.AreEqual('report.v2.zip', SuggestPackArchiveName(Src));
+  Src[0] := PathToFileUri('C:\work\.gitignore');
+  Assert.AreEqual('.gitignore.zip', SuggestPackArchiveName(Src));
   Src[0] := PathToFileUri('C:\a.txt');
-  Assert.AreEqual('C.zip', SuggestPackArchiveName(Src), 'drive root -> drive letter');
+  Assert.AreEqual('a.zip', SuggestPackArchiveName(Src));
   Src[0] := 'sys://folders';
   Assert.AreEqual('archive.zip', SuggestPackArchiveName(Src), 'no local folder -> archive');
   SetLength(Src, 0);

@@ -87,6 +87,10 @@ function IsDevVersion(const AVersion: string): Boolean;
 /// whose version is above AFromVersion and not above AToVersion, in file order,
 /// each with its heading. '' when there is none (Unreleased never counts).</summary>
 function ChangelogSince(const AChangelog, AFromVersion, AToVersion: string): string;
+/// <summary>Save the current update notes beside the program or in the
+/// settings folder. Return the source log if neither location is writable.</summary>
+function SaveWhatsNew(const AAppDir, AConfigDir, ALocale, APrevious, ACurrent,
+  ATitle: string): string;
 
 /// <summary>Major.Minor.Release of AExeFile's version resource, plus .Build
 /// when it is not 0 ('' if none).</summary>
@@ -277,6 +281,50 @@ begin
   finally
     Kept.Free;
   end;
+end;
+
+function SaveWhatsNew(const AAppDir, AConfigDir, ALocale, APrevious, ACurrent,
+  ATitle: string): string;
+var
+  Source, Sections, Page: string;
+
+  function TrySave(const ADir: string): string;
+  begin
+    Result := '';
+    if ADir = '' then
+      Exit;
+    try
+      if not ForceDirectories(ADir) then
+        Exit;
+      Result := TPath.Combine(ADir, 'WHATS_NEW.md');
+      TFile.WriteAllText(Result, Page, TEncoding.UTF8);
+    except
+      on Exception do
+        Result := '';
+    end;
+  end;
+
+begin
+  Result := '';
+  Source := TPath.Combine(AAppDir, 'CHANGELOG.' + ALocale + '.md');
+  if SameText(ALocale, 'en') or not TFile.Exists(Source) then
+    Source := TPath.Combine(AAppDir, 'CHANGELOG.md');
+  if not TFile.Exists(Source) then
+    Exit;
+  try
+    Sections := ChangelogSince(TFile.ReadAllText(Source, TEncoding.UTF8), APrevious, ACurrent);
+  except
+    on Exception do
+      Exit;
+  end;
+  if Sections = '' then
+    Exit;
+  Page := '# ' + ATitle + sLineBreak + sLineBreak + Sections + sLineBreak;
+  Result := TrySave(AAppDir);
+  if Result = '' then
+    Result := TrySave(AConfigDir);
+  if Result = '' then
+    Result := Source;
 end;
 
 function FileVersionString(const AExeFile: string): string;

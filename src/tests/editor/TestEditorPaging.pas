@@ -14,6 +14,8 @@ type
   public
     [Test] procedure TestViewerThumbDrag;
     [Test] procedure TestEditorThumbDrag;
+    [Test] procedure ViewerWheelContinuesFromThumb;
+    [Test] procedure EditorWheelContinuesFromThumb;
     [Test] procedure TestViewerArrowRepeat;
     [Test] procedure TestEditorArrowRepeat;
     [Test] procedure TestPageDownKeepsTheCursorOnItsScreenRow;
@@ -168,6 +170,50 @@ begin
   K := AKey;
   Ch := #0;
   AView.HandleInput(K, [], Ch);
+end;
+
+procedure CheckWheelAfterDrag(AViewOnly: Boolean);
+var
+  Dir: string;
+  View: TEditorWindow;
+  X, LastTop, Top, Row, Col: Integer;
+begin
+  View := OpenLines(500, Dir, AViewOnly);
+  try
+    View.SetViewPos(0, 0, 0);
+    X := View.Area.Width - 2;
+    Assert.IsTrue(View.HandleMouseDown(X, 2, []));
+    Assert.IsTrue(View.HandleMouseMove(X, 8));
+    Assert.IsTrue(View.HandleMouseUp);
+    LastTop := TopLine(View);
+    Assert.IsTrue(LastTop > View.Area.Height, 'cursor is above the viewport');
+    Assert.IsTrue(View.HandleMouseWheel(-120));
+    View.GetViewPos(Top, Row, Col);
+    Assert.AreEqual(LastTop + 1, Top);
+    Assert.AreEqual(0, Row);
+    Assert.AreEqual(0, Col);
+    Assert.IsTrue(View.HandleMouseWheel(120));
+    View.GetViewPos(Top, Row, Col);
+    Assert.AreEqual(LastTop, Top);
+    Assert.AreEqual(0, Row);
+    PressPage(View, vkDown);
+    View.GetViewPos(Top, Row, Col);
+    Assert.AreEqual(1, Row, 'keyboard moves the cursor');
+    Assert.IsTrue(Top <= Row, 'keyboard brings the cursor into view');
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorPaging.ViewerWheelContinuesFromThumb;
+begin
+  CheckWheelAfterDrag(True);
+end;
+
+procedure TTestEditorPaging.EditorWheelContinuesFromThumb;
+begin
+  CheckWheelAfterDrag(False);
 end;
 
 procedure TTestEditorPaging.TestPageDownKeepsTheCursorOnItsScreenRow;

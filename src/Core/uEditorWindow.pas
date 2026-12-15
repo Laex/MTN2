@@ -581,6 +581,7 @@ type
     /// watcher) without firing OnCloseRequest. Open starts a new one.</summary>
     procedure CloseDocument;
     procedure ScrollLines(ADelta: Integer);
+    function HandleMouseWheel(AWheelDelta: Integer): Boolean;
     /// <summary>Scrolls by a navigation key (arrows, PgUp/PgDn, Home/End) without
     /// moving a cursor; False for any other key.</summary>
     function ScrollKey(AKey: Word; AShift: TShiftState): Boolean;
@@ -3983,6 +3984,13 @@ end;
 procedure TEditorWindow.ScrollLines(ADelta: Integer);
 begin
   ScrollBy(ADelta);
+end;
+
+function TEditorWindow.HandleMouseWheel(AWheelDelta: Integer): Boolean;
+begin
+  Result := not DialogOpen and (FSurfaceHandle = 0);
+  if Result and FDoc.Ready and not Searching and (AWheelDelta <> 0) then
+    ScrollLines(IfThen(AWheelDelta > 0, -1, 1));
 end;
 
 function TEditorWindow.ScrollKey(AKey: Word; AShift: TShiftState): Boolean;

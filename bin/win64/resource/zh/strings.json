@@ -1427,6 +1427,7 @@
     "update.installedDev": "MTN2 已更新到开发版 %s。",
     "update.openChangelog": "新功能",
     "update.whatsNewTitle": "MTN2 %s 的新功能",
+    "update.noChanges": "暂无更新说明。",
     "update.close": "关闭",
     "delete.promptOne": "删除项目\"%s\"?",
     "delete.promptMany": "删除所选的 %d 个项目?",

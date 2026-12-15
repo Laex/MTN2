@@ -1430,6 +1430,7 @@
     "update.installedDev": "MTN2 has been updated to development build %s.",
     "update.openChangelog": "What's new",
     "update.whatsNewTitle": "What's new in MTN2 %s",
+    "update.noChanges": "No change information is available.",
     "update.close": "Close",    "delete.promptOne": "Delete item \"%s\"?",
     "delete.promptMany": "Delete %d selected items?",
     "delete.okRecycle": "Recycle",

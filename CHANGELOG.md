@@ -6,6 +6,17 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.20 – 2026-12-15
+
+### Changed
+
+- After an update, MTN2 saves the latest changes in `WHATS_NEW.md` next to the executable or, if that folder is read-only, in the settings folder. The update dialog reports when no notes are available.
+- Pack (Shift+F1) suggests the file name without its last extension, the full folder name, or the parent folder name for multiple items. Switching between ZIP and 7z updates the extension in the name field immediately.
+
+### Fixed
+
+- In the viewer (F3) and editor (F4), the mouse wheel continues scrolling from the position reached by dragging the scrollbar without moving the text cursor.
+
 ## Dev v0.5.16.19 – 2026-12-15
 
 ### Fixed

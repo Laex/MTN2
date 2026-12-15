@@ -124,6 +124,7 @@ function JobNewNameTarget(const ADestText, ASourceUri: string; ASourceCount: Int
   out AError: string): string;
 /// <summary>The extension (with the dot) of an archive type of the Pack dialog.</summary>
 function JobPackArchiveExt(ATypeIdx: Integer): string;
+function JobPackPathForType(const APath: string; ATypeIdx: Integer): string;
 /// <summary>The 7-Zip level (-mx) of an item of the Pack dialog's compression
 /// list: Store, Fastest, Fast, Normal, Maximum, Ultra.</summary>
 function JobPackLevelFromIndex(AIdx: Integer): Integer;
@@ -152,10 +153,10 @@ function PasteWantsCopyInPlace(const ASourceUri, ADestDirUri: string): Boolean;
 /// <summary>The warning shown when the Copy / Move destination is the folder
 /// the sources are in.</summary>
 function JobSameFolderWarning: string;
-/// <summary>The default archive name: the name of the folder the sources are in
-/// ("archive" when that folder has no name), with the extension of ATypeIdx.</summary>
+/// <summary>Use the file stem or folder name for one item and the parent
+/// folder name for a selection of several items.</summary>
 function SuggestPackArchiveName(const ASources: TArray<string>;
-  ATypeIdx: Integer = cPackTypeZip): string;
+  ATypeIdx: Integer = cPackTypeZip; ASingleDirectory: Boolean = False): string;
 function SourcesContainArchive(const ASources: TArray<string>): Boolean;
 function UnpackSourcesAreValid(const ASources: TArray<string>;
   out AError: string): Boolean;
@@ -475,6 +476,19 @@ begin
     Result := '.zip';
 end;
 
+function JobPackPathForType(const APath: string; ATypeIdx: Integer): string;
+var
+  Ext: string;
+begin
+  Result := Trim(APath);
+  if Result = '' then
+    Exit;
+  Ext := ExtractFileExt(Result);
+  if SameText(Ext, '.zip') or SameText(Ext, '.7z') then
+    Result := ChangeFileExt(Result, '');
+  Result := Result + JobPackArchiveExt(ATypeIdx);
+end;
+
 function JobPackLevelFromIndex(AIdx: Integer): Integer;
 const
   Levels: array[0..5] of Integer = (0, 1, 3, 5, 7, 9);
@@ -764,7 +778,7 @@ begin
 end;
 
 function SuggestPackArchiveName(const ASources: TArray<string>;
-  ATypeIdx: Integer): string;
+  ATypeIdx: Integer; ASingleDirectory: Boolean): string;
 var
   Path, Dir, Name: string;
 begin
@@ -774,12 +788,22 @@ begin
     Path := FileUriToPath(ASources[0]);
     if Path <> '' then
     begin
-      Dir := ExtractFileDir(ExcludeTrailingPathDelimiter(Path));
-      Name := ExtractFileName(Dir);
-      if Name = '' then
-        // A drive root has no folder name: use the drive letter.
-        Name := StringReplace(StringReplace(Dir, ':', '', [rfReplaceAll]),
-          PathDelim, '', [rfReplaceAll]);
+      Path := ExcludeTrailingPathDelimiter(Path);
+      if Length(ASources) = 1 then
+      begin
+        Name := ExtractFileName(Path);
+        if not ASingleDirectory and (Length(ExtractFileExt(Name)) < Length(Name)) then
+          Name := ChangeFileExt(Name, '');
+      end
+      else
+      begin
+        Dir := ExtractFileDir(Path);
+        Name := ExtractFileName(Dir);
+        if Name = '' then
+          // A drive root has no folder name: use the drive letter.
+          Name := StringReplace(StringReplace(Dir, ':', '', [rfReplaceAll]),
+            PathDelim, '', [rfReplaceAll]);
+      end;
     end;
   end;
   if Name = '' then

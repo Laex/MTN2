@@ -1427,6 +1427,7 @@
     "update.installedDev": "MTN2 обновлён до dev-сборки %s.",
     "update.openChangelog": "Что нового",
     "update.whatsNewTitle": "Что нового в MTN2 %s",
+    "update.noChanges": "Сведения об изменениях отсутствуют.",
     "update.close": "Закрыть",    "delete.promptOne": "Удалить объект «%s»?",
     "delete.promptMany": "Удалить выбранные объекты (%d)?",
     "delete.okRecycle": "В корзину",

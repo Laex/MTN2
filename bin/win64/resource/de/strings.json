@@ -1428,6 +1428,7 @@
     "update.installedDev": "MTN2 wurde auf die Entwicklungsversion %s aktualisiert.",
     "update.openChangelog": "Was ist neu",
     "update.whatsNewTitle": "Was ist neu in MTN2 %s",
+    "update.noChanges": "Keine Informationen zu Änderungen verfügbar.",
     "update.close": "Schließen",
     "delete.promptOne": "Element \"%s\" löschen?",
     "delete.promptMany": "%d ausgewählte Elemente löschen?",

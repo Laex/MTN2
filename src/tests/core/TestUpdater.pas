@@ -17,6 +17,9 @@ type
     [TearDownFixture] procedure TearDownFixture;
     [Test] procedure TestVersions;
     [Test] procedure TestChangelogSince;
+    [Test] procedure WhatsNewReplacesPreviousNotes;
+    [Test] procedure WhatsNewFallsBackToSettings;
+    [Test] procedure WhatsNewRequiresMatchingChanges;
     [Test] procedure TestReleaseJson;
     [Test] procedure TestDevReleaseJson;
     [Test] procedure TestSha256;
@@ -565,6 +568,51 @@ end;
 procedure TTestUpdater.TestVersions;
 begin
   TestUpdater.TestVersions;
+end;
+
+procedure TTestUpdater.WhatsNewReplacesPreviousNotes;
+var
+  App, Notes, Log: string;
+begin
+  App := TPath.Combine(GTemp, 'notes');
+  Log := TPath.Combine(App, 'CHANGELOG.ru.md');
+  WriteText(TPath.Combine(App, 'CHANGELOG.md'), '## v1.0.1'#10'English');
+  WriteText(Log, '## v1.0.1'#10'First');
+  Notes := SaveWhatsNew(App, GTemp, 'ru', '1.0.0', '1.0.1', 'Title');
+  Assert.AreEqual(TPath.Combine(App, 'WHATS_NEW.md'), Notes);
+  Assert.IsTrue(ReadText(Notes).Contains('First'));
+  WriteText(Log, '## v1.0.2'#10'Second'#10'## v1.0.1'#10'First');
+  Assert.AreEqual(Notes, SaveWhatsNew(App, GTemp, 'ru', '1.0.1', '1.0.2', 'New title'));
+  Assert.IsTrue(ReadText(Notes).StartsWith('# New title'));
+  Assert.IsTrue(ReadText(Notes).Contains('Second'));
+  Assert.IsFalse(ReadText(Notes).Contains('First'));
+end;
+
+procedure TTestUpdater.WhatsNewFallsBackToSettings;
+var
+  App, Config, Notes, Log: string;
+begin
+  App := TPath.Combine(GTemp, 'blocked');
+  Config := TPath.Combine(GTemp, 'settings');
+  Log := TPath.Combine(App, 'CHANGELOG.md');
+  WriteText(Log, '## v1.0.1'#10'Changes');
+  // A directory at the target path blocks file creation even with elevated rights.
+  ForceDirectories(TPath.Combine(App, 'WHATS_NEW.md'));
+  Notes := SaveWhatsNew(App, Config, 'ru', '1.0.0', '1.0.1', 'Title');
+  Assert.AreEqual(TPath.Combine(Config, 'WHATS_NEW.md'), Notes);
+  Assert.IsTrue(ReadText(Notes).Contains('Changes'));
+  Assert.AreEqual(Log, SaveWhatsNew(App, App, 'en', '1.0.0', '1.0.1', 'Title'));
+end;
+
+procedure TTestUpdater.WhatsNewRequiresMatchingChanges;
+var
+  App: string;
+begin
+  App := TPath.Combine(GTemp, 'missing-notes');
+  WriteText(TPath.Combine(App, 'WHATS_NEW.md'), 'Previous');
+  Assert.AreEqual('', SaveWhatsNew(App, GTemp, 'en', '1.0.0', '1.0.1', 'Title'));
+  WriteText(TPath.Combine(App, 'CHANGELOG.md'), '## v1.0.0'#10'Old');
+  Assert.AreEqual('', SaveWhatsNew(App, GTemp, 'en', '1.0.0', '1.0.1', 'Title'));
 end;
 
 procedure TTestUpdater.TestChangelogSince;

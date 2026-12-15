@@ -20,6 +20,7 @@ type
     [SetupFixture] procedure SetupFixture;
     [TearDownFixture] procedure TearDownFixture;
     [Test] procedure TestSampleTrim;
+    [Test] procedure DeletedFileReportsOpenError;
     [Test] procedure TestStreamingBasics;
     [Test] procedure TestFirstLinesShownWhileIndexing;
     [Test] procedure TestLoadShowsFileSize;
@@ -896,6 +897,26 @@ procedure TTestStreamingViewer.TearDownFixture;
 begin
   if TDirectory.Exists(GTempDir) then
     TDirectory.Delete(GTempDir, True);
+end;
+
+procedure TTestStreamingViewer.DeletedFileReportsOpenError;
+var
+  Path, URI: string;
+  Doc: TEditorDoc;
+begin
+  Path := TempPath('WHATS_NEW.md');
+  TFile.WriteAllText(Path, '# Changes');
+  URI := PathToFileUri(Path);
+  Doc := TEditorDoc.Create;
+  try
+    TFile.Delete(Path);
+    Doc.OpenAsync(URI, False);
+    Assert.IsTrue(WaitDoc(Doc), 'viewer open timed out');
+    Assert.IsFalse(Doc.Ready, 'missing file opened as an empty document');
+    Assert.IsTrue(Trim(Doc.Error) <> '', 'viewer needs a visible error');
+  finally
+    Doc.Free;
+  end;
 end;
 
 procedure TTestStreamingViewer.TestSampleTrim;

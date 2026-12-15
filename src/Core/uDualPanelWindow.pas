@@ -1692,9 +1692,8 @@ type
     /// unconditionally from FormPaint, so Host must gate it here rather
     /// than the overlay renderer guessing what's currently on screen.</summary>
     function QuickViewVisible: Boolean;
-    /// <summary>Mouse wheel over the text Quick View scrolls the preview
-    /// instead of moving the active panel's cursor. ALocalCol/Row: cell
-    /// under the mouse in this window. False if the wheel is not over it.</summary>
+    /// <summary>Route the wheel to the document or overlay before the host
+    /// translates unhandled wheel events into arrow keys.</summary>
     function HandleMouseWheelAt(ALocalCol, ALocalRow, AWheelDelta: Integer): Boolean;
     /// <summary>True while the active Dual Panel document tab is a Markdown
     /// Viewer with an image Overlay in the viewport. Host FormPaint uses
@@ -3183,7 +3182,12 @@ end;
 procedure TDualPanelWindow.HostDialogValueChanged(const AControlId: string);
 begin
   if (FDialogKind = hdkJobConfirm) and SameText(AControlId, 'pack_type') then
+  begin
+    if not FPackIntoOpenArchive then
+      FDialog.SetInputValue('job_dest', JobPackPathForType(
+        FDialog.GetInputValue('job_dest'), FDialog.GetListSelectedIndex('pack_type')));
     UpdatePackDialogFields;
+  end;
   if (FDialogKind = hdkJobList) and SameText(AControlId, 'after_queue') and
      Assigned(FJobs) then
     FJobs.AfterQueue := QueueActionFromIndex(FDialog.GetListSelectedIndex(AControlId));
@@ -10069,6 +10073,7 @@ end;
 function TDualPanelWindow.HandleMouseWheelAt(ALocalCol, ALocalRow,
   AWheelDelta: Integer): Boolean;
 var
+  Doc: TEditorWindow;
   Side: TPanelSide;
   Bounds: TRectI;
 begin
@@ -10078,6 +10083,13 @@ begin
     Exit(FDiffView.HandleMouseWheel(AWheelDelta));
   if Assigned(FTopMenu) and FTopMenu.HandleMouseWheel(AWheelDelta) then
     Exit(True);
+  if ActiveWorkspace.Kind = wkDocument then
+  begin
+    if HasOpenDialog or TopMenuOpen or HelpVisible then
+      Exit(False);
+    Doc := ActiveDocument;
+    Exit(Assigned(Doc) and Doc.HandleMouseWheel(AWheelDelta));
+  end;
   // Quick View is always the side opposite the active one.
   Side := OppositeSide(ActiveWorkspace.State.ActiveSide);
   if Side = psLeft then
@@ -15427,6 +15439,8 @@ end;
 procedure TDualPanelWindow.BeginPackZip;
 var
   Ws: TDualPanelWorkspaceTab;
+  Row: TPanelRow;
+  SingleDirectory: Boolean;
   DestSide: TPanelSide;
   Sources: TArray<string>;
   DestURI, DestDir, DestZip: string;
@@ -15463,8 +15477,16 @@ begin
   else
   begin
     DestDir := FileUriToPath(DestURI);
+    SingleDirectory := False;
+    if Length(Sources) = 1 then
+      for Row in RowsForSide(Ws.State.ActiveSide) do
+        if Row.URI = Sources[0] then
+        begin
+          SingleDirectory := Row.IsDirectory;
+          Break;
+        end;
     DestZip := TPath.Combine(DestDir,
-      SuggestPackArchiveName(Sources, FJobDialogs.LastPackType));
+      SuggestPackArchiveName(Sources, FJobDialogs.LastPackType, SingleDirectory));
     FJobs.BeginJob(Sources, PathToFileUri(DestZip), pjkPack, True);
   end;
 end;

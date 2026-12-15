@@ -86,9 +86,7 @@ type
     /// version with a button that opens what changed since the previous run
     /// (the newer sections of the changelog) in the viewer.</summary>
     procedure AnnounceUpdate;
-    /// <summary>The file the viewer opens for the update announcement: a page
-    /// with the changelog sections since APrevious, or the whole changelog when
-    /// none can be told apart. '' when there is no changelog.</summary>
+    /// <summary>Save the update notes even when the announcement is dismissed.</summary>
     function WhatsNewFile(const APrevious: string): string;
   public
     constructor Create(const AHost: TUpdateHost);
@@ -108,7 +106,7 @@ implementation
 
 uses
   System.IOUtils, System.JSON,
-  uPlatformInfo, uShellAssoc, uStrings, uNotice;
+  uPlatformInfo, uShellAssoc, uStrings, uNotice, uConfigLocation;
 
 const
   /// <summary>The "checking for updates" toast stays up longer than a
@@ -295,32 +293,18 @@ end;
 
 function TUpdateController.WhatsNewFile(const APrevious: string): string;
 var
-  Source, Sections: string;
+  ConfigDir: string;
 begin
-  // CHANGELOG.md is English; a translation sits next to it as CHANGELOG.<language>.md.
-  Source := TPath.Combine(AppDir, 'CHANGELOG.' + CurrentLocale + '.md');
-  if SameText(CurrentLocale, 'en') or not TFile.Exists(Source) then
-    Source := TPath.Combine(AppDir, 'CHANGELOG.md');
-  if not TFile.Exists(Source) then
-    Exit('');
-  Result := Source;
-  try
-    Sections := ChangelogSince(TFile.ReadAllText(Source, TEncoding.UTF8), APrevious, FCurrent);
-    if Sections = '' then
-      Exit;
-    Result := TPath.Combine(TPath.GetTempPath, 'mtn2-whats-new.md');
-    TFile.WriteAllText(Result,
-      '# ' + T('ui.update.whatsNewTitle', 'What''s new in MTN2 %s', [FCurrent]) +
-      sLineBreak + sLineBreak + Sections + sLineBreak, TEncoding.UTF8);
-  except
-    on Exception do
-      Result := Source;
-  end;
+  ConfigDir := GetConfigDirectory;
+  if SameFileName(ExcludeTrailingPathDelimiter(ConfigDir), ExcludeTrailingPathDelimiter(AppDir)) then
+    ConfigDir := StandardConfigDirectory;
+  Result := SaveWhatsNew(AppDir, ConfigDir, CurrentLocale, APrevious, FCurrent,
+    T('ui.update.whatsNewTitle', 'What''s new in MTN2 %s', [FCurrent]));
 end;
 
 procedure TUpdateController.AnnounceUpdate;
 var
-  Changelog, Installed, Previous: string;
+  Changelog, Installed, Previous, Unavailable: string;
   Updated: Boolean;
 begin
   if (FCurrent = '') or (FSettings.LastRunVersion = FCurrent) then
@@ -339,20 +323,27 @@ begin
   if not Updated then
     Exit;
   Changelog := WhatsNewFile(Previous);
+  Unavailable := T('ui.update.noChanges', 'No change information is available.');
   if IsDevVersion(FCurrent) then
     Installed := T('ui.update.installedDev',
       'MTN2 has been updated to development build %s.', [FCurrent])
   else
     Installed := T('ui.update.installed', 'MTN2 has been updated to version %s.', [FCurrent]);
-  if Assigned(FHost.OpenFile) and (Changelog <> '') then
+  if Changelog = '' then
+    ShowMessageDlg(Installed, Unavailable, False)
+  else if Assigned(FHost.OpenFile) then
     Show(BuildUpdateMessageDialog(
       Installed, '',
       T('ui.update.openChangelog', 'What''s new'), True,
       T('ui.update.close', 'Close')),
       procedure(ACmd, AValues: string)
       begin
-        if SameText(ACmd, cDlgCmdOk) then
-          FHost.OpenFile(Changelog);
+        if not SameText(ACmd, cDlgCmdOk) then
+          Exit;
+        if TFile.Exists(Changelog) then
+          FHost.OpenFile(Changelog)
+        else
+          ShowMessageDlg(Unavailable, '', False);
       end)
   else
     Show(BuildUpdateMessageDialog(Installed, '', '', False), nil);
