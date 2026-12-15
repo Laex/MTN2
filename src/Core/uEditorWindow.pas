@@ -211,6 +211,7 @@ type
     FFollow: Boolean;
     FFollowLines: Integer;
     FPositionRestored: Boolean;
+    FPositionPendingIndex: Boolean;
     FOnCloseRequest: TNotifyEvent;
     FOnContentChanged: TNotifyEvent;
     FDialogs: TEditorDialogController;
@@ -1159,6 +1160,17 @@ begin
     if (not FDoc.Binary) and FViewOnly and IsMarkdownFile then
       FMarkdownMode := True;
     ApplyPendingLinkPlace;
+  end
+  else if FDoc.Ready and FPositionPendingIndex and not FDoc.Indexing then
+  begin
+    FPositionPendingIndex := False;
+    // Keep any navigation made while the index was being built.
+    if (FTopLine = 0) and (FTopSubRow = 0) and (FLeftCol = 0) and
+       (FCursorRow = 0) and (FCursorCol = 0) and not HasSelection then
+    begin
+      RestoreSavedPosition;
+      JustRestored := True;
+    end;
   end;
   // The editor's own edits (SetLine / InsertLine / DeleteLine inside a
   // command) fire this too, halfway through: the line is already changed but
@@ -1251,6 +1263,7 @@ begin
   // Applied once the async load reaches Ready (DocChanged) - the document
   // has no lines/bytes to clamp against before then.
   FPositionRestored := False;
+  FPositionPendingIndex := False;
   ClearSelection;
   FConfirm := ecNone;
   if Assigned(FDialog) then
@@ -1467,6 +1480,17 @@ begin
     Exit;
   if FViewOnly and (Pos.WordWrap <> fwwKeep) then
     FWordWrap := Pos.WordWrap = fwwOn;
+  if FDoc.Indexing and ((Pos.TopLine >= FDoc.LineCount) or
+     (Pos.CursorRow >= FDoc.LineCount)) then
+  begin
+    FPositionPendingIndex := True;
+    Exit;
+  end;
+  // Saved text positions use source lines even when wrapping is enabled.
+  if FHexMode then
+    Pos.CheckRows(HexRowCount)
+  else
+    Pos.CheckRows(FDoc.LineCount);
   FTopLine := Pos.TopLine;
   FTopSubRow := 0;
   FLeftCol := Pos.LeftCol;

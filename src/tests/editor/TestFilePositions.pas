@@ -14,6 +14,8 @@ type
   TTestFilePositions = class
   public
     [Test] procedure TestWordWrapKept;
+    [Test] procedure TestShortenedFileStartsAtTop;
+    [Test] procedure TestMissingSelectionAnchorKeepsView;
   end;
 
 implementation
@@ -25,6 +27,45 @@ uses
 const
   cUri = 'file:///Z:/mtn2-test/wrapped-notes.txt';
   cOther = 'file:///Z:/mtn2-test/never-opened.txt';
+
+procedure TTestFilePositions.TestShortenedFileStartsAtTop;
+var
+  Pos: TFilePosition;
+begin
+  Pos := Default(TFilePosition);
+  Pos.TopLine := 5;
+  Pos.LeftCol := 12;
+  Pos.CursorRow := 2;
+  Pos.CursorCol := 15;
+  Pos.HasSelection := True;
+  Pos.WordWrap := fwwOn;
+  Pos.CheckRows(5);
+  Assert.IsTrue((Pos.TopLine = 0) and (Pos.LeftCol = 0));
+  Assert.IsTrue((Pos.CursorRow = 0) and (Pos.CursorCol = 0));
+  Assert.IsFalse(Pos.HasSelection);
+  Assert.IsTrue(Pos.WordWrap = fwwOn);
+
+  Pos.TopLine := 1;
+  Pos.CursorRow := 5;
+  Pos.CheckRows(5);
+  Assert.IsTrue((Pos.TopLine = 0) and (Pos.CursorRow = 0));
+end;
+
+procedure TTestFilePositions.TestMissingSelectionAnchorKeepsView;
+var
+  Pos: TFilePosition;
+begin
+  Pos := Default(TFilePosition);
+  Pos.TopLine := 2;
+  Pos.CursorRow := 4;
+  Pos.HasSelection := True;
+  Pos.SelAnchorRow := 5;
+  Pos.CheckRows(6);
+  Assert.IsTrue(Pos.HasSelection);
+  Pos.CheckRows(5);
+  Assert.IsFalse(Pos.HasSelection);
+  Assert.IsTrue((Pos.TopLine = 2) and (Pos.CursorRow = 4));
+end;
 
 procedure TTestFilePositions.TestWordWrapKept;
 var

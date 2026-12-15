@@ -27,6 +27,7 @@ type
     SelAnchorRow: Integer;
     SelAnchorCol: Integer;
     WordWrap: TFileWordWrap;
+    procedure CheckRows(ARowCount: Integer);
   end;
 
 /// <summary>F3/F4: remembers top-left scroll, cursor, and (if any) selection.</summary>
@@ -56,6 +57,21 @@ type
 var
   GLoaded: Boolean = False;
   GEntries: TList<TPosEntry>; // most-recently-touched last; linear scan is fine at this size
+
+procedure TFilePosition.CheckRows(ARowCount: Integer);
+begin
+  if (TopLine < 0) or (TopLine >= ARowCount) or
+     (CursorRow < 0) or (CursorRow >= ARowCount) then
+  begin
+    TopLine := 0;
+    LeftCol := 0;
+    CursorRow := 0;
+    CursorCol := 0;
+    HasSelection := False;
+  end
+  else if (SelAnchorRow < 0) or (SelAnchorRow >= ARowCount) then
+    HasSelection := False;
+end;
 
 procedure EnsureLoaded;
 var

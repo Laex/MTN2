@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.19 – 2026-12-15
+
+### Fixed
+
+- The viewer (F3) and editor (F4) reopen a shortened file at the start if the saved position is past the end, preventing a blank screen.
+
 ## Dev v0.5.16.18 – 2026-12-15
 
 ### Fixed
