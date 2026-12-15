@@ -6,41 +6,36 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
-## Dev v0.5.16.21 – 2026-12-15
+## v0.6.0 – 2026-12-15
+
+### New
+
+- The Git plugin's status line starts with a clickable `?` badge that opens its help, including explanations of the status counters.
+- Navigating to a UNC host (`\\hostname` or `cd \\hostname` in the command line) on Windows now lists the disk shares exported by that server. Stepping up from a share root (`\\hostname\share`) returns to the server's share list.
 
 ### Changed
 
 - F7 and Shift+F4 now suggest the last name from each dialog’s own history, or leave the field blank if the history is empty. The Initial name setting under Behavior also offers a blank field, the name under the cursor (blank on `..`), or the standard `New folder` and `new.txt`.
-
-## Dev v0.5.16.20 – 2026-12-15
-
-### Changed
-
 - After an update, MTN2 saves the latest changes in `WHATS_NEW.md` next to the executable or, if that folder is read-only, in the settings folder. The update dialog reports when no notes are available.
 - Pack (Shift+F1) suggests the file name without its last extension, the full folder name, or the parent folder name for multiple items. Switching between ZIP and 7z updates the extension in the name field immediately.
+- File search has Text and Hex tabs. The Hex tab converts text to bytes and displays the decoded text for valid UTF-8 bytes. Scope options and filter presets are grouped, presets retain the search mode, and the background action is labeled Find in background.
+- Clicking a checkbox in the Plugins list toggles the corresponding plugin. Changes still apply after OK.
+- Network connection settings show library and password storage information in two lines above the action buttons.
+- Standard dialogs are used for Folder Map, PDF, DocView, Everything, and Ripgrep settings, Lua macro prompts and import/export, file descriptions, and the Notes and JSON viewer demos. They also cover Everything search, temporary-panel commands, Git branch selection, network addresses and masked credential prompts, SSH host key confirmation, checksum and damaged archive reports, Safe Delete warnings, and file split and combine with input history and validation messages. Bridge notices and consent prompts use standard layouts too. Consent prompts open with **Do not allow** focused, so pressing Enter immediately declines the request.
+- F5 copy and F6 cross-drive move now preserve file and folder timestamps by default.
 
 ### Fixed
 
 - In the viewer (F3) and editor (F4), the mouse wheel continues scrolling from the position reached by dragging the scrollbar without moving the text cursor.
-
-## Dev v0.5.16.19 – 2026-12-15
-
-### Fixed
-
 - The viewer (F3) and editor (F4) reopen a shortened file at the start if the saved position is past the end, preventing a blank screen.
-
-## Dev v0.5.16.18 – 2026-12-15
-
-### Fixed
-
 - In the viewer (F3) and editor (F4), dragging the scrollbar thumb scrolls the file, and holding either arrow scrolls continuously.
-
-## Dev v0.5.16.17 – 2026-12-15
-
-### Fixed
-
 - ZIP extraction shows progress for each file. Only entries with unsupported compression methods such as LZMA go to the 7-Zip plugin when it is enabled.
 - Paired panels stay aligned on return from a folder missing on the other side. Going above the starting root pauses the link.
+- Restored tabs for disabled plugins return to the previous folder. Panels show the plugin's explanation when a device or folder is missing.
+- Tab inserts a tab character in the editor. The editor and viewer display tabs at regular stops. Tab width defaults to 8 cells and can be changed in Interface settings under Editor.
+- The Git help chip responds to clicks when both the status line and the window title bar are hidden.
+- Scrollbars in file panels, dialog lists, and dropdowns support arrow clicks, page scrolling by clicking the track, and thumb dragging.
+- In Hex search, typing over either digit of a byte replaces that digit without moving the following bytes.
 
 ### Added
 
@@ -52,68 +47,8 @@ This file describes what changes for the user from version to version: new featu
 - Ctrl+Shift+T reopens a closed panel tab. The Commands menu offers the last 20 closed tabs per workspace, clears the list or duplicates the current tab with its history and selection.
 - The F5/F6 destination list shows folders from the opposite panel and other workspaces before recent destinations.
 - With the 7-Zip plugin enabled, Shift+F2 unpacks 7z, RAR, TAR and other formats supported by 7-Zip into the opposite panel. Each archive gets a folder named after it.
-
-## Dev v0.5.16.15 – 2026-12-12
-
-### Added
-
 - The editor can insert spaces up to the next tab stop when Tab is pressed. The option is off by default and leaves existing tabs intact.
-
-## Dev v0.5.16.14 – 2026-12-12
-
-### Fixed
-
-- Restored tabs for disabled plugins return to the previous folder. Panels show the plugin's explanation when a device or folder is missing.
-
-## Dev v0.5.16.12 – 2026-12-12
-
-### Added
-
 - On Windows, **Portable devices (MTP)** in the drive menu (Alt+F1 or Alt+F2) opens phone storage and copies files over USB without adb or USB debugging. New Windows profiles enable MTP by default. **Android (ADB)** remains available in plugin settings.
-
-## Dev v0.5.16.11 – 2026-12-12
-
-### Fixed
-
-- Tab inserts a tab character in the editor. The editor and viewer display tabs at regular stops. Tab width defaults to 8 cells and can be changed in Interface settings under Editor.
-
-## Dev v0.5.16.10 – 2026-12-12
-
-### Fixed
-
-- The Git help chip responds to clicks when both the status line and the window title bar are hidden.
-
-## Dev v0.5.16.9 – 2026-12-11
-
-### Changed
-
-- File search has Text and Hex tabs. The Hex tab converts text to bytes and displays the decoded text for valid UTF-8 bytes. Scope options and filter presets are grouped, presets retain the search mode, and the background action is labeled Find in background.
-- Clicking a checkbox in the Plugins list toggles the corresponding plugin. Changes still apply after OK.
-- Network connection settings show library and password storage information in two lines above the action buttons.
-- Standard dialogs are used for Folder Map, PDF, DocView, Everything, and Ripgrep settings, Lua macro prompts and import/export, file descriptions, and the Notes and JSON viewer demos. They also cover Everything search, temporary-panel commands, Git branch selection, network addresses and masked credential prompts, SSH host key confirmation, checksum and damaged archive reports, Safe Delete warnings, and file split and combine with input history and validation messages. Bridge notices and consent prompts use standard layouts too. Consent prompts open with **Do not allow** focused, so pressing Enter immediately declines the request.
-
-### Fixed
-
-- Scrollbars in file panels, dialog lists, and dropdowns support arrow clicks, page scrolling by clicking the track, and thumb dragging.
-- In Hex search, typing over either digit of a byte replaces that digit without moving the following bytes.
-
-## Dev v0.5.16.5 – 2026-12-10
-
-### New
-
-- The Git plugin's status line starts with a clickable `?` badge that opens its help, including explanations of the status counters.
-
-## Dev v0.5.16.4 – 2026-12-10
-
-### Changed
-
-- F5 copy and F6 cross-drive move now preserve file and folder timestamps by default.
-
-## Dev v0.5.16.1 – 2026-12-09
-
-### New
-
-- Navigating to a UNC host (`\\hostname` or `cd \\hostname` in the command line) on Windows now lists the disk shares exported by that server. Stepping up from a share root (`\\hostname\share`) returns to the server's share list.
 
 ## v0.5.16 – 2026-12-09
 
