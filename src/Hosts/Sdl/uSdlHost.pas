@@ -661,7 +661,7 @@ begin
       Exit(1);
     end;
     if not AOptions.NewWindow then
-      InstanceStartListening('sdl',
+      InstanceStartListening('sdl' + ProfileInstanceSuffix,
         procedure(APath: string)
         begin
           Host.OpenRequested(APath);

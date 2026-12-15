@@ -53,7 +53,7 @@ implementation
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.Zip, System.ZLib, System.DateUtils,
   System.Generics.Collections, System.Generics.Defaults, uPlatformInfo,
-  uZipArchiveCache, uZipNames, uVfsUtils, uPlatformFileOps;
+  uZipArchiveCache, uZipNames, uVfsUtils, uPlatformFileOps, uVfsRegistry, uVfsCdeclAdapter;
 
 { TZipLayer / TVfsEntryComparer live in uZipArchiveCache (single ownership). }
 
@@ -1893,7 +1893,17 @@ begin
   Complete := False;
   Crc := crc32(0, nil, 0);
   try
-    AZip.Read(AIndex, Local, LH);
+    try
+      AZip.Read(AIndex, Local, LH);
+    except
+      on E: EZipException do
+      begin
+        if AZip.FileInfo[AIndex].CompressionMethod in [Ord(zcStored), Ord(zcDeflate)] then
+          raise;
+        AError := TVfsError.Make(vecNotSupported, E.Message, ADestPath);
+        Exit;
+      end;
+    end;
     try
       try
         OutFS := TFileStream.Create(WinApiPath(Part), fmCreate);
@@ -2100,6 +2110,29 @@ begin
   end;
 end;
 
+function ZipEntryWorker(const AURI: string; out ARoot: string): IVfsWorkerCopy;
+var
+  Base, Root: string;
+  Segments: TArray<string>;
+  Worker: IVfsWorkerCopy;
+begin
+  Result := nil;
+  if not SplitArchiveUri(AURI, Base, Segments) or (Length(Segments) <> 1) then
+    Exit;
+  Root := PathToSevenZipRootUri(FileUriToPath(Base));
+  // Plugin loading belongs to the main thread. Resolve once per extraction.
+  TThread.Synchronize(nil,
+    procedure
+    var
+      Backend: IVirtualFileSystem;
+    begin
+      if GlobalVfsRegistry.TryResolve(Root, Backend) and GlobalVfsRegistry.IsPluginOwned(Root) then
+        Supports(Backend, IVfsWorkerCopy, Worker);
+    end);
+  ARoot := Root;
+  Result := Worker;
+end;
+
 // Extracts the collected entries one by one, reporting progress per entry.
 // A file already there follows the job's choice, as in a copy between folders.
 procedure RunExtractJobs(AZip: TZipFile; AJobs: TList<TPair<Integer, string>>;
@@ -2113,7 +2146,11 @@ var
   Overwrite, Append, Single: Boolean;
   Conflict: TVfsError;
   Written: TDictionary<string, Boolean>;
-  Key: string;
+  Key, PluginRoot, EntryURI: string;
+  Worker: IVfsWorkerCopy;
+  PluginMethods: TArray<Word>;
+  Method: Word;
+  UsePlugin: Boolean;
 begin
   if ATotal <= 0 then
     ATotal := 1;
@@ -2144,7 +2181,7 @@ begin
         Continue;
       end;
       if not Overwrite then
-        AskFileConflict(AFromURI + '/' + AZip.FileNames[Pair.Key], Dest, ACancel,
+        AskFileConflict(AFromURI + '/' + AZip.FileName[Pair.Key], Dest, ACancel,
           Overwrite, Append, Conflict);
       if Conflict.Code = vecCancelled then
       begin
@@ -2165,7 +2202,29 @@ begin
       end
       else
       begin
-        ExtractEntryToFile(AZip, Pair.Key, Dest, ACancel, AErr);
+        Method := AZip.FileInfo[Pair.Key].CompressionMethod;
+        UsePlugin := TArray.IndexOf<Word>(PluginMethods, Method) >= 0;
+        if not UsePlugin then
+        begin
+          ExtractEntryToFile(AZip, Pair.Key, Dest, ACancel, AErr);
+          if AErr.Code = vecNotSupported then
+          begin
+            if not Assigned(Worker) then
+              Worker := ZipEntryWorker(AFromURI, PluginRoot);
+            if not Assigned(Worker) then
+              Break;
+            PluginMethods := PluginMethods + [Method];
+            UsePlugin := True;
+          end;
+        end;
+        if UsePlugin then
+        begin
+          EntryURI := JoinVfsUri(PluginRoot, NormZipName(AZip.FileName[Pair.Key]));
+          if JobCancelRequested(ACancel) then
+            AErr := TVfsError.Make(vecCancelled, 'Cancelled', EntryURI)
+          else
+            AErr := Worker.CopyOnWorker(EntryURI, PathToFileUri(Dest), Overwrite);
+        end;
         if AErr.Code <> vecOk then
           Break;
         Written.AddOrSetValue(Key, True);

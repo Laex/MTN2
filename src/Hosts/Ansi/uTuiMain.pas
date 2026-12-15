@@ -51,6 +51,11 @@ begin
   I := 1;
   while I <= ParamCount do
   begin
+    if ProfileArgument(I) then
+    begin
+      Inc(I);
+      Continue;
+    end;
     Arg := ParamStr(I);
     if (Arg = '--version') or (Arg = '-v') then
       Result.ShowVersion := True
@@ -87,6 +92,8 @@ procedure ShowUsage;
 begin
   WriteLine('Usage: mtn2-tui [options] [path ...]');
   WriteLine('  path           a folder opens in a new tab; a file opens its folder with the cursor on it');
+  WriteLine('  --profile NAME [--clone-from NAME] [--save-profile]  create or select settings');
+  WriteLine('  --reset-profile   clear the saved profile selection');
   WriteLine('  --view FILE    open the file in the viewer');
   WriteLine('  --edit FILE    open the file in the editor (-e FILE)');
   WriteLine('  --update [CH]  download and install the latest version, CH is stable or nightly (kept for next time)');
@@ -390,6 +397,11 @@ begin
     begin
       Result := T('ui.about.engine.tui', 'Graphics Engine: text terminal');
     end;
+  if ProfileError <> '' then
+  begin
+    WriteLine(ProfileError);
+    Exit(2);
+  end;
   Opts := ParseOptions;
   if Opts.ShowHelp then
   begin

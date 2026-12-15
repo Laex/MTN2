@@ -58,6 +58,8 @@ type
   end;
 
   TTab = record
+    TreePath: string;
+    TreeBranches: TArray<string>;
     Pair: TTabPair;
     AliasName: string;
     ColorIndex: Integer;

@@ -27,6 +27,7 @@ type
   [TestFixture]
   TTestFolderTree = class
   public
+    [Test] procedure RestoreExpandedFolders;
     [Test] [Category('WindowsOnly')] procedure TestOpenAt;
     [Test] [Category('WindowsOnly')] procedure TestLines;
     [Test] [Category('WindowsOnly')] procedure TestStepInOut;
@@ -79,6 +80,57 @@ begin
   Result := '';
   for I := 0 to ATree.Count - 1 do
     Result := Result + ATree.Node(I).Name + ';';
+end;
+
+procedure TTestFolderTree.RestoreExpandedFolders;
+var
+  Tree: TFolderTree;
+  Root, First, Second: string;
+  Saved: TArray<string>;
+begin
+  {$IFDEF MSWINDOWS}
+  Root := 'C:\';
+  First := 'Apps';
+  Second := 'Users';
+  Tree := TFolderTree.Create(FakeList);
+  {$ELSE}
+  Root := '/';
+  First := 'Docs';
+  Second := 'docs';
+  Tree := TFolderTree.Create(
+    function(const APath: string): TArray<TFolderEntry>
+    begin
+      if APath = '/' then
+      begin
+        SetLength(Result, 2);
+        Result[0].Name := 'Docs';
+        Result[1].Name := 'docs';
+        Result[0].HasSubfolders := True;
+        Result[1].HasSubfolders := True;
+      end
+      else if (APath = '/Docs') or (APath = '/docs') then
+      begin
+        SetLength(Result, 1);
+        Result[0].Name := 'leaf';
+      end
+      else Result := nil;
+    end);
+  {$ENDIF}
+  try
+    Tree.OpenAt(Root + Second);
+    Assert.AreEqual(Root + Second, Tree.CursorPath);
+    Assert.IsTrue(Tree.Expand(Tree.IndexOfPath(Root + First)));
+    Saved := Tree.ExpandedPaths;
+    Tree.OpenAt(Root + Second, False);
+    Tree.RestoreBranches(Saved);
+    Assert.AreEqual(Root + Second, Tree.CursorPath);
+    Assert.IsTrue(Tree.Node(Tree.IndexOfPath(Root + First)).Expanded);
+    Assert.IsTrue(Tree.Node(Tree.IndexOfPath(Root + Second)).Expanded);
+    Tree.OpenAt(Root + 'missing');
+    Assert.AreEqual(Root, Tree.CursorPath);
+  finally
+    Tree.Free;
+  end;
 end;
 
 procedure TTestFolderTree.TestOpenAt;

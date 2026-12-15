@@ -254,6 +254,13 @@ begin
     Result.AddPair('alias', ATab.AliasName);
   if ATab.ColorIndex in [1..6] then
     Result.AddPair('tabColor', TJSONNumber.Create(ATab.ColorIndex));
+  if ATab.TreePath <> '' then
+  begin
+    Result.AddPair('treePath', ATab.TreePath);
+    Hist := TJSONArray.Create;
+    for S in ATab.TreeBranches do Hist.Add(S);
+    Result.AddPair('treeBranches', Hist);
+  end;
   Result.AddPair('uri', ATab.CurrentURI);
   Result.AddPair('cursor', TJSONNumber.Create(ATab.CursorIndex));
   Result.AddPair('scroll', TJSONNumber.Create(ATab.ScrollOffset));
@@ -368,6 +375,16 @@ begin
   Result.ScrollOffset := Max(JsonInt(O, 'scroll', 0), 0);
   Result.HistoryIndex := Max(JsonInt(O, 'historyIndex', 0), 0);
   Result.AliasName := Trim(JsonStr(O, 'alias', ''));
+  Result.TreePath := JsonStr(O, 'treePath', '');
+  V := O.GetValue('treeBranches');
+  if (Result.TreePath <> '') and (V is TJSONArray) then
+  begin
+    Arr := TJSONArray(V);
+    SetLength(Result.TreeBranches, Min(Arr.Count, 256));
+    for I := 0 to High(Result.TreeBranches) do
+      if Arr.Items[I] is TJSONString then
+        Result.TreeBranches[I] := Arr.Items[I].Value;
+  end;
   Result.ColorIndex := JsonInt(O, 'tabColor', 0);
   if not (Result.ColorIndex in [1..6]) then
     Result.ColorIndex := 0;

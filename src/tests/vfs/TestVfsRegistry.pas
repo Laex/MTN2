@@ -9,6 +9,7 @@ type
   [TestFixture]
   TTestVfsRegistry = class
   public
+    [Test] procedure TestZipDelegatesOnlyUnsupportedEntries;
     [Test] procedure TestClassify;
     [Test] procedure TestPluginOwnedAndUnload;
     [Test] procedure TestArchiveExtensions;
@@ -21,13 +22,18 @@ type
 implementation
 
 uses
-  System.SysUtils,
+  System.SysUtils, System.Classes, System.IOUtils, System.NetEncoding,
+  uVfsCdeclAdapter, uVfsUtils,
   uVfsTypes,
   uTextEncoding,
   uVfsRegistry;
 
 type
-  TStubVfs = class(TInterfacedObject, IVirtualFileSystem)
+  TStubVfs = class(TInterfacedObject, IVirtualFileSystem, IVfsWorkerCopy)
+    Source, Dest: string;
+    CopyCount: Integer;
+    Overwrite: Boolean;
+    function CopyOnWorker(const AFromURI, AToURI: string; AOverwrite: Boolean): TVfsError;
     procedure ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
       AOnDone: TVfsListCallback);
     procedure DeleteAsync(const AURI: string; AMode: TVfsDeleteMode;
@@ -75,6 +81,15 @@ procedure TStubVfs.CopyAsync(const AFromURI, AToURI: string; ACancel: IJobCancel
 begin
 end;
 
+function TStubVfs.CopyOnWorker(const AFromURI, AToURI: string; AOverwrite: Boolean): TVfsError;
+begin
+  Inc(CopyCount);
+  Source := AFromURI;
+  Dest := AToURI;
+  Overwrite := AOverwrite;
+  Result := TVfsError.Ok;
+end;
+
 procedure TStubVfs.MoveAsync(const AFromURI, AToURI: string; ACancel: IJobCancelToken;
   AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
   AOverwrite: Boolean; APreserveTimestamps: Boolean);
@@ -104,6 +119,92 @@ end;
 procedure TStubVfs.GetFreeSpaceAsync(const ARootURI: string; ACancel: IJobCancelToken;
   AOnDone: TVfsFreeSpaceCallback);
 begin
+end;
+
+procedure TTestVfsRegistry.TestZipDelegatesOnlyUnsupportedEntries;
+const
+  // a.txt (stored) followed by data.txt (LZMA).
+  Archive =
+    'UEsDBAoAAAAAACsnj10L+UNWBgAAAAYAAAAFAAAAYS50eHRzdG9yZWRQSwMEPwACAA4AKyePXSh4i8gc' +
+    'AAAA9AEAAAgAAABkYXRhLnR4dBoDBQBdABAAAAA0GUnujqnPrxHLP3f//94IAABQSwECPwAKAAAAAAAr' +
+    'J49dC/lDVgYAAAAGAAAABQAkAAAAAAAAACAAAAAAAAAAYS50eHQKACAAAAAAAAEAGAAo6QpjSIzdAQAA' +
+    'AAAAAAAAAAAAAAAAAABQSwECPwA/AAIADgArJ49dKHiLyBwAAAD0AQAACAAkAAAAAAAAACAAAAApAAAA' +
+    'ZGF0YS50eHQKACAAAAAAAAEAGADIhQtjSIzdAQAAAAAAAAAAAAAAAAAAAABQSwUGAAAAAAIAAgCxAAAAawAAAAAA';
+var
+  Reg: IVfsRegistry;
+  Root: IVirtualFileSystem;
+  Plugin: TStubVfs;
+  Dir, Path, Target, Source: string;
+  Err: TVfsError;
+  BytesDone: Int64;
+
+  procedure Extract(const Entry: string);
+  var
+    Done: Boolean;
+    Limit: UInt64;
+  begin
+    Done := False;
+    BytesDone := 0;
+    Root.CopyAsync(Source + Entry, PathToFileUri(Target), nil,
+      procedure(const ADone, ATotal: Int64; const AName: string;
+        const AItemDone, AItemTotal: Int64; const ASrc, ADst: string)
+      begin
+        BytesDone := ADone;
+      end,
+      procedure(const Success: Boolean; const Error: TVfsError)
+      begin
+        Err := Error;
+        Done := True;
+      end, True);
+    Limit := TThread.GetTickCount64 + 10000;
+    while not Done do
+    begin
+      CheckSynchronize(20);
+      Assert.IsTrue(TThread.GetTickCount64 < Limit, 'extract timed out');
+    end;
+  end;
+
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, TGUID.NewGuid.ToString);
+  TDirectory.CreateDirectory(Dir);
+  try
+    Path := TPath.Combine(Dir, 'mixed.zip');
+    Target := TPath.Combine(Dir, 'out');
+    TFile.WriteAllBytes(Path, TNetEncoding.Base64.DecodeStringToBytes(Archive));
+    Source := EnsureArchiveRootUri(PathToFileUri(Path));
+    Reg := GlobalVfsRegistry;
+    Root := CreateDefaultVfs;
+    Extract('');
+    Assert.IsTrue(Err.Code = vecNotSupported, Err.Message);
+    Assert.AreEqual(Int64(6), BytesDone);
+    Assert.AreEqual('stored', TFile.ReadAllText(TPath.Combine(Target, 'a.txt')));
+    Plugin := TStubVfs.Create;
+    Reg.RegisterPluginScheme('test.zip.worker', '7z', Plugin);
+    try
+      Target := TPath.Combine(Dir, 'mixed');
+      Extract('');
+      Assert.IsTrue(Err.Code = vecOk, Err.Message);
+      Assert.AreEqual('stored', TFile.ReadAllText(TPath.Combine(Target, 'a.txt')));
+      Assert.AreEqual(Int64(506), BytesDone);
+      Assert.AreEqual(1, Plugin.CopyCount);
+      Assert.AreEqual(PathToSevenZipRootUri(Path) + 'data.txt', Plugin.Source);
+      Assert.AreEqual(PathToFileUri(TPath.Combine(Target, 'data.txt')), Plugin.Dest);
+      Assert.IsTrue(Plugin.Overwrite);
+      Target := TPath.Combine(Dir, 'single');
+      Extract('data.txt');
+      Assert.IsTrue(Err.Code = vecOk, Err.Message);
+      Assert.AreEqual(2, Plugin.CopyCount);
+      Assert.AreEqual(PathToFileUri(Target), Plugin.Dest);
+      Extract('a.txt');
+      Assert.IsTrue(Err.Code = vecOk, Err.Message);
+      Assert.AreEqual('stored', TFile.ReadAllText(Target));
+      Assert.AreEqual(2, Plugin.CopyCount);
+    finally
+      Reg.UnregisterPlugin('test.zip.worker');
+    end;
+  finally
+    DeletePathTree(Dir);
+  end;
 end;
 
 procedure TestClassify;

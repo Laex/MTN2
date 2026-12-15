@@ -129,6 +129,9 @@ type
     FHostPickField: string;
     FDrivePopupCtrl: TDrivePopupController;
     FFolderTreeCtrl: TFolderTreeController;
+    FTreeTabId, FTreeWorkspaceId: Cardinal;
+    FTreeSwitching: Boolean;
+    FTreeJobPath: string;
     /// <summary>Ctrl+Left/Right preview: highlight only; navigate on Ctrl release.</summary>
     FDrivePreviewActive: Boolean;
     FDrivePreviewSide: TPanelSide;
@@ -759,6 +762,12 @@ type
     procedure CloseDrivePopup;
     procedure ToggleDrivePopup(ASide: TPanelSide);
     /// <summary>The tree is open over a panel of this workspace, focused or not.</summary>
+    function HandleTreeNavigation(var AKey: Word; AShift: TShiftState;
+      var AKeyChar: Char): Boolean;
+    function TreeTab(ASide: TPanelSide): TTab;
+    function TreeOwnerActive: Boolean;
+    procedure TreeChanged;
+    procedure OpenTabTree(ASide: TPanelSide);
     function FolderTreeShown: Boolean;
     /// <summary>The tree is open and its side is the active one.</summary>
     function OverlayFolderTreeVisible: Boolean;
@@ -1099,6 +1108,7 @@ type
     procedure ClearClosedTabs;
     procedure DuplicateTab;
     procedure SetTabAppearance(AId: Cardinal; const AName: string; AColor: Integer);
+    procedure NamedProfile;
     procedure NamePanelTab;
     procedure ResetPanelTabName;
     procedure ColorPanelTab;
@@ -2577,6 +2587,7 @@ begin
   FKeymapHost.ClosedTabs := ClosedTabs;
   FKeymapHost.ClearClosedTabs := ClearClosedTabs;
   FKeymapHost.DuplicateTab := DuplicateTab;
+  FKeymapHost.NamedProfile := NamedProfile;
   FKeymapHost.NamePanelTab := NamePanelTab;
   FKeymapHost.ResetPanelTabName := ResetPanelTabName;
   FKeymapHost.ColorPanelTab := ColorPanelTab;
@@ -3270,7 +3281,9 @@ begin
   else if Assigned(FJobs) and (FJobs.Kind in [pjkCopy, pjkMove, pjkUnpack]) then
   begin
     DestPath := JobConfirmDestText(FJobs.Kind, FJobs.State.DestDirURI);
-    FDialog.Open(BuildCopyMoveDialog(ATitle, AMessage, DestPath), DialogCommand);
+    if FTreeJobPath <> '' then
+      FDialog.Open(BuildCopyMoveDialog(ATitle, FTreeJobPath, DestPath), DialogCommand)
+    else FDialog.Open(BuildCopyMoveDialog(ATitle, AMessage, DestPath), DialogCommand);
     // Both panels on one folder: say so as the dialog opens, not only when it
     // is confirmed.
     if (FJobs.Kind in [pjkCopy, pjkMove]) and
@@ -3288,8 +3301,11 @@ begin
       OkText := T('ui.delete.okWipe', 'Delete');
     if (Length(FJobs.State.Sources) = 1) and
        JobDeleteOneParts(FJobs.State.Sources[0], Recycle, Prefix, ItemName, Suffix) then
+    begin
+      if FTreeJobPath <> '' then ItemName := FTreeJobPath;
       FDialog.Open(BuildDeleteNameDialog(ATitle, Prefix, ItemName, Suffix, OkText, not Recycle),
-        DialogCommand)
+        DialogCommand);
+    end
     else
       FDialog.Open(BuildDeleteDialog(ATitle, AMessage, OkText, not Recycle), DialogCommand);
   end
@@ -3934,6 +3950,7 @@ var
 begin
   // NavigateSideTo activates the side it moves; the other panel following
   // the tree cursor must leave the focus where it is.
+  if FFolderTreeCtrl.Visible and not TreeOwnerActive then Exit;
   Active := ActiveWorkspace.State.ActiveSide;
   NavigateSideTo(ASide, AURI);
   Ws := ActiveWorkspace;
@@ -4123,7 +4140,7 @@ begin
     HostPanelBounds);
   // NotifyChanged, not Invalidate: listings land from a background thread
   // with no key press to repaint the screen after them.
-  FFolderTreeCtrl := TFolderTreeController.Create(Theme, NotifyChanged,
+  FFolderTreeCtrl := TFolderTreeController.Create(Theme, TreeChanged,
     HostPanelBounds, HostPanelPath, HostTreeNavigate);
   FJobs := TPanelJobList.Create(Theme, FVfs, NotifyChanged,
     HostOpenJobConfirm, HostOpenOverwriteAsk, HostOpenDeleteError,
@@ -6722,11 +6739,65 @@ begin
     Result := False;
 end;
 
+function TDualPanelWindow.TreeTab(ASide: TPanelSide): TTab;
+begin
+  if ASide = psLeft then Result := ActiveTab(ActiveWorkspace.State.LeftPanel)
+  else Result := ActiveTab(ActiveWorkspace.State.RightPanel);
+end;
+
+function TDualPanelWindow.TreeOwnerActive: Boolean;
+begin
+  Result := (ActiveWorkspace.Id = FTreeWorkspaceId) and
+    (TreeTab(FFolderTreeCtrl.Side).Id = FTreeTabId);
+end;
+
+procedure TDualPanelWindow.TreeChanged;
+var
+  Tab: TTab;
+  Panel: TPanelState;
+  Ws: TDualPanelWorkspaceTab;
+begin
+  if FTreeSwitching or not TreeOwnerActive then Exit;
+  Ws := ActiveWorkspace;
+  if FFolderTreeCtrl.Side = psLeft then Panel := Ws.State.LeftPanel
+  else Panel := Ws.State.RightPanel;
+  Tab := ActiveTab(Panel);
+  if not FFolderTreeCtrl.Visible then
+  begin
+    Tab.TreePath := '';
+    Tab.TreeBranches := nil;
+  end
+  else if FFolderTreeCtrl.Loading then
+  begin
+    if Tab.TreePath = '' then Tab.TreePath := FileUriToPath(Tab.CurrentURI);
+  end
+  else
+  begin
+    Tab.TreePath := FFolderTreeCtrl.Tree.CursorPath;
+    Tab.TreeBranches := FFolderTreeCtrl.Tree.ExpandedPaths;
+  end;
+  SetActiveTab(Panel, Tab);
+  if FFolderTreeCtrl.Side = psLeft then Ws.State.LeftPanel := Panel
+  else Ws.State.RightPanel := Panel;
+  SaveActiveWorkspace(Ws);
+  NotifyChanged;
+end;
+
+procedure TDualPanelWindow.OpenTabTree(ASide: TPanelSide);
+var
+  Tab: TTab;
+begin
+  Tab := TreeTab(ASide);
+  FTreeWorkspaceId := ActiveWorkspace.Id;
+  FTreeTabId := Tab.Id;
+  FFolderTreeCtrl.Open(ASide, Tab.TreePath, Tab.TreeBranches);
+end;
+
 function TDualPanelWindow.FolderTreeShown: Boolean;
 begin
   // Only over panels: another workspace or the console leaves it closed.
   Result := Assigned(FFolderTreeCtrl) and FFolderTreeCtrl.Visible and
-    not FConsoleMode and (ActiveWorkspace.Kind = wkPanels);
+    not FConsoleMode and (ActiveWorkspace.Kind = wkPanels) and TreeOwnerActive;
 end;
 
 function TDualPanelWindow.OverlayFolderTreeVisible: Boolean;
@@ -6737,6 +6808,26 @@ begin
 end;
 
 function TDualPanelWindow.HandleFolderTreeInput(var AKey: Word; AShift: TShiftState;
+  var AKeyChar: Char): Boolean;
+begin
+  case MatchActiveAction(AKey, AShift) of
+    kaNextPanelTab: NextPanelTab;
+    kaPrevPanelTab: PrevPanelTab;
+    kaNewTab: NewPanelTab;
+    kaCloseTab: ClosePanelTabOnSide(FFolderTreeCtrl.Side);
+    kaFolderTree: CloseFolderTree;
+    kaCopy: BeginJob(pjkCopy);
+    kaMove: BeginJob(pjkMove);
+    kaDelete: BeginJob(pjkDelete, True);
+  else
+    Exit(HandleTreeNavigation(AKey, AShift, AKeyChar));
+  end;
+  AKey := 0;
+  AKeyChar := #0;
+  Result := True;
+end;
+
+function TDualPanelWindow.HandleTreeNavigation(var AKey: Word; AShift: TShiftState;
   var AKeyChar: Char): Boolean;
 begin
   // Tab hands the focus to the other panel; the tree stays.
@@ -6777,15 +6868,29 @@ begin
 end;
 
 procedure TDualPanelWindow.DrawFolderTree;
+var
+  Side: TPanelSide;
 begin
-  if not Assigned(FFolderTreeCtrl) or not FFolderTreeCtrl.Visible then
-    Exit;
-  if not FolderTreeShown then
-  begin
-    FFolderTreeCtrl.Close;
-    Exit;
+  if not Assigned(FFolderTreeCtrl) or FTreeSwitching then Exit;
+  FTreeSwitching := True;
+  try
+    if FFolderTreeCtrl.Visible and not FolderTreeShown then
+      FFolderTreeCtrl.Close;
+    if FConsoleMode or (ActiveWorkspace.Kind <> wkPanels) then Exit;
+    if not FFolderTreeCtrl.Visible then
+    begin
+      Side := ActiveWorkspace.State.ActiveSide;
+      if TreeTab(Side).TreePath = '' then Side := OppositeSide(Side);
+      if TreeTab(Side).TreePath <> '' then OpenTabTree(Side);
+    end;
+  finally
+    FTreeSwitching := False;
   end;
-  FFolderTreeCtrl.Draw(Buffer, OverlayFolderTreeVisible);
+  if FFolderTreeCtrl.Visible then
+  begin
+    FFolderTreeCtrl.CheckOwner;
+    if FFolderTreeCtrl.Visible then FFolderTreeCtrl.Draw(Buffer, OverlayFolderTreeVisible);
+  end;
 end;
 
 procedure TDualPanelWindow.ToggleFolderTree;
@@ -6797,7 +6902,8 @@ begin
     CloseDrivePopup;
     SetCmdFocused(False);
   end;
-  FFolderTreeCtrl.Toggle(ActiveWorkspace.State.ActiveSide);
+  if FFolderTreeCtrl.Visible then CloseFolderTree
+  else OpenTabTree(ActiveWorkspace.State.ActiveSide);
   NotifyChanged;
 end;
 
@@ -12913,6 +13019,53 @@ begin
   NotifyChanged;
 end;
 
+procedure TDualPanelWindow.NamedProfile;
+var
+  D: TDialogDeclaration;
+begin
+  if not CanStartOperation then Exit;
+  D := Default(TDialogDeclaration);
+  D.Version := cDialogProtocolV2;
+  D.Width := 68;
+  D.Height := 12;
+  D.Title := T('ui.keymap.action.NamedProfile', 'Settings profile...');
+  D.Controls := [
+    WithControlBox(MakeLabel(T('ui.profile.next',
+      'Next launch: profile name (blank for default)')), 2, 1, 62, 1),
+    WithControlBox(MakeInput('profile', ActiveProfileName), 2, 2, 62, 1),
+    WithControlBox(MakeLabel(T('ui.profile.source',
+      'Copy keys and Markdown colors from profile (optional)')), 2, 4, 62, 1),
+    WithControlBox(MakeInput('source', ''), 2, 5, 62, 1),
+    WithControlBox(MakeButton(cDlgCmdOk, TDialog('DIALOG_INPUT', 'ok', 'OK'), True),
+      19, 8, 12, 1),
+    WithControlBox(MakeButton(cDlgCmdCancel, TDialog('DIALOG_INPUT', 'cancel', 'Cancel'),
+      False, True), 35, 8, 12, 1)];
+  FDialog.Open(D,
+    procedure(const Cmd, Values: string)
+    var
+      Name, Source: string;
+    begin
+      Name := FDialog.GetInputValue('profile');
+      Source := FDialog.GetInputValue('source');
+      if DialogCmdIsAccept(Cmd) then
+      begin
+        try
+          SaveNextProfile(Name, Source);
+        except
+          on E: Exception do
+          begin
+            FToast.Show(T('ui.profile.failed', 'Cannot save profile') + ': %s', E.Message, tkWarning);
+            Exit;
+          end;
+        end;
+        FToast.Show('%s', T('ui.profile.saved', 'Profile selection saved for the next launch.'));
+      end;
+      FDialog.Close;
+      NotifyChanged;
+    end);
+  NotifyChanged;
+end;
+
 procedure TDualPanelWindow.NamePanelTab;
 var
   Ws: TDualPanelWorkspaceTab;
@@ -15170,7 +15323,15 @@ begin
   if Assigned(FDrivePopupCtrl) and FDrivePopupCtrl.Visible then
     CloseDrivePopup;
 
-  Sources := CollectActiveSources;
+  if OverlayFolderTreeVisible then
+  begin
+    FFolderTreeCtrl.StopFollow;
+    if FFolderTreeCtrl.Loading then Exit;
+    Probe := FFolderTreeCtrl.Tree.CursorPath;
+    if (Probe = '') or (FFolderTreeCtrl.Tree.Cursor = 0) then Exit;
+    Sources := [PathToFileUri(Probe)];
+  end
+  else Sources := CollectActiveSources;
   if Length(Sources) = 0 then
     Exit;
 
@@ -15218,7 +15379,12 @@ begin
 
   if AKind in [pjkDelete, pjkMove] then
     ReleaseShellDirs(Sources);
-  FJobs.BeginJob(Sources, DestURI, AKind, ADeleteToRecycleBin, HostActivePanelUri);
+  if OverlayFolderTreeVisible then FTreeJobPath := FileUriToPath(Sources[0]);
+  try
+    FJobs.BeginJob(Sources, DestURI, AKind, ADeleteToRecycleBin, HostActivePanelUri);
+  finally
+    FTreeJobPath := '';
+  end;
 end;
 
 procedure TDualPanelWindow.BeginDeleteCursor;

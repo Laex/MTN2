@@ -1,5 +1,6 @@
 {
   "menu": {
+    "pe": "Просмотр PE",
     "jwt": "Разбор JWT",
     "bytemap": "Карта байтов (энтропия)",
     "struct": "Проверка JSON/XML/YAML"

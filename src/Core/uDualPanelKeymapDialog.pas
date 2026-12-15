@@ -145,6 +145,7 @@ const
     'Recently closed tabs...',
     'Clear closed tabs',
     'Duplicate panel tab',
+    'Settings profile...',
     'Rename panel tab...',
     'Reset panel tab name',
     'Panel tab color...',

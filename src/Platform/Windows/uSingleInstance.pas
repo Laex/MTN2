@@ -46,6 +46,8 @@ procedure SendActivateRequest(AHwnd: HWND; const APath: string);
 
 implementation
 
+uses uConfigLocation;
+
 const
   cMutexName = 'Local\MTN2_SingleInstance_Mutex_7F3E9B2A-8C41-4B0D-9E5A-2D6F1A9C3B7E';
   cMapName   = 'Local\MTN2_SingleInstance_Hwnd_7F3E9B2A-8C41-4B0D-9E5A-2D6F1A9C3B7E';
@@ -60,7 +62,7 @@ var
 function TryAcquireSingleInstance(out AAlreadyRunning: Boolean): Boolean;
 begin
   AAlreadyRunning := False;
-  GMutex := CreateMutex(nil, False, cMutexName);
+  GMutex := CreateMutex(nil, False, PChar(cMutexName + ProfileInstanceSuffix));
   if GMutex = 0 then
     Exit(False);
   AAlreadyRunning := GetLastError = ERROR_ALREADY_EXISTS;
@@ -87,7 +89,7 @@ var
 begin
   if GMap = 0 then
     GMap := CreateFileMapping(INVALID_HANDLE_VALUE, nil, PAGE_READWRITE, 0,
-      SizeOf(HWND), cMapName);
+      SizeOf(HWND), PChar(cMapName + ProfileInstanceSuffix));
   if GMap = 0 then
     Exit;
   P := MapViewOfFile(GMap, FILE_MAP_WRITE, 0, 0, SizeOf(HWND));
@@ -107,7 +109,7 @@ var
 begin
   AHwnd := 0;
   Result := False;
-  Map := OpenFileMapping(FILE_MAP_READ, False, cMapName);
+  Map := OpenFileMapping(FILE_MAP_READ, False, PChar(cMapName + ProfileInstanceSuffix));
   if Map = 0 then
     Exit;
   try

@@ -545,6 +545,7 @@ begin
 
     fbcFolderTree:
       begin
+        FKeysFromKeymap(ACtx, [kcPanels, kcGlobal], [kaCopy, kaMove, kaDelete], Mods, AItems);
         SetLength(ALetters, 2);
         ALetters[0] := 'Enter:Go';
         ALetters[1] := 'Esc:Close';

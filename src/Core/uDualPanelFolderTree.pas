@@ -67,7 +67,9 @@ type
     /// <summary>The tree of APath's drive with the path to APath and APath
     /// itself open, the cursor on APath (or on the deepest folder of it that
     /// exists).</summary>
-    procedure OpenAt(const APath: string);
+    procedure OpenAt(const APath: string; AExpandCursor: Boolean = True);
+    function ExpandedPaths: TArray<string>;
+    procedure RestoreBranches(const Paths: TArray<string>);
     function Count: Integer;
     function Node(AIndex: Integer): TFolderTreeNode;
     function IndexOfPath(const APath: string): Integer;
@@ -148,7 +150,8 @@ type
     FDrawing: Boolean;
     procedure ApplySync(AGen: Cardinal; const ATarget: string;
       const AListings: TArray<TFolderListing>);
-    procedure StartBuild(const APath: string);
+    procedure StartBuild(const APath: string; const Branches: TArray<string> = nil;
+      Restoring: Boolean = False);
     procedure FollowTick(Sender: TObject);
     procedure CursorMoved;
     procedure Invalidate;
@@ -172,7 +175,8 @@ type
     procedure SetTheme(const ATheme: IThemeRenderer);
     /// <summary>Opens the tree over ASide's panel; nothing happens when the
     /// panel does not show a folder on a local disk.</summary>
-    procedure Open(ASide: TPanelSide);
+    procedure Open(ASide: TPanelSide; const SavedPath: string = '';
+      const Branches: TArray<string> = nil);
     /// <summary>Closes an open tree (whichever panel it is over), else opens
     /// one over ASide.</summary>
     procedure Toggle(ASide: TPanelSide);
@@ -236,7 +240,7 @@ const
 
 function IsSubfolderEntry(const ASr: TSearchRec): Boolean;
 begin
-  Result := ((ASr.Attr and faDirectory) <> 0) and (ASr.Name <> '.') and (ASr.Name <> '..');
+  Result := ((ASr.Attr and (faDirectory or faSymLink)) = faDirectory) and (ASr.Name <> '.') and (ASr.Name <> '..');
 end;
 
 function LocalFolderHasSubfolders(const APath: string): Boolean;
@@ -351,14 +355,44 @@ begin
   I := AParent + 1;
   while (I < FNodes.Count) and (FNodes[I].Depth >= D) do
   begin
-    if (FNodes[I].Depth = D) and SameText(FNodes[I].Name, AName) then
+    if (FNodes[I].Depth = D) and SameLocalPath(FNodes[I].Name, AName) then
       Exit(I);
     Inc(I);
   end;
   Result := -1;
 end;
 
-procedure TFolderTree.OpenAt(const APath: string);
+function TFolderTree.ExpandedPaths: TArray<string>;
+var
+  N: TFolderTreeNode;
+  I: Integer;
+begin
+  SetLength(Result, Min(Count, 256));
+  I := 0;
+  for N in FNodes do
+    if N.Expanded then
+    begin
+      Result[I] := N.Path;
+      Inc(I);
+      if I = Length(Result) then Break;
+    end;
+  SetLength(Result, I);
+end;
+
+procedure TFolderTree.RestoreBranches(const Paths: TArray<string>);
+var
+  Path: string;
+  Idx: Integer;
+begin
+  // Only nodes reached through their parents can be expanded.
+  for Path in Paths do
+  begin
+    Idx := IndexOfPath(Path);
+    if Idx >= 0 then Expand(Idx);
+  end;
+end;
+
+procedure TFolderTree.OpenAt(const APath: string; AExpandCursor: Boolean);
 var
   Root, Rest, Part: string;
   Parts: TArray<string>;
@@ -384,7 +418,7 @@ begin
     Cur := Child;
   end;
   // The folder the tree opens at shows its own subfolders too.
-  Expand(Cur);
+  if AExpandCursor then Expand(Cur);
   FCursor := Cur;
 end;
 
@@ -601,7 +635,8 @@ begin
     FOnInvalidate;
 end;
 
-procedure TFolderTreeController.Open(ASide: TPanelSide);
+procedure TFolderTreeController.Open(ASide: TPanelSide; const SavedPath: string;
+  const Branches: TArray<string>);
 var
   Uri, Path: string;
 begin
@@ -617,10 +652,14 @@ begin
   FScroll := 0;
   FFollowed := Path;
   FOtherSeen := FGetPanelUri(OtherSide(ASide));
-  StartBuild(Path);
+  if (SavedPath <> '') and (LocalPathRootOf(SavedPath) <> '') then
+    StartBuild(SavedPath, Branches, True)
+  else
+    StartBuild(Path);
 end;
 
-procedure TFolderTreeController.StartBuild(const APath: string);
+procedure TFolderTreeController.StartBuild(const APath: string;
+  const Branches: TArray<string>; Restoring: Boolean);
 var
   Gen: Cardinal;
   List: TFolderListFunc;
@@ -648,7 +687,8 @@ begin
     begin
       Built := TFolderTree.Create(List);
       try
-        Built.OpenAt(Path);
+        Built.OpenAt(Path, not Restoring);
+        Built.RestoreBranches(Branches);
       except
         Built.Free;
         Built := nil;
@@ -656,9 +696,14 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          if (Built = nil) or not IsAlive(LifeRef) or (Gen <> Self_.FGen) then
+          if not IsAlive(LifeRef) or (Gen <> Self_.FGen) then
           begin
             Built.Free;
+            Exit;
+          end;
+          if Built = nil then
+          begin
+            Self_.Close;
             Exit;
           end;
           Self_.FTree.Free;
@@ -682,14 +727,14 @@ begin
   if not FVisible or FLoading or (FListingPath <> '') then
     Exit;
   Uri := FGetPanelUri(OtherSide(FSide));
-  if SameText(Uri, FOtherSeen) then
+  if SameLocalPath(Uri, FOtherSeen) then
     Exit;
   FOtherSeen := Uri;
   if not Uri.StartsWith('file:', True) or HasArchiveChain(Uri) then
     Exit;
   Path := FileUriToPath(Uri);
   // The tree sent the panel there itself: nothing to follow.
-  if SameLocalPath(ExcludeTrailingPathDelimiter(Path),
+  if (LocalPathRootOf(Path) = '') or SameLocalPath(ExcludeTrailingPathDelimiter(Path),
      ExcludeTrailingPathDelimiter(FFollowed)) then
     Exit;
   FFollowed := Path;
@@ -704,6 +749,8 @@ begin
   Gen := FGen;
   List := FList;
   Target := ExcludeTrailingPathDelimiter(Path);
+  if SameLocalPath(Target, ExcludeTrailingPathDelimiter(LocalPathRootOf(Path))) then
+    Target := IncludeTrailingPathDelimiter(LocalPathRootOf(Path));
   Parts := Copy(Target, Length(LocalPathRootOf(Target)) + 1, MaxInt)
     .Split([PathDelim], TStringSplitOptions.ExcludeEmpty);
   Self_ := Self;
@@ -753,7 +800,7 @@ begin
   for L in AListings do
   begin
     // The root keeps its trailing delimiter; other rows do not have one.
-    if Length(L.Path) <= 3 then
+    if SameLocalPath(L.Path, IncludeTrailingPathDelimiter(LocalPathRootOf(L.Path))) then
       P := L.Path
     else
       P := ExcludeTrailingPathDelimiter(L.Path);
@@ -794,7 +841,7 @@ end;
 
 procedure TFolderTreeController.CheckOwner;
 begin
-  if FVisible and not SameText(FGetPanelUri(FSide), FOwnerUri) then
+  if FVisible and not SameLocalPath(FGetPanelUri(FSide), FOwnerUri) then
     Close;
 end;
 

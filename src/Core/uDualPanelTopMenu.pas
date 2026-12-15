@@ -249,6 +249,7 @@ begin
     tmaOptSaveSettings: CallProc(AHost.SaveSettings);
     tmaOptExportSettings: CallProc(AHost.BeginExportSettings);
     tmaOptImportSettings: CallProc(AHost.BeginImportSettings);
+    tmaOptNamedProfile: CallProc(AHost.NamedProfile);
     tmaOptConfigLocation: CallProc(AHost.BeginConfigLocation);
     tmaCmdSaveConsoleOutput: CallProc(AHost.BeginSaveConsoleOutput);
     tmaCmdClearConsole: CallProc(AHost.ClearConsoleBuffer);
@@ -291,7 +292,7 @@ begin
     tmaOptRestoreHiddenDialogs,
     tmaCmdNextTab, tmaCmdNewTerminal, tmaCmdConsoleToggle, tmaCmdConsoleProfile,
     tmaCmdSaveConsoleOutput, tmaCmdClearConsole,
-    tmaOptSaveSettings, tmaOptExportSettings, tmaOptImportSettings, tmaOptConfigLocation:
+    tmaOptSaveSettings, tmaOptExportSettings, tmaOptImportSettings, tmaOptNamedProfile, tmaOptConfigLocation:
       Exit(True);
 
     tmaOptToggleMouse:

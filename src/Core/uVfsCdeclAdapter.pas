@@ -28,14 +28,22 @@ const
   cCdeclVfsBufferSize = 4 * 1024 * 1024;
 
 type
+  // Archive workers already run off the UI thread. Reuse that thread for
+  // synchronous plugin calls instead of scheduling a thread for every file.
+  IVfsWorkerCopy = interface
+    ['{BD29BE15-77F1-42ED-B763-A77186542199}']
+    function CopyOnWorker(const AFromURI, AToURI: string; AOverwrite: Boolean): TVfsError;
+  end;
+
   /// <summary>Wraps a plugin-supplied TVfsCallbacksCdecl + opaque AUserData
   /// pointer as a host-native IVirtualFileSystem backend.</summary>
-  TCdeclVfsBackend = class(TInterfacedObject, IVirtualFileSystem)
+  TCdeclVfsBackend = class(TInterfacedObject, IVirtualFileSystem, IVfsWorkerCopy)
   private
     FCallbacks: TVfsCallbacksCdecl;
     FUserData: Pointer;
     function ErrorFromResult(ACode: Int64; const AURI: string): TVfsError;
   public
+    function CopyOnWorker(const AFromURI, AToURI: string; AOverwrite: Boolean): TVfsError;
     constructor Create(const ACallbacks: TVfsCallbacksCdecl; AUserData: Pointer);
     procedure ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
       AOnDone: TVfsListCallback);
@@ -369,6 +377,19 @@ begin
     end).Start;
 end;
 
+function TCdeclVfsBackend.CopyOnWorker(const AFromURI, AToURI: string;
+  AOverwrite: Boolean): TVfsError;
+var
+  FromU, ToU: UTF8String;
+begin
+  if not Assigned(FCallbacks.CopyItem) then
+    Exit(TVfsError.Make(vecNotSupported, 'Plugin has no CopyItem callback', AFromURI));
+  FromU := UTF8String(AFromURI);
+  ToU := UTF8String(AToURI);
+  Result := ErrorFromResult(FCallbacks.CopyItem(PAnsiChar(FromU), PAnsiChar(ToU),
+    Ord(AOverwrite), FUserData), AFromURI);
+end;
+
 procedure TCdeclVfsBackend.CopyAsync(const AFromURI, AToURI: string;
   ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback; AOnDone: TVfsBoolCallback;
   AOverwrite: Boolean; APreserveTimestamps: Boolean);
@@ -376,42 +397,24 @@ var
   FromURI, ToURI: string;
   Overwrite: Boolean;
   OnDone: TVfsBoolCallback;
-  Callbacks: TVfsCallbacksCdecl;
-  UserData: Pointer;
+  Worker: IVfsWorkerCopy;
 begin
   FromURI := AFromURI;
   ToURI := AToURI;
   Overwrite := AOverwrite;
   OnDone := AOnDone;
-  Callbacks := FCallbacks;
-  UserData := FUserData;
+  Worker := Self;
   TThread.CreateAnonymousThread(
     procedure
     var
-      Code: Int64;
       Err: TVfsError;
-      Ok: Boolean;
-      FromU, ToU: UTF8String;
     begin
-      if not Assigned(Callbacks.CopyItem) then
-      begin
-        Err := TVfsError.Make(vecNotSupported, 'Plugin has no CopyItem callback', FromURI);
-        Ok := False;
-      end
-      else
-      begin
-        FromU := UTF8String(FromURI);
-        ToU := UTF8String(ToURI);
-        Code := Callbacks.CopyItem(PAnsiChar(FromU), PAnsiChar(ToU),
-          Ord(Overwrite), UserData);
-        Ok := Code = 0;
-        Err := ErrorFromResult(Code, FromURI);
-      end;
+      Err := Worker.CopyOnWorker(FromURI, ToURI, Overwrite);
       TThread.Queue(nil,
         procedure
         begin
           if Assigned(OnDone) then
-            OnDone(Ok, Err);
+            OnDone(Err.Code = vecOk, Err);
         end);
     end).Start;
 end;

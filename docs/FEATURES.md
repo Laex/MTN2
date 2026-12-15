@@ -10,10 +10,10 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Plugin columns** – in custom mode plugins add their own columns (Docker, processes, services, image, MP3 and program metadata); sort by clicking the header or with `Ctrl+F12`.
 - **Sort modes** – `Ctrl+F12` menu and `Ctrl+F3`...`F9`: by name, extension, modification, creation or access date, size, or unsorted; choosing the same mode again reverses the direction, the letter in the corner of the panel shows the mode.
 - **List grouping** – `Ctrl+Alt+G`: groups by file type or modification date with captions and alternating background; the mode is kept per panel.
-- **Paired folders** – `Ctrl+Alt+P`: entering a subfolder or going up is repeated in the other panel when it has a folder with the same name.
+- **Paired folders** – `Ctrl+Alt+P` links two local panel tabs. Each numbered pair follows matching subfolders. Navigation pauses above the starting folder or on a missing branch and resumes on a shared path.
 - **Flat view** – `Ctrl+B`: all files of the current folder and its subfolders in one list of the panel, to sort, select or copy them together. `Ctrl+B` again opens the folder of the file under the cursor; on `..` it returns to the folder and the row where the list was opened. When a folder is not indexed by Everything, the built-in directory walk lists the files automatically.
 - **NDN-style panel footer** – the line for the file under the cursor, totals for the selection, and free disk space with a fill bar.
-- **Folder tree** – `Alt+F10` over the panel: branches expand with the arrow keys, the other panel follows the cursor, folders are read in the background.
+- **Folder tree** – `Alt+F10` over the panel: branches expand with the arrow keys, the other panel follows the cursor, folders are read in the background. Each tab remembers its current tree folder and expanded branches. F5, F6 and F8 copy, move or delete the selected folder after confirmation.
 - **Drive selection** – `Alt+F1` / `Alt+F2`: drives with fill bars, recent network shares, plugin entries (entries sharing a priority keep their order); `F4` shows volume details, `Del` ejects a removable or network drive.
 - **Folder hotlist** – `Ctrl+D`: groups, manual order, quick letters via `&` in the name and `Ctrl+1`...`Ctrl+0`; the list is protected against loss on a failed write.
 - **Frequent folders** – `Ctrl+Shift+F12`: a list ranked by visits and recency, typing narrows it.
@@ -34,8 +34,12 @@ A short overview of the features; details are in the help (F1), the other docume
 
 - **Panel tabs** – `Ctrl+T` / `Ctrl+W`, switching with `Alt+PgDn` / `Alt+PgUp`, a `[+]` button; Total Commander-style keys, remappable in `keymap.json`.
 - **Pinned tabs** – `Ctrl+Alt+T`: the tab stays in its folder and navigation opens a new tab; the state is saved.
+- **Tab names and colors** – The Commands menu assigns a name and one of six colors to a tab. Both persist across sessions.
+- **Duplicate a tab** – The Commands menu copies the tab with its history, cursor position, scroll position and selection.
+- **Reopen closed tabs** – `Ctrl+Shift+T` restores the last closed tab on its original side. The Commands menu lists up to 20 tabs closed in this workspace during the session and lets you clear the list.
 - **Workspaces** – separate sets of panels, terminals, viewer and editor; `Ctrl+Tab` / `Ctrl+Shift+Tab` and `Ctrl+Alt+PgDn` / `Ctrl+Alt+PgUp`, a new one with `Ctrl+Shift+W`; the cursor is kept when switching.
 - **Compact tab bar** – long titles are shortened, room for window buttons and background task chips is reserved.
+- **Session restore** – Tabs that used a disabled plugin reopen in their previous folder.
 
 ## Selection and masks
 
@@ -48,9 +52,11 @@ A short overview of the features; details are in the help (F1), the other docume
 ## File operations and background jobs
 
 - **Background copy, move and delete** – operations run as background jobs with a chip and progress in the tab bar; clicking a chip brings back the job window.
+- **Copy and move destinations** – `F5` and `F6` list folders from tabs in the opposite panel and other workspaces before recent destinations.
 - **Job list** – `Ctrl+Shift+J`: columns, pause, queue order, copy speed limit; operations on the same disk run one after another; "When the queue ends" puts the computer to sleep, shuts it down or closes the program after the last job (30 seconds to cancel).
 - **Windows taskbar progress** – a bar on the program button colored by state; a notification when a job finishes.
 - **Safe copying** – data is written to a temporary `name.mtnpart` and renamed after a complete write; copying in 256 KB blocks.
+- **Timestamps** – Copies (`F5`) and moves between drives (`F6`) preserve file and folder timestamps by default.
 - **Same-folder copy** – copying a file or folder into the folder it is already in (`Ctrl+V`, `Shift+F5`) suggests the first free name (`name (2).ext` or `Folder (2)`).
 - **Quoted name creation** – creating a file (`Shift+F4`) or folder (`F7`) treats quoted parts as a single unit without splitting on dots, and strips the quotes; a fully quoted name (`"file.pdf.txt"`) is created without an extension.
 - **Cloud placeholders** – the copy, move and pack confirmation warns when the items include files that exist only in the cloud (OneDrive, Dropbox and similar) and would be downloaded first.
@@ -81,10 +87,12 @@ A short overview of the features; details are in the help (F1), the other docume
 ## Search and filters
 
 - **File search** – `Alt+F7`: mask, text, hex bytes with `??`, size, date with a calendar, three-state attributes, code page choice with autodetection; the dialog keeps named presets.
+- **Text and Hex tabs** – Hex converts text to bytes and shows valid UTF-8 bytes as text. Presets remember the search mode.
 - **Search in archives** – the "Search in archives" option: zip and plugin archive entries by mask and text; `Enter` opens the archive at the found file.
-- **Background search** – the "Background" button: several searches at once, each with a chip and a counter; results fill the panel as they arrive.
+- **Background search** – Find in background runs multiple searches at once. Each has a chip with a counter and adds results to the panel as they arrive.
 - **Search through plugins** – the Everything plugin answers name searches from its index, the ripgrep plugin searches file text with `rg`, the Document viewer plugin lets the search look inside `.docx`, `.xlsx`, `.pptx`, `.pdf`, `.svg` and SQLite files; a text search with a selective mask runs as a two-stage pipeline (names, then text), and the Pipeline button of `Alt+F7` chooses for each stage between Auto, the built-in code and a particular plugin.
 - **Results panel** – found items open as a panel right away; `Ctrl+]` / `Ctrl+[` open the file's folder in the other panel; the function key bar shows only available actions.
+- **Result checks** – Before copying, moving or deleting search results, MTN2 asks how to handle items that have changed, disappeared or could not be verified.
 - **Results to workspace** – `Ctrl+Alt+F7` saves found files as links in a working set: add, replace or create a new one.
 - **Quick search** – `Alt+letter` by name; optionally the field stays open after `Alt` is released, and there is a variant without `Alt`.
 - **Panel filtering during quick search** – only matching names remain, with a fuzzy "letters in order" mode and an option to keep the filter across folders.
@@ -101,7 +109,7 @@ A short overview of the features; details are in the help (F1), the other docume
 
 - **Archives as folders** – ZIP is built in, 7z, RAR and dozens of formats (zst, vhd, msi, deb, rpm, dmg, squashfs, etc.) via 7-Zip; the format is detected by content, not by extension; a folder is unpacked in one pass, which is fast even from a solid archive.
 - **Packing** – `Shift+F1`: zip or 7z, compression level, password and name encryption; adding to an existing archive.
-- **Unpack each archive** – Plugins > Unpack each archive (7-Zip plugin): every selected archive goes into its own folder in the other panel's folder, in the background.
+- **Unpack each archive** – Plugins > Unpack each archive runs in the background. With the 7-Zip plugin enabled, `Shift+F2` extracts 7z, RAR, TAR and other supported archives into separate folders named after each archive in the opposite panel.
 - **Self-extracting archive** – Plugins > Make self-extracting archive (.exe) (Windows): turns the `.7z` under the cursor into a program that unpacks it without 7-Zip; needs the `7z.sfx` module from 7-Zip or Far ArcLite.
 - **Split archives** – `name.7z.001`, `.002`, ... open like a folder from the first volume through the 7-Zip plugin.
 - **Archive editing** – copying and moving into an open archive, deleting entries, editing a file inside an archive and saving it back with `F2`.
@@ -114,10 +122,12 @@ A short overview of the features; details are in the help (F1), the other docume
 
 - **Network connections** – FTP, FTPS, SFTP (password, key, agent, fingerprint check), SCP, WebDAV, S3 as panel folders; the connection list is on `Ctrl+Shift+B`, passwords are stored encrypted; F5 / Shift+F5 copy a saved connection, F6 renames it; a download cut off by a lost connection continues from the partial file on the next attempt.
 - **Network addresses** – `ftp://`, `sftp://`, `dav://`, `s3://` and others can be typed in full; file permissions on the server can be changed over FTP and SFTP.
+- **Network shares (Windows)** – `\\server` lists available shares. Going up from `\\server\share` returns to the list.
 - **Rclone** – storages configured in rclone (cloud drives, S3, etc.) open as folders with viewing, editing, copying and deleting.
 - **Everything** – Everything search results (Windows) open as a panel of real files.
 - **JSON and YAML tree** – `Enter` on `.json`, `.yaml`, `.yml` opens the file as a folder tree with values; `F5` copies a branch as text.
 - **Docker and Kubernetes** – containers and pods as folders with `info.txt`, `logs.txt` and their file system; start, stop and restart from the Plugins menu.
+- **Portable devices (MTP, Windows)** – Choose Portable devices (MTP) in the drive list (`Alt+F1` or `Alt+F2`) to copy files over USB without `adb` or USB debugging.
 - **Android devices** – through `adb`: the connected devices and their files as panel folders, with copying, viewing, editing, renaming and deleting.
 - **Process list** (Windows) – dedicated columns for CPU %, memory, start time, PID, priority, thread count, owner and executable path; menu commands adjust priority, suspend and resume a process, terminate an entire process tree, jump between a process and its service, and auto-refresh. Quick View (`Ctrl+Q`) shows memory counters, GDI/USER objects, loaded modules and open TCP/UDP endpoints; `F8` terminates the selected process.
 - **Service list** (Windows and Linux) – dedicated columns for state, start type, PID, description, account and executable path; keys start (`Ctrl+Alt+F5`), stop (`Ctrl+Alt+F9`), restart (`Ctrl+Alt+F10`) and configure startup type (automatic, manual, disabled). Quick View (`Ctrl+Q`) shows dependent services and, on Linux, recent systemd journal entries.
@@ -158,6 +168,7 @@ A short overview of the features; details are in the help (F1), the other docume
 ## Editor
 
 - **Editor** – `F4`: undo, encodings (including GBK, GB18030, Big5), auto-indent, bookmarks on `Ctrl+F2` with a list.
+- **Tab stops** – The editor and viewer share a configurable tab width (8 cells by default). The editor can insert spaces up to the next stop on `Tab` without changing existing tabs.
 - **Find and replace** – `F7` / `Ctrl+F7`: match case, whole words, regular expressions with `$1`...`$9`, Far-style step-by-step replace.
 - **Column blocks** – `Alt+Shift` with the arrows or `Alt` with the mouse; typing, deleting, copying and pasting as a block.
 - **Line commands** – sorting, removing duplicates, reflowing paragraphs to width, shifting, alignment, case changes.
@@ -184,6 +195,7 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Key tips** – short notifications about useful keys in new situations, each shown once.
 - **Tips about unused features** – from the third run, one short tip per run about a feature you have not used yet, with its current keys; each appears once, and the "Reset hints" button brings them back.
 - **Keyboard-friendly dialogs** – hotkey letters in any keyboard layout, double click and `Del` in lists, mouse text selection in fields.
+- **Scrollbars** – In panels, dialog lists and drop-downs, click the arrows to scroll, click the track to move by a page or drag the thumb.
 - **Full screen** – `F11`.
 
 ## Themes, fonts, appearance
@@ -210,6 +222,7 @@ A short overview of the features; details are in the help (F1), the other docume
 - **Settings window** – "Font / Display...", "Interface..." and "Console..." open one window: sections on the left (Font, Text, Display, Window, Panels, Behavior, Keyboard, Editor, Console, Notices), the fields of the chosen section on the right in titled frames; Up and Down switch sections, typing narrows the list to sections whose name, field captions or descriptions contain the text; a short description of the field under the focus or the mouse pointer is shown below the fields. Behavior settings include "Open registered file types in the shell" (Enter opens files in their registered application while F3 and F4 view and edit). On screens below 24 rows, the section list and buttons remain fixed while only the fields scroll. Plugin settings stay in the plugins' own dialogs (Plugins window).
 - **Settings export and import** – a single zip with the session, keys, user menu, folder hotlist, connections and themes.
 - **Settings location** – moving between the user folder and portable mode next to the program; the `MTN2_CONFIG_DIR` variable sets a custom folder.
+- **Named profiles** – `--profile "My project"` creates or opens a profile with separate settings, history and session. Settings profile in the menu and command palette selects the profile for the next launch.
 - **Command line arguments** – paths open as tabs, `--view` and `--edit`, paths are passed to an already open window.
 - **Information switches** – `--version`, `--paths`, `--list-commands`, `--list-plugins`, `--check-keymap`, `--export-theme`.
 - **Exact size in bytes** – optional, with digit grouping in the footer and status line.
@@ -221,13 +234,14 @@ A short overview of the features; details are in the help (F1), the other docume
 
 - **Plugin management** – the Plugins dialog: enabling, load order, permissions, settings, installing from a folder or `.zip` and removal; after installation all plugins are disabled until turned on.
 - **Native and WASM plugins** – DLL and WebAssembly (Rust, Go, others), including WASI; templates and samples in `samples/plugins`, the guide is `docs/PLUGIN_DEVELOPMENT.md`.
+- **PE viewer** – the `mtn.devtools` plugin displays headers, sections, imports, exports and resources in EXE, DLL and BPL files without executing them.
 - **Lua macros** – `Ctrl+.` records keys, macros run with their own key or from a menu, with a macro manager.
 - **Macro API** – access to the editor, panels, clipboard, input and events; custom panel columns from Lua.
 - **Plugin virtual file systems** – `scheme://host/path` schemes as folders with progress and cancellable transfers.
 - **Interface extensions** – own commands and keys, drive list entries, status line text and chips, JSON dialogs, image tabs.
 - **Intercepting and replacing built-ins** – command hooks (copy, view, save, etc.), opening files by type on `F3`/`F4`, replacing scheme and archive handlers with the user's permission.
 - **File and document access** – reading files through any scheme with the `vfs.read` permission, working with document text and panel rows.
-- **Git** – branch and change status in the status line, names colored by state, `Ctrl+Shift+G` for a file diff, file blame; from the Plugins menu, adding to and removing from the index, commit and branch switch.
+- **Git** – branch and change status in the status line, names colored by state, `Ctrl+Shift+G` for a file diff, file blame; from the Plugins menu, adding to and removing from the index, commit and branch switch. Click `?` in the Git status bar to see what the counters mean.
 - **File metadata** – image dimensions and camera, MP3 tags, program version and company in the status line and columns.
 - **Temporary panel** – a panel from command output (`rg -l`, `git ls-files`), duplicate file search by SHA-256 with marking of the spare copies by rule (newest, oldest, shortest path, a folder).
 - **Line filter** – `Ctrl+Alt+J` in the viewer or editor opens the lines matching a text or regular expression.

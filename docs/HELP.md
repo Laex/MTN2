@@ -291,7 +291,7 @@ Each workspace can have several pairs. A new pair requires two free tabs. Closin
 
 **Grouping (Ctrl+Alt+G)** – the rows are ordered by group first, and the current sort applies inside each group; the first row of a group shows its heading at the right of the name, and every other group has a slightly tinted background. By type: folders, images, audio, video, documents, archives, programs, code and data, other. By date: today, yesterday, last 7 days, last 30 days, last year, older, no date. Example: press Ctrl+Alt+G twice in a Downloads folder and sort by size – the files of each day are listed together, the largest first. The mode is kept per panel and saved with the session.
 
-**Folder tree (Alt+F10)** opens over the active panel. It is open over one panel at a time.
+**Folder tree (Alt+F10)** opens over the active panel. It is open over one panel at a time. Each tab remembers its current tree folder and expanded branches. F5, F6 and F8 copy, move or delete the selected folder after confirmation. Switch tabs with Alt+PgUp and Alt+PgDn. File operations exclude drive and filesystem roots.
 
 **Opening.** The drive root is shown with the path to the current folder open and the cursor on it.
 
@@ -695,6 +695,8 @@ The file is part of **Export settings / Import settings**.
 [Contents](#contents)
 
 ## Viewing and editing files
+
+**PE viewer** – the `mtn.devtools` plugin displays headers, sections, imports, exports and resources in EXE, DLL and BPL files without executing them. Choose Plugins > PE viewer for the file under the cursor or the open document. The report opens in a new tab. A certificate table does not establish signature validity or publisher trust. Neither is checked.
 
 **F3** – view, **F4** – edit, **F6** – switch viewer ↔ editor without closing the file.
 
@@ -1278,6 +1280,10 @@ Not taken yet and kept for planned features: **Shift+F3** (archive commands), **
 [Contents](#contents)
 
 ## Settings files
+
+**Named profiles** – `--profile "My project"` creates or opens a profile with separate settings, history and session. Settings profile in the menu and command palette selects the profile for the next launch. Enter an existing or new name in the first field. To clone a profile, enter its name in the second field. Leave both fields blank to clear the selection. Add `--save-profile` to remember the selection or run with `--reset-profile` to clear it. Precedence is `--profile`, then `MTN2_CONFIG_DIR`, then the saved name, then standard or portable settings. Profiles live in the `profiles` subfolder of the base settings folder.
+
+`--profile Copy --clone-from "My project"` creates a new profile with the original keymap, plugin shortcuts and Markdown colors. History, session and connection details stay in the source profile.
 
 The settings folder is `%APPDATA%\MTN2\`. If a `portable.dat` file lies next to `MTN2.exe`, settings are kept next to the program (portable mode).
 

@@ -150,7 +150,9 @@ procedure WritePaths(const AWrite: TCliLineWriter);
 var
   Mode: string;
 begin
-  if ConfigDirectoryIsOverridden then
+  if ActiveProfileName <> '' then
+    Mode := 'profile ' + ActiveProfileName
+  else if ConfigDirectoryIsOverridden then
     Mode := 'MTN2_CONFIG_DIR'
   else if IsPortableMode then
     Mode := 'portable'

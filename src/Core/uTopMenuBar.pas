@@ -168,6 +168,7 @@ type
     tmaOptSaveSettings,
     tmaOptExportSettings,
     tmaOptImportSettings,
+    tmaOptNamedProfile,
     tmaOptConfigLocation,
     tmaOptMarkdownColors,
     tmaOptZoomIn,
@@ -618,6 +619,7 @@ begin
     tmaCmdClosedTabs: Result := kaClosedTabs;
     tmaCmdClearClosedTabs: Result := kaClearClosedTabs;
     tmaCmdDuplicateTab: Result := kaDuplicateTab;
+    tmaOptNamedProfile: Result := kaNamedProfile;
     tmaCmdNamePanelTab: Result := kaNamePanelTab;
     tmaCmdResetPanelTabName: Result := kaResetPanelTabName;
     tmaCmdColorPanelTab: Result := kaColorPanelTab;
@@ -1427,7 +1429,7 @@ begin
   FCategories[5].Title := 'Options';
   FCategories[5].HotChar := 'O';
   FCategories[5].HotPos := 1;
-  SetLength(FCategories[5].Items, 12);
+  SetLength(FCategories[5].Items, 13);
   FCategories[5].Items[0] := SubItem('Reload keymap', 'K', 'Ctrl+Alt+K', tmaOptReloadKeymap);
   FCategories[5].Items[1] := SubItem('Color coding...', 'C', '', tmaOptColorCoding);
   FCategories[5].Items[2] := SubItem('Keymap...', 'M', '', tmaOptKeymap);
@@ -1439,6 +1441,7 @@ begin
   FCategories[5].Items[8] := SubItem('Zoom In', 'I', 'Ctrl+Wheel', tmaOptZoomIn);
   FCategories[5].Items[9] := SubItem('Zoom Out', 'O', 'Ctrl+Wheel', tmaOptZoomOut);
   FCategories[5].Items[10] := SubItem('Reset Zoom', 'R', 'Ctrl+0', tmaOptResetZoom);
+  FCategories[5].Items[12] := SubItem('Settings profile...', #0, '', tmaOptNamedProfile);
   FCategories[5].Items[11] := SubItem('Restore hidden dialogs', 'H', '', tmaOptRestoreHiddenDialogs);
 
   // 6: Right

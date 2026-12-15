@@ -11,7 +11,7 @@ function RunSdl: Integer;
 implementation
 
 uses
-  System.SysUtils, uPlatformInfo, uPlatformUpdate, uUpdater, uSelfCheck, uThemeDrawing, uStrings, uPlatformFonts, uSdlApi, uFreeTypeApi, uSdlHost, uInstanceSocket, uStartupTargets, uUpdateCli, uDesktopEntry, uCliInfo;
+  System.SysUtils, uPlatformInfo, uPlatformUpdate, uUpdater, uSelfCheck, uThemeDrawing, uStrings, uPlatformFonts, uSdlApi, uFreeTypeApi, uSdlHost, uInstanceSocket, uStartupTargets, uUpdateCli, uDesktopEntry, uConfigLocation, uCliInfo;
 
 type
   TSdlOptions = record
@@ -36,6 +36,7 @@ begin
   Parser := Default(TStartupTargetParser);
   for I := 1 to ParamCount do
   begin
+    if ProfileArgument(I) then Continue;
     Arg := ParamStr(I);
     if (Arg = '--version') or (Arg = '-v') then
       Result.ShowVersion := True
@@ -68,6 +69,8 @@ procedure ShowUsage;
 begin
   WriteLine('Usage: mtn2-sdl [options] [path ...]');
   WriteLine('  path              a folder opens in a new tab; a file opens its folder with the cursor on it');
+  WriteLine('  --profile NAME [--clone-from NAME] [--save-profile]  create or select settings');
+  WriteLine('  --reset-profile   clear the saved profile selection');
   WriteLine('  --view FILE       open the file in the viewer');
   WriteLine('  --edit FILE       open the file in the editor (-e FILE)');
   WriteLine('  --update [CH]     download and install the latest version, CH is stable or nightly (kept for next time)');
@@ -142,6 +145,11 @@ begin
     begin
       Result := T('ui.about.engine.sdl', 'Graphics Engine: SDL2 + FreeType');
     end;
+  if ProfileError <> '' then
+  begin
+    WriteLine(ProfileError);
+    Exit(2);
+  end;
   Opts := ParseOptions;
   if Opts.ShowHelp then
   begin
@@ -167,7 +175,7 @@ begin
     Exit(RunSdlSnapshot(Opts.Host));
   // A window that is already open takes the paths and comes to the front.
   if not Opts.Host.NewWindow then
-    if InstanceTryHandOver('sdl', EncodeStartupTargets(Opts.Host.Targets)) then
+    if InstanceTryHandOver('sdl' + ProfileInstanceSuffix, EncodeStartupTargets(Opts.Host.Targets)) then
       Exit(0);
   Result := RunSdlHost(Opts.Host);
   // An update that asked for a restart starts here.

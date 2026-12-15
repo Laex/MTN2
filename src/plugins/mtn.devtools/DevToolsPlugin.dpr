@@ -13,6 +13,7 @@ uses
   uPluginSdk in '..\..\Core\uPluginSdk.pas',
   uVfsTypes in '..\..\Core\uVfsTypes.pas',
   uJwt in 'uJwt.pas',
+  uPeReport in 'uPeReport.pas',
   uByteMap in 'uByteMap.pas',
   uStructCheck in 'uStructCheck.pas';
 
@@ -32,6 +33,8 @@ var
   GCancel: Integer;
   GMapFile: string;
   GMap: TByteMap;
+  GPeMode: Boolean;
+  GPeText: string;
   GMapOk: Boolean;
   GMapError: string;
 
@@ -247,6 +250,12 @@ begin
     GBusy := False;
     if TInterlocked.CompareExchange(GCancel, 0, 0) <> 0 then
       Notice(Tr('msg.cancelled', 'Cancelled.'), 0)
+    else if GPeMode then
+    begin
+      if GMapOk then ShowText('pe', GPeText)
+      else Notice(GMapError, 1);
+      GPeText := '';
+    end
     else if GMapOk then
       ShowText('bytemap', FormatByteMap(GMap, GMapFile, ByteMapLabelsFromPack))
     else
@@ -256,20 +265,36 @@ begin
   end;
 end;
 
-procedure StartMap(const AFile: string);
+procedure StartMap(const AFile: string; APe: Boolean);
 begin
+  GPeMode := APe;
   GMapFile := AFile;
   GMapOk := False;
   GMapError := '';
   GBusy := True;
   TInterlocked.Exchange(GCancel, 0);
-  JobBeginNow(cJobKey, Tr('msg.mapJob', 'Byte map'), OnJobCancel);
+  if APe then JobBeginNow(cJobKey, Tr('menu.pe', 'PE viewer'), OnJobCancel)
+  else JobBeginNow(cJobKey, Tr('msg.mapJob', 'Byte map'), OnJobCancel);
   SdkRunWorker(
     procedure
     begin
       try
         try
-          GMapOk := BuildByteMap(GMapFile,
+          if GPeMode then
+          begin
+            var Input := TBufferedFileStream.Create(GMapFile, fmOpenRead or fmShareDenyNone);
+            try
+              GPeText := PeReport(Input,
+                function: Boolean
+                begin
+                  Result := GShutdown or (TInterlocked.CompareExchange(GCancel, 0, 0) <> 0);
+                end);
+              GMapOk := True;
+            finally
+              Input.Free;
+            end;
+          end
+          else GMapOk := BuildByteMap(GMapFile,
             function: Boolean
             begin
               Result := GShutdown or (TInterlocked.CompareExchange(GCancel, 0, 0) <> 0);
@@ -289,7 +314,7 @@ end;
 
 { The open document when it is a file on disk, otherwise the file under the cursor
   of the active panel. }
-procedure CmdByteMap(AUserData: Pointer); cdecl;
+procedure InspectFile(APe: Boolean);
 var
   Path: string;
   Lines: Integer;
@@ -303,9 +328,19 @@ begin
         Notice(Tr('msg.noFile', 'Put the cursor on a file on disk or open one in the viewer.'), 0);
         Exit;
       end;
-    StartMap(Path);
+    StartMap(Path, APe);
   except
   end;
+end;
+
+procedure CmdByteMap(AUserData: Pointer); cdecl;
+begin
+  InspectFile(False);
+end;
+
+procedure CmdPe(AUserData: Pointer); cdecl;
+begin
+  InspectFile(True);
 end;
 
 { ---- syntax check ------------------------------------------------------- }
@@ -373,6 +408,7 @@ begin
   SdkAttach(AHostApi, cPluginId);
   RemoveOldTempFiles;
   RegisterCmd(cJwtCommand, Tr('menu.jwt', 'JWT inspector'), CmdJwt, 60);
+  RegisterCmd('devtools.pe', Tr('menu.pe', 'PE viewer'), CmdPe, 63);
   RegisterCmd(cByteMapCommand, Tr('menu.bytemap', 'Byte map (entropy)'), CmdByteMap, 61);
   RegisterCmd(cStructCommand, Tr('menu.struct', 'Check JSON/XML/YAML'), CmdStruct, 62);
   Result := 0;

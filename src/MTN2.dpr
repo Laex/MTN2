@@ -229,6 +229,12 @@ begin
   // up in the current directory, which a user can point at a folder holding
   // a planted DLL of the same name.
   SetDllDirectory('');
+  if ProfileError <> '' then
+  begin
+    PlatformWriteStdOut(ProfileError + #13#10);
+    ExitCode := 2;
+    Exit;
+  end;
   // --self-check: report missing run-time files and exit (release smoke
   // test, src\tools\check-release.ps1) -- no window, no instance handshake.
   if SelfCheckRequested then

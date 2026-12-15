@@ -1,6 +1,8 @@
-# JWT inspector and byte map
+# Developer tools
 
-Both commands are in the Plugins menu and open their result in a new viewer tab. The original file is not changed.
+The commands are in the Plugins menu and open their result in a new viewer tab. The original file is not changed.
+
+**PE viewer** – the `mtn.devtools` plugin displays headers, sections, imports, exports and resources in EXE, DLL and BPL files without executing them. Choose Plugins > PE viewer for the file under the cursor or the open document. The report opens in a new tab. A certificate table does not establish signature validity or publisher trust. Neither is checked.
 
 ## JWT inspector
 

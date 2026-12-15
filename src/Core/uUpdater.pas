@@ -161,7 +161,7 @@ uses
   uPlatformInfo,
   uPlatformUpdate, System.Math, System.IOUtils, System.JSON, System.Hash, System.Generics.Collections,
   System.DateUtils, System.Net.HttpClient, System.Net.URLClient,
-  uSession, uVfsUtils;
+  uSession, uVfsUtils, uConfigLocation;
 
 function TryParseVersion(const AText: string; out AMajor, AMinor, APatch: Integer): Boolean;
 var
@@ -749,7 +749,7 @@ begin
   begin
     if SameText(ParamStr(I), cUpdateWaitPidSwitch) then
       Inc(I)
-    else
+    else if not ProfileArgument(I) then
       Parser.Take(ParamStr(I));
     Inc(I);
   end;

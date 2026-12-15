@@ -208,6 +208,7 @@
         { "caption": "Save settings", "hotChar": "G", "shortcut": "", "action": "tmaOptSaveSettings", "hint": "Writes the current settings, panels and tabs to the settings file now instead of at exit.", "aliases": "save, write, settings, config, session" },
         { "caption": "Export settings...", "hotChar": "X", "shortcut": "", "action": "tmaOptExportSettings", "hint": "Saves the settings to a file, to move them to another computer.", "aliases": "export, backup, settings, config" },
         { "caption": "Import settings...", "hotChar": "P", "shortcut": "", "action": "tmaOptImportSettings", "hint": "Loads the settings from a file saved earlier.", "aliases": "import, restore, settings, config" },
+        { "caption": "Settings profile...", "hotChar": "", "shortcut": "", "action": "tmaOptNamedProfile", "hint": "Selects or creates a settings profile for the next launch.", "aliases": "settings, profile, clone" },
         { "caption": "Settings location...", "hotChar": "S", "shortcut": "", "action": "tmaOptConfigLocation", "hint": "Shows where the settings are kept and switches between the user folder and the portable mode.", "aliases": "config, folder, path, portable, location" }
       ]
     },

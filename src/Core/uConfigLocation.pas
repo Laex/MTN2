@@ -43,16 +43,184 @@ procedure ApplyConfigDirectoryEnvironment(const AValue: string);
 function GetConfigDirectory: string;
 function GetConfigFilePath(const AFileName: string): string;
 
+function ValidProfileName(const AName: string): Boolean;
+function ProfileArgument(I: Integer): Boolean;
+procedure SaveNextProfile(const AName, ASource: string);
+function ProfileInstanceSuffix: string;
+function ProfileError: string;
+function ActiveProfileName: string;
+procedure SelectProfile(const ABase, AEnv: string; const Args: TArray<string>);
+
 implementation
 
 uses
-  uPlatformInfo;
+  System.Hash, uPlatformInfo;
 
 var
-  GConfigDirOverride: string;
+  GConfigDirOverride, GProfileError, GProfileName: string;
+  GProfileArgs: TArray<Boolean>;
+
+function ActiveProfileName: string;
+begin
+  Result := GProfileName;
+end;
+
+function ProfileError: string;
+begin
+  Result := GProfileError;
+end;
+
+function ProfileArgument(I: Integer): Boolean;
+begin
+  Result := (I > 0) and (I <= Length(GProfileArgs)) and GProfileArgs[I-1];
+end;
+
+function ProfileInstanceSuffix: string;
+var
+  Dir: string;
+begin
+  Dir := GConfigDirOverride;
+  if Dir = '' then Exit('');
+  {$IFDEF MSWINDOWS}
+  Dir := UpperCase(Dir);
+  {$ENDIF}
+  Result := '-' + Copy(THashSHA2.GetHashString(Dir), 1, 24);
+end;
+
+function ValidProfileName(const AName: string): Boolean;
+var
+  C: Char;
+  Base: string;
+begin
+  Result := False;
+  if (AName = '') or (AName <> Trim(AName)) or (Length(AName) > 80) or
+     (AName[1] = '-') or AName.EndsWith('.') then Exit;
+  for C in AName do
+    if (Ord(C) < 32) or CharInSet(C, ['<','>',':','"','/','\','|','?','*']) then Exit;
+  Base := UpperCase(Trim(AName.Split(['.'])[0]));
+  if (Base = 'CON') or (Base = 'PRN') or (Base = 'AUX') or (Base = 'NUL') or
+     (Base = 'CONIN$') or (Base = 'CONOUT$') then Exit;
+  if (Length(Base) = 4) and (Base.StartsWith('COM') or Base.StartsWith('LPT')) and
+     CharInSet(Base[4], ['0'..'9', #$B9, #$B2, #$B3]) then Exit;
+  Result := True;
+end;
+
+procedure CheckLink(const P: string);
+var
+  Attr: Integer;
+begin
+  Attr := FileGetAttr(P, False);
+  if (Attr <> -1) and ((Attr and faSymLink) <> 0) then
+    raise EArgumentException.Create('Profile links are not allowed');
+end;
+
+function PrepareProfile(const ABase, Name: string; Source: string; Save: Boolean): string;
+var
+  Root, Marker, Dest, FileName, Path: string;
+begin
+  if not ValidProfileName(Name) or ((Source <> '') and not ValidProfileName(Source)) then
+    raise EArgumentException.Create('Invalid profile name');
+  Root := TPath.Combine(ABase, 'profiles');
+  Marker := TPath.Combine(ABase, 'active-profile.txt');
+  CheckLink(Root);
+  Dest := TPath.Combine(Root, Name);
+  CheckLink(Dest);
+  if Source <> '' then
+  begin
+    Source := TPath.Combine(Root, Source);
+    CheckLink(Source);
+    if not DirectoryExists(Source) or DirectoryExists(Dest) then
+      raise EArgumentException.Create('Cloning requires an existing source and a new profile');
+  end;
+  TDirectory.CreateDirectory(Dest);
+  if Source <> '' then
+    for FileName in TArray<string>.Create('keymap.json', 'plugin-keys.json', 'markdown-colors.json') do
+    begin
+      Path := TPath.Combine(Source, FileName);
+      CheckLink(Path);
+      if FileExists(Path) then TFile.Copy(Path, TPath.Combine(Dest, FileName), False);
+    end;
+  if Save then
+  begin
+    CheckLink(Marker);
+    TFile.WriteAllText(Marker, Name, TEncoding.UTF8);
+  end;
+  Result := Dest;
+end;
+
+function ProfileBase: string;
+begin
+  if IsPortableMode then Result := ProgramDirectory else Result := StandardConfigDirectory;
+end;
+
+procedure SaveNextProfile(const AName, ASource: string);
+var
+  Marker: string;
+begin
+  if (AName = '') and (ASource = '') then
+  begin
+    Marker := TPath.Combine(ProfileBase, 'active-profile.txt');
+    if FileExists(Marker) then TFile.Delete(Marker);
+  end
+  else PrepareProfile(ProfileBase, AName, ASource, True);
+end;
+
+procedure SelectProfile(const ABase, AEnv: string; const Args: TArray<string>);
+var
+  I: Integer;
+  Name, Source, Root, Marker: string;
+  Save, Reset: Boolean;
+
+  function ReadName: string;
+  begin
+    Inc(I);
+    if (I >= Length(Args)) or not ValidProfileName(Args[I]) then
+      raise EArgumentException.Create('Invalid or missing profile name');
+    GProfileArgs[I] := True;
+    Result := Args[I];
+  end;
+
+begin
+  GProfileName := '';
+  GProfileArgs := nil;
+  SetLength(GProfileArgs, Length(Args));
+  Name := '';
+  Source := '';
+  Save := False;
+  Reset := False;
+  I := 0;
+  while I < Length(Args) do
+  begin
+    if Args[I] = '--' then Break;
+    GProfileArgs[I] := True;
+    if Args[I] = '--profile' then Name := ReadName
+    else if Args[I] = '--clone-from' then Source := ReadName
+    else if Args[I] = '--save-profile' then Save := True
+    else if Args[I] = '--reset-profile' then Reset := True
+    else GProfileArgs[I] := False;
+    Inc(I);
+  end;
+  if ((Save or (Source <> '')) and (Name = '')) or (Reset and (Name <> '')) then
+    raise EArgumentException.Create('Use --profile NAME with --save-profile or --clone-from NAME');
+  Root := TPath.Combine(ABase, 'profiles');
+  Marker := TPath.Combine(ABase, 'active-profile.txt');
+  GConfigDirOverride := '';
+  if Reset and FileExists(Marker) then TFile.Delete(Marker);
+  if Name = '' then
+  begin
+    ApplyConfigDirectoryEnvironment(AEnv);
+    if (GConfigDirOverride <> '') or Reset or not FileExists(Marker) then Exit;
+    CheckLink(Marker);
+    Name := TFile.ReadAllText(Marker, TEncoding.UTF8);
+    if not ValidProfileName(Name) or not DirectoryExists(TPath.Combine(Root, Name)) then Exit;
+  end;
+  GConfigDirOverride := PrepareProfile(ABase, Name, Source, Save);
+  GProfileName := Name;
+end;
 
 procedure SetConfigDirectoryOverride(const ADir: string);
 begin
+  GProfileName := '';
   GConfigDirOverride := ADir;
 end;
 
@@ -128,7 +296,23 @@ begin
   Result := TPath.Combine(GetConfigDirectory, AFileName);
 end;
 
+procedure InitProfile;
+var
+  Args: TArray<string>;
+  I: Integer;
+  Base: string;
+begin
+  try
+    SetLength(Args, ParamCount);
+    for I := 1 to ParamCount do Args[I-1] := ParamStr(I);
+    Base := ProfileBase;
+    SelectProfile(Base, GetEnvironmentVariable(cConfigDirEnvVar), Args);
+  except
+    on E: Exception do GProfileError := E.Message;
+  end;
+end;
+
 initialization
-  ApplyConfigDirectoryEnvironment(GetEnvironmentVariable(cConfigDirEnvVar));
+  InitProfile;
 
 end.

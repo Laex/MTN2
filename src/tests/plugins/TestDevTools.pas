@@ -9,6 +9,8 @@ type
   [TestFixture]
   TTestDevTools = class
   public
+    [Test] procedure TestPeHeadersAndBounds;
+    [Test] procedure TestPeDirectories;
     [Test] procedure TestBase64UrlDecodeWithoutPaddingAndWithUrlAlphabet;
     [Test] procedure TestBase64UrlDecodeRejectsGarbage;
     [Test] procedure TestDecodeJwtReadsHeaderPayloadAndDates;
@@ -39,7 +41,122 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.Math, System.NetEncoding,
-  System.DateUtils, uJwt, uByteMap, uStructCheck;
+  System.DateUtils, uJwt, uByteMap, uStructCheck, uPeReport;
+
+procedure TTestDevTools.TestPeDirectories;
+var
+  Data: TBytes;
+  S: TBytesStream;
+  Report: string;
+  Width, D: Integer;
+
+  procedure Put(Offset: Integer; Value: Cardinal);
+  begin
+    Move(Value, Data[Offset], SizeOf(Value));
+  end;
+
+begin
+  for Width in [4, 8] do
+  begin
+    SetLength(Data, 1024);
+    FillChar(Data[0], Length(Data), 0);
+    Put(0, $5A4D);
+    Put(60, 64);
+    Put(64, $4550);
+    Put(70, 1);
+    Put(84, 240);
+    if Width = 4 then Put(88, $10B) else Put(88, $20B);
+    Put(148, 512);
+    D := 88 + 80 + Width * 4;
+    Put(D - 4, 5);
+    Put(D, 4096);
+    Put(D + 4, 40);
+    Put(D + 8, 4200);
+    Put(D + 12, 40);
+    Put(D + 16, 4300);
+    Put(D + 20, 40);
+    Put(D + 32, 992);
+    Put(D + 36, 16);
+    Put(992, 16);
+    Put(340, 4096);
+    Put(344, 480);
+    Put(348, 512);
+    // One named export and a named import.
+    Put(528, 1);
+    Put(532, 1);
+    Put(536, 1);
+    Put(540, 4140);
+    Put(544, 4144);
+    Put(548, 4148);
+    Put(556, 4100);
+    Put(560, 4152);
+    Put(568, Ord('E'));
+    Put(616, 4256);
+    Put(628, 4240);
+    Put(656, Ord('D'));
+    Put(672, 4280);
+    Put(698, Ord('I'));
+    // Resource type 10 points at a data entry.
+    Put(730, 1);
+    Put(732, 10);
+    Put(736, 24);
+    Put(740, 4352);
+    Put(744, 32);
+    S := TBytesStream.Create(Data);
+    try
+      Report := PeReport(S);
+      Assert.IsTrue(Report.Contains('#1  E'));
+      Assert.IsTrue(Report.Contains('  D' + sLineBreak + '    I'));
+      Assert.IsTrue(Report.Contains('#10  32 bytes'));
+      Assert.IsTrue(Report.Contains('trust not verified'));
+      Put(D + 8, $FFFFFFF0);
+      S.Position := 0;
+      S.WriteBuffer(Data[0], Length(Data));
+      Assert.WillRaise(procedure begin PeReport(S); end, EReadError);
+    finally
+      S.Free;
+    end;
+  end;
+end;
+
+procedure TTestDevTools.TestPeHeadersAndBounds;
+var
+  Data: TBytes;
+  S: TBytesStream;
+  Magic: Word;
+  Report: string;
+begin
+  for Magic in TArray<Word>.Create($10B, $20B) do
+  begin
+    SetLength(Data, 512);
+    FillChar(Data[0], Length(Data), 0);
+    Data[0] := $4D;
+    Data[1] := $5A;
+    Data[60] := 64;
+    Data[64] := $50;
+    Data[65] := $45;
+    Data[70] := 1;
+    Data[84] := 240;
+    Data[88] := Lo(Magic);
+    Data[89] := Hi(Magic);
+    Data[328] := Ord('X');
+    S := TBytesStream.Create(Data);
+    try
+      Report := PeReport(S);
+      Assert.IsTrue(Report.StartsWith('PE32'));
+      Assert.AreEqual(Magic = $20B, Report.StartsWith('PE32+'));
+      Assert.IsTrue(Report.Contains('X  00000000'));
+      S.Size := 350;
+      Assert.WillRaise(procedure begin PeReport(S); end, EReadError);
+      S.Position := 60;
+      S.WriteBuffer(Magic, 2);
+      S.Size := 128;
+      Assert.WillRaise(procedure begin PeReport(S); end, EReadError);
+    finally
+      S.Free;
+    end;
+  end;
+end;
 
 function Enc(const AText: string): string;
 begin

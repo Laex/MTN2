@@ -160,6 +160,7 @@ type
     ClosedTabs: TKeymapProc;
     ClearClosedTabs: TKeymapProc;
     DuplicateTab: TKeymapProc;
+    NamedProfile: TKeymapProc;
     NamePanelTab: TKeymapProc;
     ResetPanelTabName: TKeymapProc;
     ColorPanelTab: TKeymapProc;
@@ -596,6 +597,7 @@ begin
     kaClosedTabs: AHost.ClosedTabs();
     kaClearClosedTabs: AHost.ClearClosedTabs();
     kaDuplicateTab: AHost.DuplicateTab();
+    kaNamedProfile: AHost.NamedProfile();
     kaNamePanelTab: AHost.NamePanelTab();
     kaResetPanelTabName: AHost.ResetPanelTabName();
     kaColorPanelTab: AHost.ColorPanelTab();

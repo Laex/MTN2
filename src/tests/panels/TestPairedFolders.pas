@@ -206,6 +206,8 @@ begin
   end;
   Saved.Panels.WorkspaceTabs[1].State.LeftPanel.Tabs[0].AliasName := 'Проект';
   Saved.Panels.WorkspaceTabs[1].State.LeftPanel.Tabs[0].ColorIndex := 4;
+  Saved.Panels.WorkspaceTabs[1].State.LeftPanel.Tabs[0].TreePath := '/docs';
+  Saved.Panels.WorkspaceTabs[1].State.LeftPanel.Tabs[0].TreeBranches := ['/', '/Docs'];
   Assert.IsTrue(LinkActiveTabs(Saved.Panels.WorkspaceTabs[1].State));
 
   Assert.IsTrue(SaveSession(Path, Saved), 'save session');
@@ -214,6 +216,9 @@ begin
     'a tab saved with the flag off loads with it off');
   Assert.AreEqual('Проект', Loaded.Panels.WorkspaceTabs[1].State.LeftPanel.Tabs[0].AliasName);
   Assert.AreEqual(4, Loaded.Panels.WorkspaceTabs[1].State.LeftPanel.Tabs[0].ColorIndex);
+  Assert.AreEqual('/docs', Loaded.Panels.WorkspaceTabs[1].State.LeftPanel.Tabs[0].TreePath);
+  Assert.AreEqual('/Docs', Loaded.Panels.WorkspaceTabs[1].State.LeftPanel.Tabs[0].TreeBranches[1]);
+  Assert.AreEqual('', Loaded.Panels.WorkspaceTabs[0].State.LeftPanel.Tabs[0].TreePath);
   Assert.AreEqual(0, Loaded.Panels.WorkspaceTabs[0].State.LeftPanel.Tabs[0].ColorIndex);
   Assert.IsFalse(ActivePair(Loaded.Panels.WorkspaceTabs[1].State),
     'a tab saved with the flag on loads with it off');
