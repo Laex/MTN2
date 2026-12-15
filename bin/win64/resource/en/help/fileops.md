@@ -27,6 +27,8 @@
 
 **Alt+Shift+Ins** and **Ctrl+Shift+Ins** take the selected items (one per line) or, with nothing selected, the item under the cursor; on `..` – the current folder. Paste the result anywhere with **Shift+Ins** / **Ctrl+V**. A short notice in the bottom right corner confirms the copy (or says there is nothing to copy); it can be turned off in **Options → User interface...**.
 
+Under **Behavior**, **Initial name** controls the name suggested for **F7** and **Shift+F4**. Each dialog uses the last name from its own history by default. An empty history leaves the field blank. Other options always leave it blank, use the name under the cursor (blank on `..`), or suggest `New folder` and `new.txt`.
+
 <!--attributes-->In the **Ctrl+A** dialog dates are typed in the system date format, time as `hh:mm:ss` (seconds and the time part are optional).
 - An empty field keeps the date: that is how dates that differ between the selected files are shown.
 - **Current** puts the current time into all three fields, **Original** restores the values read from the files.

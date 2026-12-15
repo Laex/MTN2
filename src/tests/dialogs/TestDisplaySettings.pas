@@ -110,6 +110,7 @@ begin
   Result.ShowKeyBar := False;
   Result.ShowStatusLine := True;
   Result.ShadowStyle := 'soft';
+  Result.CreateNameMode := cnCursor;
   Result.LineSpacing := True;
   Result.MarkedRows := 'band';
   Result.PassiveCursor := False;
@@ -172,6 +173,7 @@ begin
     Assert.IsTrue(SameValue(Loaded.Zoom, 1.25), 'zoom still saved');
     Assert.IsTrue(Loaded.Language = 'ru', 'language saved');
     Assert.IsTrue(Loaded.ShadowStyle = 'soft', 'shadowStyle saved');
+    Assert.IsTrue(Loaded.CreateNameMode = cnCursor, 'create name mode saved');
     Assert.IsTrue(Loaded.LineSpacing, 'lineSpacing saved');
     Assert.IsTrue(Loaded.MarkedRows = 'band', 'markedRows saved');
     Assert.IsTrue(not Loaded.PassiveCursor, 'passiveCursor saved');
@@ -243,6 +245,7 @@ begin
     Pair := Root.RemovePair('showKeyBar');
     if Assigned(Pair) then
       Pair.Free;
+    Root.RemovePair('createNameMode').Free;
     Pair := Root.RemovePair('shadowStyle');
     if Assigned(Pair) then
       Pair.Free;
@@ -336,6 +339,7 @@ begin
     Assert.IsTrue(Sess.ShowKeyBar, 'missing showKeyBar -> shown');
     Assert.IsTrue(Sess.Language = '', 'missing language -> empty (English)');
     Assert.IsTrue(Sess.ShadowStyle = 'classic', 'missing shadowStyle -> classic');
+    Assert.IsTrue(Sess.CreateNameMode = cnHistory, 'missing createNameMode uses history');
     Assert.IsTrue(not Sess.LineSpacing, 'missing lineSpacing -> off');
     Assert.IsTrue(Sess.MarkedRows = 'text', 'missing markedRows -> text');
     Assert.IsTrue(Sess.PassiveCursor, 'missing passiveCursor -> shown');
@@ -601,11 +605,13 @@ begin
     Assert.IsTrue(Pos('Show pop-up notifications', Text) > 0, 'notifications checkbox drawn');
     Text := DrawnText(2);
     Assert.IsTrue(Pos('Open menu on a single Alt press', Text) > 0, 'Alt menu checkbox drawn');
+    Assert.IsTrue(Text.Contains('Last name from history'), 'initial name default');
     Text := DrawnText(4);
     Assert.IsTrue(Pos('Editor auto-indent on Enter', Text) > 0, 'auto-indent checkbox drawn');
     Assert.IsTrue(Pos('Wrap width', Text) > 0, 'wrap width row drawn');
     SetLocale('ru');
     Text := DrawnText(2);
+    Assert.IsTrue(Text.Contains('Последнее из истории'), 'localized initial name');
     Assert.IsTrue(Pos('Открывать меню по одиночному Alt', Text) > 0, 'Russian caption drawn in full');
   finally
     SetLocale('');

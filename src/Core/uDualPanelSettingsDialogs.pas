@@ -437,6 +437,7 @@ begin
   DialogSetCheckbox(Result, 'alt_menu', ACur.AltOpensMenu);
   DialogSetCheckbox(Result, 'confirm_exit', ACur.ConfirmExit);
   DialogSetCheckbox(Result, 'file_drag', ACur.FileDrag);
+  DialogSetDropDownSelected(Result, 'create_name', Ord(ACur.CreateNameMode));
   DialogSetCheckbox(Result, 'select_folders', ACur.SelectFolders);
   DialogSetCheckbox(Result, 'pack_same_panel', ACur.PackInSamePanel);
   DialogSetCheckbox(Result, 'backspace_drive_menu', ACur.BackspaceDriveMenu);
@@ -1092,6 +1093,9 @@ begin
   Disp.AltOpensMenu := FDialog.GetCheckbox('alt_menu');
   Disp.ConfirmExit := FDialog.GetCheckbox('confirm_exit');
   Disp.FileDrag := FDialog.GetCheckbox('file_drag');
+  I := FDialog.GetListSelectedIndex('create_name');
+  if (I >= Ord(Low(TCreateNameMode))) and (I <= Ord(High(TCreateNameMode))) then
+    Disp.CreateNameMode := TCreateNameMode(I);
   Disp.SelectFolders := FDialog.GetCheckbox('select_folders');
   Disp.PackInSamePanel := FDialog.GetCheckbox('pack_same_panel');
   Disp.BackspaceDriveMenu := FDialog.GetCheckbox('backspace_drive_menu');

@@ -21,6 +21,7 @@ type
     [Test] procedure TabSuggestionsLeaveDefaultAndHistoryIntact;
     [Test] procedure CopyTargetsKeepPathCaseAndTabOrder;
     [Test] procedure TestStore;
+    [Test] procedure CreationDialogsChooseInitialNames;
     [Test] procedure TestHost;
     [Test] procedure TestMaskFieldListOffersGroupsAndEditor;
     [Test] procedure TestPushedDialogComesBack;
@@ -31,7 +32,7 @@ implementation
 uses
   System.SysUtils, System.Classes, System.UITypes, System.IOUtils,
   uTerminalTypes, uThemeTypes, uInputLine, uDialogTypes, uDialogBuilders, uDialogJson, uDialogHost,
-  uDialogHistory;
+  uDialogHistory, uDisplaySettings, uDualPanelFileDialogs;
 
 const
   W = 100;
@@ -230,6 +231,57 @@ procedure TTestDialogHistory.TearDownFixture;
 begin
   if TFile.Exists(Path) then
     TFile.Delete(Path);
+end;
+
+procedure TTestDialogHistory.CreationDialogsChooseInitialNames;
+var
+  Host: TDialogHost;
+  Ops: TFileOpDialogController;
+  Cursor: string;
+  GetItem: TFileOpTryGetItem;
+
+  procedure CheckNames(Mode: TCreateNameMode; const FolderName, FileName: string);
+  begin
+    Ops.BeginMkDir(Mode);
+    Assert.AreEqual(FolderName, Host.GetInputValue('name'), 'F7');
+    Host.Close;
+    Ops.BeginNewFile(Mode);
+    Assert.AreEqual(FileName, Host.GetInputValue('name'), 'Shift+F4');
+    Host.Close;
+  end;
+
+begin
+  DialogHistoryUseFile(Path);
+  Cursor := 'report.txt';
+  GetItem := function(out AName, AUri, ATargetUri: string; out AIsParent: Boolean): Boolean
+    begin
+      AName := Cursor;
+      AIsParent := Cursor = '..';
+      Result := Cursor <> '';
+    end;
+  Host := TDialogHost.Create(nil);
+  try
+    Ops := TFileOpDialogController.Create(Host, nil, nil, nil, nil, nil,
+      nil, nil, nil, nil, nil, GetItem, nil, nil, nil, nil, nil, nil, nil, nil);
+    try
+      CheckNames(cnHistory, '', '');
+      DialogHistoryAdd('mkdir', 'older');
+      DialogHistoryAdd('mkdir', 'reports');
+      DialogHistoryAdd('newfile', 'notes.txt');
+      CheckNames(cnHistory, 'reports', 'notes.txt');
+      CheckNames(cnEmpty, '', '');
+      CheckNames(cnStandard, 'New folder', 'new.txt');
+      CheckNames(cnCursor, Cursor, Cursor);
+      Cursor := '..';
+      CheckNames(cnCursor, '', '');
+      Cursor := '';
+      CheckNames(cnCursor, '', '');
+    finally
+      Ops.Free;
+    end;
+  finally
+    Host.Free;
+  end;
 end;
 
 procedure TTestDialogHistory.TabSuggestionsLeaveDefaultAndHistoryIntact;

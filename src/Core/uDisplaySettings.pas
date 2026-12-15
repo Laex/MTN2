@@ -83,6 +83,7 @@ type
   /// (uThemeDrawing.GShadowStyle): classic FAR/NDN strength, a lighter one,
   /// or none.</summary>
   TShadowStyle = (ssClassic, ssSoft, ssNone);
+  TCreateNameMode = (cnHistory, cnEmpty, cnCursor, cnStandard);
   /// <summary>How marked panel rows away from the cursor stand out
   /// (uThemeDrawing.GMarkedRowStyle): the theme's mark text colour only, or
   /// also a background band (IThemeRenderer.ResolveMarkedRowBand).</summary>
@@ -111,6 +112,7 @@ type
     ShowStatusLine: Boolean;
     /// <summary>Files can be dragged out of the panels with the mouse.</summary>
     FileDrag: Boolean;
+    CreateNameMode: TCreateNameMode;
     /// <summary>Pressing and releasing Alt on its own opens the menu bar
     /// (uDisplaySettings.GAltOpensMenu).</summary>
     AltOpensMenu: Boolean;
@@ -451,6 +453,7 @@ begin
   Result.ShowKeyBar := True;
   Result.ShowStatusLine := True;
   Result.FileDrag := True;
+  Result.CreateNameMode := cnHistory;
   Result.AltOpensMenu := True;
   Result.ConfirmExit := False;
   Result.EditorAutoIndent := True;

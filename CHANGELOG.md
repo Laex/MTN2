@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.21 – 2026-12-15
+
+### Changed
+
+- F7 and Shift+F4 now suggest the last name from each dialog’s own history, or leave the field blank if the history is empty. The Initial name setting under Behavior also offers a blank field, the name under the cursor (blank on `..`), or the standard `New folder` and `new.txt`.
+
 ## Dev v0.5.16.20 – 2026-12-15
 
 ### Changed

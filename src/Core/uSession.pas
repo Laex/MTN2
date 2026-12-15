@@ -7,7 +7,7 @@ interface
 
 uses
   System.SysUtils,
-  uDualPanelTypes, uPanelColumns;
+  uDualPanelTypes, uPanelColumns, uDisplaySettings;
 
 const
   cSessionVersion = 1;
@@ -73,6 +73,7 @@ type
     ShowTitleBar: Boolean;
     ShowMenuBar: Boolean;
     FileDrag: Boolean;
+    CreateNameMode: TCreateNameMode;
     AltOpensMenu: Boolean;
     ConfirmExit: Boolean;
     EditorAutoIndent: Boolean;
@@ -170,7 +171,20 @@ implementation
 
 uses
   System.Classes, System.Generics.Collections, System.IOUtils, System.JSON,
-  System.Math, uFeatureTips, uConfigLocation, uDisplaySettings, uConsoleSettings, uScreenSaver, uVfsUtils;
+  System.Math, uFeatureTips, uConfigLocation, uConsoleSettings, uScreenSaver, uVfsUtils;
+
+const
+  cCreateNameIds: array[TCreateNameMode] of string = ('history', 'empty', 'cursor', 'standard');
+
+function CreateNameModeFromId(const AId: string): TCreateNameMode;
+var
+  Mode: TCreateNameMode;
+begin
+  for Mode := Low(TCreateNameMode) to High(TCreateNameMode) do
+    if SameText(AId, cCreateNameIds[Mode]) then
+      Exit(Mode);
+  Result := cnHistory;
+end;
 
 function DefaultSessionFilePath: string;
 begin
@@ -682,6 +696,7 @@ begin
       Root.AddPair('showTitleBar', TJSONBool.Create(ASession.ShowTitleBar));
       Root.AddPair('showMenuBar', TJSONBool.Create(ASession.ShowMenuBar));
       Root.AddPair('fileDrag', TJSONBool.Create(ASession.FileDrag));
+      Root.AddPair('createNameMode', cCreateNameIds[ASession.CreateNameMode]);
       Root.AddPair('altOpensMenu', TJSONBool.Create(ASession.AltOpensMenu));
       Root.AddPair('confirmExit', TJSONBool.Create(ASession.ConfirmExit));
       Root.AddPair('editorAutoIndent', TJSONBool.Create(ASession.EditorAutoIndent));
@@ -797,6 +812,7 @@ begin
   ASession.ShowTitleBar := True;
   ASession.ShowMenuBar := True;
   ASession.FileDrag := True;
+  ASession.CreateNameMode := cnHistory;
   ASession.AltOpensMenu := True;
   ASession.ConfirmExit := False;
   ASession.EditorAutoIndent := True;
@@ -936,6 +952,7 @@ begin
       ASession.ShowTitleBar := JsonBool(Root, 'showTitleBar', True);
       ASession.ShowMenuBar := JsonBool(Root, 'showMenuBar', True);
       ASession.FileDrag := JsonBool(Root, 'fileDrag', True);
+      ASession.CreateNameMode := CreateNameModeFromId(JsonStr(Root, 'createNameMode', ''));
       ASession.AltOpensMenu := JsonBool(Root, 'altOpensMenu', True);
       ASession.ConfirmExit := JsonBool(Root, 'confirmExit', False);
       ASession.EditorAutoIndent := JsonBool(Root, 'editorAutoIndent', True);

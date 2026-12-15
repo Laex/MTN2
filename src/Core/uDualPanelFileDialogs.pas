@@ -9,7 +9,7 @@ interface
 uses
   System.SysUtils, System.Classes,
   uDialogHost, uDialogTypes, uDialogBuilders, uDialogJson, uDualPanelUiTypes, uVfsTypes, uLinkUtils,
-  uFileAttrTypes, uWinFileAttr, uStrings, uMaskGroups;
+  uFileAttrTypes, uWinFileAttr, uStrings, uMaskGroups, uDisplaySettings;
 
 type
   TFileOpKindSetter = reference to procedure(AKind: THostDialogKind);
@@ -79,6 +79,7 @@ type
     procedure Notify;
     procedure UnfocusCmd;
     function DialogBlocked: Boolean;
+    function InitialName(AMode: TCreateNameMode; const AHistory, AStandard: string): string;
     procedure OpenNamedInput(AKind: THostDialogKind; const ATitle, APrompt,
       AValue: string; APreferJson: Boolean);
   public
@@ -103,8 +104,8 @@ type
     /// link dialog is accepted.</summary>
     property OnConfirmEditLink: TFileOpConfirmEditLink read FOnConfirmEditLink
       write FOnConfirmEditLink;
-    procedure BeginMkDir;
-    procedure BeginNewFile;
+    procedure BeginMkDir(AMode: TCreateNameMode);
+    procedure BeginNewFile(AMode: TCreateNameMode);
     procedure BeginSelectByMask(AUnselect: Boolean);
     procedure BeginRename;
     procedure BeginCopyInPlace;
@@ -138,7 +139,7 @@ implementation
 
 uses
   System.IOUtils, System.StrUtils, uDialogResources, uPlatformFileAttr,
-  uDualPanelJobRules;
+  uDualPanelJobRules, uDialogHistory;
 
 function CopyInPlacePathTaken(const APath: string): Boolean;
 begin
@@ -146,6 +147,9 @@ begin
 end;
 
 const
+  cMkDirHistory = 'mkdir';
+  cNewFileHistory = 'newfile';
+
   // Same order as the TFileAttrPlan fields read in DispatchSetAttributesCommand.
   cAttrBoxIds: array[0..9] of string = ('attr_ro', 'attr_h', 'attr_a', 'attr_s',
     'attr_comp', 'attr_enc', 'attr_noidx', 'attr_sparse', 'attr_temp', 'attr_off');
@@ -210,6 +214,30 @@ begin
   Result := Assigned(FDialog) and FDialog.Visible;
 end;
 
+function TFileOpDialogController.InitialName(AMode: TCreateNameMode;
+  const AHistory, AStandard: string): string;
+var
+  Items: TArray<string>;
+  Name, Uri, TargetUri: string;
+  IsParent: Boolean;
+begin
+  Result := '';
+  case AMode of
+    cnHistory:
+      begin
+        Items := DialogHistoryItems(AHistory);
+        if Length(Items) > 0 then
+          Result := Items[0];
+      end;
+    cnCursor:
+      if Assigned(FOnTryGetItem) and FOnTryGetItem(Name, Uri, TargetUri, IsParent)
+        and not IsParent and (Name <> '..') then
+        Result := DialogNameFromDiskName(Name);
+    cnStandard:
+      Result := AStandard;
+  end;
+end;
+
 procedure TFileOpDialogController.OpenNamedInput(AKind: THostDialogKind;
   const ATitle, APrompt, AValue: string; APreferJson: Boolean);
 var
@@ -221,9 +249,9 @@ begin
   // The generic input dialog is shared; the history key depends on the use.
   case AKind of
     hdkMkDir:
-      DialogSetInputHistory(Decl, 'name', 'mkdir');
+      DialogSetInputHistory(Decl, 'name', cMkDirHistory);
     hdkNewFile:
-      DialogSetInputHistory(Decl, 'name', 'newfile');
+      DialogSetInputHistory(Decl, 'name', cNewFileHistory);
   end;
   if APreferJson then
   begin
@@ -235,7 +263,7 @@ begin
   Notify;
 end;
 
-procedure TFileOpDialogController.BeginMkDir;
+procedure TFileOpDialogController.BeginMkDir(AMode: TCreateNameMode);
 var
   CurURI: string;
 begin
@@ -252,10 +280,10 @@ begin
     Exit;
   end;
   OpenNamedInput(hdkMkDir, T('ui.mkdir.title', 'Make directory'),
-    T('ui.mkdir.prompt', 'Name:'), 'New folder', False);
+    T('ui.mkdir.prompt', 'Name:'), InitialName(AMode, cMkDirHistory, 'New folder'), False);
 end;
 
-procedure TFileOpDialogController.BeginNewFile;
+procedure TFileOpDialogController.BeginNewFile(AMode: TCreateNameMode);
 var
   CurURI: string;
 begin
@@ -272,7 +300,7 @@ begin
     Exit;
   end;
   OpenNamedInput(hdkNewFile, T('ui.newFile.title', 'Create new file'),
-    T('ui.mkdir.prompt', 'Name:'), 'new.txt', False);
+    T('ui.mkdir.prompt', 'Name:'), InitialName(AMode, cNewFileHistory, 'new.txt'), False);
 end;
 
 procedure TFileOpDialogController.BeginSelectByMask(AUnselect: Boolean);

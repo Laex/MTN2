@@ -454,6 +454,7 @@ begin
   Result.ShowKeyBar := GShowKeyBar;
   Result.ShowStatusLine := GShowStatusLine;
   Result.ShadowStyle := GShadowStyle;
+  Result.CreateNameMode := FSession.CreateNameMode;
   Result.MarkedRowStyle := GMarkedRowStyle;
   Result.SelectFolders := FDualPanel.SelectFolders;
   Result.PackInSamePanel := FDualPanel.PackInSamePanel;
@@ -542,6 +543,7 @@ begin
   FSession.ShowStatusLine := ASettings.ShowStatusLine;
   ApplyChromeRows(ASettings.ShowMenuBar, ASettings.ShowKeyBar, ASettings.ShowStatusLine);
   FSession.ShadowStyle := ShadowStyleId(ASettings.ShadowStyle);
+  FSession.CreateNameMode := ASettings.CreateNameMode;
   GShadowStyle := ASettings.ShadowStyle;
   FSession.MarkedRows := MarkedRowStyleId(ASettings.MarkedRowStyle);
   GMarkedRowStyle := ASettings.MarkedRowStyle;

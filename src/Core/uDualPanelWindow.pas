@@ -7575,12 +7575,12 @@ begin
   if ActivePanelIsTmp then
     TmpRemoveSelected
   else
-    FFileOps.BeginMkDir;
+    FFileOps.BeginMkDir(HostGetDisplaySettings.CreateNameMode);
 end;
 
 procedure TDualPanelWindow.BeginNewFile;
 begin
-  FFileOps.BeginNewFile;
+  FFileOps.BeginNewFile(HostGetDisplaySettings.CreateNameMode);
 end;
 
 procedure TDualPanelWindow.ConfirmNewFile(const AName: string);

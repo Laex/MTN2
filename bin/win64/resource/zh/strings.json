@@ -397,6 +397,14 @@
       "drive_other_folder_hint": "选择驱动器时，如果另一个面板在该驱动器上，则打开其文件夹。",
       "alt_menu_hint": "单独按下并松开 Alt 打开菜单。",
       "confirm_exit_hint": "关闭程序前询问。正在运行的任务和终端会在提问中列出。",
+      "lbl_create_name": "初始名称",
+      "create_name_hint": "F7 和 Shift+F4 的建议名称。两个对话框各自保存历史记录。",
+      "create_name_items": {
+        "Last name from history": "历史记录中的上一个名称",
+        "Empty field": "留空",
+        "Name under cursor": "光标所在项的名称",
+        "New folder / new.txt": "New folder / new.txt"
+      },
       "file_drag_hint": "可用鼠标在面板之间以及向其他程序拖动文件。",
       "select_folders_hint": "全选时也标记文件夹，而不只是文件。",
       "pack_same_panel_hint": "Shift+F1 将压缩包放在同一面板，而不是另一个面板。",

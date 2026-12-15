@@ -27,6 +27,8 @@
 
 **Alt+Shift+Ins** und **Ctrl+Shift+Ins** übernehmen die ausgewählten Elemente (eines pro Zeile) oder, ohne Auswahl, das Element unter dem Cursor; bei `..` – den aktuellen Ordner. Das Ergebnis lässt sich überall mit **Shift+Ins** / **Ctrl+V** einfügen. Ein kurzer Hinweis unten rechts bestätigt das Kopieren (oder meldet, dass nichts zu kopieren ist); er lässt sich unter **Optionen → Oberfläche...** ausschalten.
 
+Unter **Verhalten** bestimmt **Neuer Name** die Vorgabe für **F7** und **Shift+F4**. Jeder Dialog schlägt standardmäßig den letzten Namen aus seinem eigenen Verlauf vor. Bei leerem Verlauf bleibt das Feld leer. Alternativ bleibt es immer leer, übernimmt den Namen unter dem Cursor (leer bei `..`) oder zeigt `New folder` bzw. `new.txt` an.
+
 <!--attributes-->Im Dialog **Ctrl+A** werden Datumsangaben im Systemformat eingegeben, die Zeit als `hh:mm:ss` (Sekunden und Zeitteil sind optional).
 - Ein leeres Feld behält das Datum: so werden Datumsangaben angezeigt, die sich zwischen den ausgewählten Dateien unterscheiden.
 - **Aktuell** trägt die aktuelle Zeit in alle drei Felder ein, **Original** stellt die aus den Dateien gelesenen Werte wieder her.

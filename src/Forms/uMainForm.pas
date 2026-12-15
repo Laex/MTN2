@@ -1711,6 +1711,7 @@ begin
   Result.ShowKeyBar := GShowKeyBar;
   Result.ShowStatusLine := GShowStatusLine;
   Result.ShadowStyle := GShadowStyle;
+  Result.CreateNameMode := FSession.CreateNameMode;
   Result.MarkedRowStyle := GMarkedRowStyle;
   Result.LineSpacing := FSession.LineSpacing;
   Result.SnapFontSize := FSession.SnapFontSize;
@@ -1805,6 +1806,7 @@ begin
   ApplyChromeRows(ASettings.ShowMenuBar, ASettings.ShowKeyBar, ASettings.ShowStatusLine);
   ApplyTitleBar(ASettings.ShowTitleBar);
   FSession.ShadowStyle := ShadowStyleId(ASettings.ShadowStyle);
+  FSession.CreateNameMode := ASettings.CreateNameMode;
   FSession.LineSpacing := ASettings.LineSpacing;
   FSession.SnapFontSize := ASettings.SnapFontSize;
   FSession.TextContrast := ClampTextContrast(ASettings.TextContrast);
@@ -2113,6 +2115,7 @@ begin
   Sess.ShadowStyle := ShadowStyleId(GShadowStyle);
   Sess.MarkedRows := MarkedRowStyleId(GMarkedRowStyle);
   Sess.LineSpacing := FSession.LineSpacing;
+  Sess.CreateNameMode := FSession.CreateNameMode;
   Sess.SnapFontSize := FSession.SnapFontSize;
   Sess.TextContrast := ClampTextContrast(FSession.TextContrast);
   Sess.CellWidthExtra := ClampCellExtra(FSession.CellWidthExtra);

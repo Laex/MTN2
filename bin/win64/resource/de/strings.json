@@ -398,6 +398,14 @@
       "drive_other_folder_hint": "Die Laufwerkswahl öffnet den Ordner des anderen Panels, wenn es auf diesem Laufwerk ist.",
       "alt_menu_hint": "Alt allein drücken und loslassen öffnet das Menü.",
       "confirm_exit_hint": "Vor dem Schließen des Programms nachfragen. Laufende Aufgaben und Terminals werden in der Frage genannt.",
+      "lbl_create_name": "Neuer Name",
+      "create_name_hint": "Vorschlag für F7 und Shift+F4. Jeder Dialog hat einen eigenen Verlauf.",
+      "create_name_items": {
+        "Last name from history": "Letzter Name aus dem Verlauf",
+        "Empty field": "Leeres Feld",
+        "Name under cursor": "Name unter dem Cursor",
+        "New folder / new.txt": "New folder / new.txt"
+      },
       "file_drag_hint": "Dateien lassen sich mit der Maus zwischen Panels und in andere Programme ziehen.",
       "select_folders_hint": "„Alles auswählen“ markiert auch Ordner, nicht nur Dateien.",
       "pack_same_panel_hint": "Umschalt+F1 legt das Archiv im selben Panel ab statt im anderen.",
