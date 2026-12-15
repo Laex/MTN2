@@ -192,6 +192,9 @@ type
     FStatusKinds: TArray<TStatusSegKind>;
     FRepl: TReplaceSession;
     FMouseSelecting: Boolean;
+    FScrollHit: TScrollBarHit;
+    FScrollStartRow, FScrollStartTop: Integer;
+    FScrollTimer: TCoreTimer;
     // Markdown link under a plain mouse press; the release on the same link
     // (no drag selection in between) follows it.
     FPressLink: string;
@@ -300,6 +303,9 @@ type
     procedure DrawScrollBar;
     function ContentBottomRow: Integer;
     procedure ScrollBy(ADelta: Integer);
+    procedure StopScrollBar;
+    procedure ScrollArrowTick(Sender: TObject);
+    procedure ScrollToBarRow(ARow: Integer);
     procedure ScrollTo(ATop: Integer);
     procedure ClearSelection;
     procedure EnsureSelAnchor;
@@ -634,6 +640,8 @@ begin
   FLoadAnim.Enabled := False;
   FLoadAnim.Interval := cLoadAnimMs;
   FLoadAnim.OnTimer := LoadAnimTick;
+  FScrollTimer := TCoreTimer.Create;
+  FScrollTimer.OnTimer := ScrollArrowTick;
   FScan := TEditorScan.Create(
     procedure begin SyncScanDialog; end);
   FDialog := TDialogHost.Create(ATheme);
@@ -1035,6 +1043,7 @@ begin
   FLife.Alive := False;
   FreeAndNil(FScan);
   FreeAndNil(FLoadAnim);
+  FreeAndNil(FScrollTimer);
   FHlTracker.Free;
   if FSurfaceHandle <> 0 then
   begin
@@ -1253,6 +1262,7 @@ begin
   FFindText := '';
   FRepl.Active := False;
   FMouseSelecting := False;
+  StopScrollBar;
   ClearHistory;
   Title := ModeTitle + ' - ' + FileUriTitle(AURI);
   FDoc.OpenAsync(AURI, not AViewOnly);
@@ -2266,6 +2276,7 @@ end;
 
 procedure TEditorWindow.ForceClose;
 begin
+  StopScrollBar;
   AbortScan;
   SaveCurrentPosition;
   FConfirm := ecNone;
@@ -5593,9 +5604,7 @@ begin
   else
     Total := 0;
   MaxTop := Max(Total - ViewHeight, 0);
-  ThumbAt := 2;
-  if (MaxTop > 0) and (Span > 3) then
-    Inc(ThumbAt, EnsureRange(Round(FTopLine * (Span - 3) / MaxTop), 0, Span - 3));
+  ThumbAt := 1 + ScrollBarThumbOffset(Span, FTopLine, MaxTop);
   DrawGridChar(Buffer, W - 2, ThumbAt, chBlock, FThemeColors.ScrollThumb, FThemeColors.BodyBg);
 end;
 
@@ -6311,14 +6320,46 @@ begin
   Result := HandleMouseDown(ALocalCol, ALocalRow, AShift);
 end;
 
+procedure TEditorWindow.StopScrollBar;
+begin
+  FScrollTimer.Enabled := False;
+  FScrollHit := sbhOutside;
+end;
+
+procedure TEditorWindow.ScrollArrowTick(Sender: TObject);
+begin
+  if not (FScrollHit in [sbhUp, sbhDown]) or not Visible or not IsFocused or
+     Searching or FDialog.Visible then
+  begin
+    StopScrollBar;
+    Exit;
+  end;
+  FScrollTimer.Interval := 60;
+  ScrollBy(IfThen(FScrollHit = sbhUp, -1, 1));
+end;
+
+procedure TEditorWindow.ScrollToBarRow(ARow: Integer);
+var
+  Bar: TRectI;
+  Target: Integer;
+begin
+  Bar := TRectI.Make(Area.Width - 2, 1, Area.Width - 2, ContentBottomRow);
+  Target := ScrollOffsetFromBarRow(Bar, ARow, FScrollStartRow, FScrollStartTop,
+    Max(ContentRowCount - ViewHeight, 0));
+  if FFollow and (Target < FTopLine) then
+    StopFollow;
+  ScrollTo(Target);
+end;
+
 function TEditorWindow.HandleMouseDown(ALocalCol, ALocalRow: Integer;
   AShift: TShiftState): Boolean;
-  var
-  W, Bottom, ViewH, MaxTop, TrackH, TrackTop, Row, Col: Integer;
+var
+  W, Bottom, Row, Col: Integer;
   Frame: TRectI;
   ClickLink: string;
 begin
   Result := False;
+  StopScrollBar;
   FMouseSelecting := False;
   FPressLink := '';
   // While searching only the progress window takes clicks: one beside it must
@@ -6359,25 +6400,32 @@ begin
   begin
     if (ALocalRow < 1) or (ALocalRow > Bottom) then
       Exit;
-    ViewH := ViewHeight;
-    MaxTop := Max(ContentRowCount - ViewH, 0);
-    Result := True;
+    // Wrapped Markdown can scroll within a paragraph even when all lines fit.
     if ALocalRow = 1 then
-      ScrollBy(-1)
+      FScrollHit := sbhUp
     else if ALocalRow = Bottom then
-      ScrollBy(1)
-    else if MaxTop > 0 then
-    begin
-      TrackH := Max(Bottom - 2, 1);
-      TrackTop := Round((ALocalRow - 2) * MaxTop / Max(TrackH - 1, 1));
-      // The up arrow goes through ScrollBy, which already leaves follow.
-      // A jump up the track has to do the same, or the next append pulls
-      // the view back to the end.
-      if FFollow and (TrackTop < FTopLine) then
-        StopFollow;
-      ScrollTo(TrackTop);
+      FScrollHit := sbhDown
+    else
+      FScrollHit := HitVerticalScrollBar(TRectI.Make(W - 2, 1, W - 2, Bottom),
+        ALocalCol, ALocalRow, FTopLine, Max(ContentRowCount - ViewHeight, 0));
+    FScrollStartRow := ALocalRow;
+    FScrollStartTop := FTopLine;
+    case FScrollHit of
+      sbhUp, sbhDown:
+        begin
+          FScrollTimer.Interval := 350;
+          FScrollTimer.Enabled := True;
+          ScrollBy(IfThen(FScrollHit = sbhUp, -1, 1));
+        end;
+      sbhPageUp, sbhPageDown:
+        begin
+          // A track click jumps directly to the clicked row.
+          FScrollStartRow := -1;
+          ScrollToBarRow(ALocalRow);
+          FScrollHit := sbhOutside;
+        end;
     end;
-    Exit;
+    Exit(True);
   end;
 
   if not HitTextCell(ALocalCol, ALocalRow, Row, Col) then
@@ -6433,6 +6481,14 @@ function TEditorWindow.HandleMouseMove(ALocalCol, ALocalRow: Integer): Boolean;
 var
   Row, Col, Bottom, CharOffset: Integer;
 begin
+  if FScrollHit = sbhThumb then
+  begin
+    ScrollToBarRow(ALocalRow);
+    Exit(True);
+  end;
+  if (FScrollHit in [sbhUp, sbhDown]) and
+     ((ALocalCol <> Area.Width - 2) or (ALocalRow <> FScrollStartRow)) then
+    StopScrollBar;
   Result := False;
   if not FMouseSelecting then
     Exit;
@@ -6516,7 +6572,8 @@ function TEditorWindow.HandleMouseUp: Boolean;
 var
   Link: string;
 begin
-  Result := FMouseSelecting;
+  Result := FMouseSelecting or (FScrollHit in [sbhThumb, sbhUp, sbhDown]);
+  StopScrollBar;
   FMouseSelecting := False;
   // A plain click (no drag selection) on a link follows it: an external one
   // offers to open it, a local one opens in this window.

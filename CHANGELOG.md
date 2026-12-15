@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.5.16.18 – 2026-12-15
+
+### Fixed
+
+- In the viewer (F3) and editor (F4), dragging the scrollbar thumb scrolls the file, and holding either arrow scrolls continuously.
+
 ## Dev v0.5.16.17 – 2026-12-15
 
 ### Fixed

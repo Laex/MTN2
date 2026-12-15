@@ -12,6 +12,10 @@ type
   [TestFixture]
   TTestEditorPaging = class
   public
+    [Test] procedure TestViewerThumbDrag;
+    [Test] procedure TestEditorThumbDrag;
+    [Test] procedure TestViewerArrowRepeat;
+    [Test] procedure TestEditorArrowRepeat;
     [Test] procedure TestPageDownKeepsTheCursorOnItsScreenRow;
     [Test] procedure TestPageUpKeepsTheCursorOnItsScreenRow;
     [Test] procedure TestPageDownNearTheEndStopsOnTheLastLine;
@@ -23,7 +27,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.UITypes,
-  uVfsTypes, uThemeTypes, uThemeRegistry, uEditorWindow;
+  uVfsTypes, uThemeTypes, uThemeRegistry, uEditorWindow, uChromeRows, uCoreTimer;
 
 procedure Pump(AMs: Integer = 600);
 var
@@ -60,6 +64,100 @@ begin
   Result.Open(PathToFileUri(Path), AViewOnly);
   Pump;
   Assert.IsTrue(Result.DocReady, 'document loaded');
+end;
+
+function TopLine(AView: TEditorWindow): Integer;
+var
+  Row, Col: Integer;
+begin
+  AView.GetViewPos(Result, Row, Col);
+end;
+
+procedure CheckArrowRepeat(AViewOnly: Boolean);
+var
+  Dir: string;
+  View: TEditorWindow;
+  X: Integer;
+
+  procedure CheckArrow(ARow, AStep: Integer);
+  var
+    Start: Integer;
+  begin
+    Start := TopLine(View);
+    Assert.IsTrue(View.HandleMouseDown(X, ARow, []));
+    Assert.AreEqual(Start + AStep, TopLine(View), 'single step on press');
+    Sleep(450);
+    ProcessCoreTimers;
+    Assert.AreEqual(Start + 2 * AStep, TopLine(View), 'held arrow repeats');
+    Sleep(100);
+    ProcessCoreTimers;
+    Assert.AreEqual(Start + 3 * AStep, TopLine(View), 'repeat continues');
+    Assert.IsTrue(View.HandleMouseUp);
+    Sleep(100);
+    ProcessCoreTimers;
+    Assert.AreEqual(Start + 3 * AStep, TopLine(View), 'release stops repeat');
+  end;
+
+begin
+  View := OpenLines(500, Dir, AViewOnly);
+  try
+    X := View.Area.Width - 2;
+    CheckArrow(View.Area.Height - 2 - ChromeBottomRows, 1);
+    CheckArrow(1, -1);
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure CheckThumbDrag(AViewOnly: Boolean);
+var
+  Dir: string;
+  View: TEditorWindow;
+  X, Bottom, LastTop: Integer;
+begin
+  View := OpenLines(500, Dir, AViewOnly);
+  try
+    X := View.Area.Width - 2;
+    Bottom := View.Area.Height - 2 - ChromeBottomRows;
+    View.SetViewPos(1, 1, 0);
+    Assert.IsTrue(View.HandleMouseDown(X, 2, []));
+    Assert.AreEqual(1, TopLine(View), 'grabbing the thumb preserves the precise offset');
+    Assert.IsTrue(View.HandleMouseMove(X - 1, Bottom + 1));
+    LastTop := TopLine(View);
+    Assert.IsTrue(LastTop >= 500 - Bottom, 'drag past the track reaches the end');
+    Assert.IsTrue(View.HandleMouseMove(X, 2));
+    Assert.AreEqual(1, TopLine(View), 'return to the starting cell');
+    Assert.IsTrue(View.HandleMouseMove(X, 8));
+    LastTop := TopLine(View);
+    Assert.IsTrue((LastTop > 1) and (LastTop < 500 - Bottom));
+    Assert.IsTrue(View.HandleMouseUp);
+    Assert.IsFalse(View.HandleMouseMove(X, 2));
+    Assert.AreEqual(LastTop, TopLine(View), 'release ends drag');
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorPaging.TestViewerThumbDrag;
+begin
+  CheckThumbDrag(True);
+end;
+
+procedure TTestEditorPaging.TestEditorThumbDrag;
+begin
+  CheckThumbDrag(False);
+end;
+
+procedure TTestEditorPaging.TestViewerArrowRepeat;
+begin
+  CheckArrowRepeat(True);
+end;
+
+procedure TTestEditorPaging.TestEditorArrowRepeat;
+begin
+  CheckArrowRepeat(False);
 end;
 
 procedure PressPage(AView: TEditorWindow; AKey: Word);
