@@ -345,6 +345,21 @@ begin
   end;
 end;
 
+procedure PreserveDirectoryTimestamps(const ASrc, ADst: string);
+var
+  Src, Dst: string;
+begin
+  Src := WinApiPath(ASrc);
+  Dst := WinApiPath(ADst);
+  try
+    TDirectory.SetCreationTimeUtc(Dst, TDirectory.GetCreationTimeUtc(Src));
+    TDirectory.SetLastWriteTimeUtc(Dst, TDirectory.GetLastWriteTimeUtc(Src));
+    TDirectory.SetLastAccessTimeUtc(Dst, TDirectory.GetLastAccessTimeUtc(Src));
+  except
+    // A timestamp error must not undo a completed copy.
+  end;
+end;
+
 procedure PreserveFileAttributes(const ASrc, ADst: string);
 begin
   PlatformCopyAttributes(ASrc, ADst);
@@ -920,7 +935,7 @@ begin
   else
   begin
     if APreserveTimestamps then
-      PreserveFileTimestamps(ASrc, ADst);
+      PreserveDirectoryTimestamps(ASrc, ADst);
     PreserveFileAttributes(ASrc, ADst);
   end;
 end;

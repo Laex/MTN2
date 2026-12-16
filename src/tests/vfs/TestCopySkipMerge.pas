@@ -26,6 +26,8 @@ type
     [Test] procedure TestOverwriteReplacesExisting;
     [Test] procedure TestMoveOntoEmptyFolder;
     [Test] procedure TestMoveMergesIntoExistingFolder;
+    [Test] procedure TestCopyPreservesFolderTimes;
+    [Test] procedure TestMergeMovePreservesFolderTimes;
     [Test] procedure TestRenameOnlyChangingCase;
     [Test] procedure TestFolderExtractSkipsEntriesLeavingTheDestination;
     [Test] procedure TestFolderExtractCreatesEmptyFolders;
@@ -109,7 +111,7 @@ begin
 end;
 
 function RunCopy(const ASrc, ADst: string; AOverwrite: Boolean;
-  out AError: TVfsError): Boolean;
+  out AError: TVfsError; APreserveTimestamps: Boolean = False): Boolean;
 var
   Vfs: IVirtualFileSystem;
   Ev: TEvent;
@@ -129,7 +131,7 @@ begin
         Ok := ASuccess;
         Err := AErr;
         Ev.SetEvent;
-      end, AOverwrite, False);
+      end, AOverwrite, APreserveTimestamps);
     if not WaitEvent(Ev) then
     begin
       Assert.Fail('copy timed out');
@@ -143,7 +145,7 @@ begin
 end;
 
 function RunMove(const ASrc, ADst: string; AOverwrite: Boolean;
-  out AError: TVfsError): Boolean;
+  out AError: TVfsError; APreserveTimestamps: Boolean = False): Boolean;
 var
   Vfs: IVirtualFileSystem;
   Ev: TEvent;
@@ -163,7 +165,7 @@ begin
         Ok := ASuccess;
         Err := AErr;
         Ev.SetEvent;
-      end, AOverwrite, False);
+      end, AOverwrite, APreserveTimestamps);
     if not WaitEvent(Ev) then
     begin
       Assert.Fail('move timed out');
@@ -1276,6 +1278,57 @@ end;
 procedure TTestCopySkipMerge.TestOverwriteReplacesExisting;
 begin
   TestCopySkipMerge.TestOverwriteReplacesExisting;
+end;
+
+procedure CheckFolderTimes(const AName: string; AMove: Boolean);
+var
+  Src, Dst: string;
+  Err: TVfsError;
+  Ok: Boolean;
+
+  procedure SetTimes(const APath: string; AYear: Word);
+  begin
+    TDirectory.SetCreationTimeUtc(APath, EncodeDate(AYear, 2, 3));
+    TDirectory.SetLastWriteTimeUtc(APath, EncodeDate(AYear, 4, 5));
+  end;
+
+  procedure CheckTimes(const APath: string; AYear: Word);
+  begin
+    Assert.IsTrue(TDirectory.GetCreationTimeUtc(APath) = EncodeDate(AYear, 2, 3),
+      'Creation time: ' + APath);
+    Assert.IsTrue(TDirectory.GetLastWriteTimeUtc(APath) = EncodeDate(AYear, 4, 5),
+      'Last write time: ' + APath);
+  end;
+
+begin
+  Src := TPath.Combine(GRoot, AName + '_src');
+  Dst := TPath.Combine(GRoot, AName + '_dst');
+  TDirectory.CreateDirectory(TPath.Combine(Src, 'sub'));
+  WriteTextFile(TPath.Combine(Src, 'sub', 'item.txt'), 'data');
+  SetTimes(TPath.Combine(Src, 'sub'), 2002);
+  SetTimes(Src, 2001);
+  if AMove then
+  begin
+    // A nonempty target forces copy-and-delete even on one volume.
+    TDirectory.CreateDirectory(Dst);
+    WriteTextFile(TPath.Combine(Dst, 'keep.txt'), 'keep');
+    Ok := RunMove(Src, Dst, True, Err, True);
+  end
+  else
+    Ok := RunCopy(Src, Dst, True, Err, True);
+  Assert.IsTrue(Ok, Err.Message);
+  CheckTimes(Dst, 2001);
+  CheckTimes(TPath.Combine(Dst, 'sub'), 2002);
+end;
+
+procedure TTestCopySkipMerge.TestCopyPreservesFolderTimes;
+begin
+  CheckFolderTimes('copy_times', False);
+end;
+
+procedure TTestCopySkipMerge.TestMergeMovePreservesFolderTimes;
+begin
+  CheckFolderTimes('move_times', True);
 end;
 
 procedure TTestCopySkipMerge.TestMoveOntoEmptyFolder;

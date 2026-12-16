@@ -6,6 +6,16 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.0.1 – 2026-12-16
+
+### New
+
+- When copying or moving one file or folder with F5 or F6, the destination path can include a new name. An existing folder or a path ending in `\` or `/` keeps the original name.
+
+### Fixed
+
+- With timestamp preservation enabled, folders and subfolders keep their creation and modification times when copied (F5) or moved between drives (F6).
+
 ## v0.6.0 – 2026-12-15
 
 ### New

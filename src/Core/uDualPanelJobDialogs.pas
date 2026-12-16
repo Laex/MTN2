@@ -43,7 +43,8 @@ type
     FOnWarn: TJobWarnEvent;
     FPackInitialType: Integer;
     FLastPackType: Integer;
-    function ApplyJobConfirmOptions(const AFields: TDialogCommandFields): Boolean;
+    function ApplyJobConfirmOptions(const AFields: TDialogCommandFields;
+      const ASingleTarget: string): Boolean;
     procedure RejectJob(const ATitle, AMessage: string);
     procedure HandleOverwriteRenameCmd(const AControlId: string;
       const AFields: TDialogCommandFields);
@@ -115,10 +116,9 @@ function JobConfirmDestUri(AKind: TPanelJobKind; const ADestPath,
 /// a plain local folder); anything else - an absolute path, a URI, a base that
 /// is not a local folder - comes back unchanged.</summary>
 function JobResolveRelativeDest(const ADestPath, ABaseDirUri: string): string;
-/// <summary>The target of a one-item Copy / Move whose destination field holds
-/// a bare name (no \ / :): that name in the folder the item is in. Empty when
-/// the field is a folder instead (a path, a URI, an existing folder of that
-/// name, several items, an item inside an archive); AError is then empty too.
+/// <summary>Explicit local target of a one-item Copy / Move. Relative names
+/// start in the source folder. Existing folders and paths ending in a
+/// separator use the source name and return an empty target.
 /// An unusable name returns empty with the reason in AError.</summary>
 function JobNewNameTarget(const ADestText, ASourceUri: string; ASourceCount: Integer;
   out AError: string): string;
@@ -563,28 +563,32 @@ end;
 function JobNewNameTarget(const ADestText, ASourceUri: string; ASourceCount: Integer;
   out AError: string): string;
 var
-  Name, SourcePath, Dir: string;
+  Name, SourcePath, TargetPath: string;
 begin
   Result := '';
   AError := '';
-  Name := Trim(ADestText);
-  if (ASourceCount <> 1) or (Name = '') or (Pos('\', Name) > 0) or
-     (Pos('/', Name) > 0) or (Pos(':', Name) > 0) then
+  TargetPath := Trim(ADestText);
+  if (ASourceCount <> 1) or (TargetPath = '') or (Pos('://', TargetPath) > 0) or
+     TargetPath.EndsWith('\') or TargetPath.EndsWith('/') then
     Exit;
   SourcePath := FileUriToPath(ASourceUri);
   if (SourcePath = '') or HasArchiveChain(ASourceUri) then
     Exit;
-  Dir := ExtractFileDir(ExcludeTrailingPathDelimiter(SourcePath));
-  if Dir = '' then
+  Name := ExtractFileName(TargetPath);
+  if (Name = '') or (Name = '.') or (Name = '..') then
     Exit;
-  // A folder of that name is a place to copy into, as before.
-  if TDirectory.Exists(TPath.Combine(Dir, Name)) then
+  // A drive-relative path depends on the drive's current directory.
+  if (Pos(':', TargetPath) = 2) and
+     ((Length(TargetPath) = 2) or not CharInSet(TargetPath[3], ['\', '/'])) then
+    Exit;
+  TargetPath := JobResolveRelativeDest(TargetPath, ParentFileUri(ASourceUri));
+  if TDirectory.Exists(TargetPath) then
     Exit;
   AError := FileNameProblem(Name);
   if AError <> '' then
     Exit;
-  Result := PathToFileUri(TPath.Combine(Dir, Name));
-  if SameText(Result, ASourceUri) then
+  Result := PathToFileUri(TargetPath);
+  if SameLocalPath(FileUriToPath(Result), SourcePath) then
   begin
     AError := 'the name is the same as the item''s';
     Result := '';
@@ -848,9 +852,9 @@ begin
 end;
 
 function TJobDialogController.ApplyJobConfirmOptions(
-  const AFields: TDialogCommandFields): Boolean;
+  const AFields: TDialogCommandFields; const ASingleTarget: string): Boolean;
 var
-  DestURI, DestPath, ExcludeMask, ArchivePath, NewNameUri, NameError: string;
+  DestURI, DestPath, ExcludeMask, ArchivePath: string;
   ExistingIdx: Integer;
   Rule: TJobConflictAction;
 begin
@@ -877,13 +881,7 @@ begin
   if JobConflictRuleFromIndex(ExistingIdx, Rule) then
     FJobs.SetConflictRule(Rule);
   FJobs.SetVerifyCopy(AFields.VerifyCopy);
-  // One item and a bare name in the field: the copy or move is made in the
-  // item's folder under that name.
-  NewNameUri := '';
-  if (FJobs.Kind in [pjkCopy, pjkMove]) and (Length(FJobs.State.Sources) > 0) then
-    NewNameUri := JobNewNameTarget(AFields.DestPath, FJobs.State.Sources[0],
-      Length(FJobs.State.Sources), NameError);
-  FJobs.SetSingleTarget(NewNameUri);
+  FJobs.SetSingleTarget(ASingleTarget);
   if FJobs.Kind <> pjkPack then
     Exit;
   ArchivePath := FileUriToPath(DestURI);
@@ -968,8 +966,9 @@ end;
 procedure TJobDialogController.HandleJobConfirmCmd(const AControlId: string;
   const AFields: TDialogCommandFields);
 var
-  BadName: string;
+  BadName, SingleTarget: string;
 begin
+  SingleTarget := '';
   // Copy or Move onto the folder the items are in does nothing: the dialog
   // stays open and a toast gives the reason.
   if (DialogCmdIsAccept(AControlId) or JobConfirmWantsBackground(AControlId)) and
@@ -982,13 +981,11 @@ begin
       FOnWarn(JobSameFolderWarning);
     Exit;
   end;
-  // A bare name that cannot name a file here: the dialog stays open with the
-  // reason.
   if (DialogCmdIsAccept(AControlId) or JobConfirmWantsBackground(AControlId)) and
      Assigned(FJobs) and (FJobs.Kind in [pjkCopy, pjkMove]) and
      (Length(FJobs.State.Sources) = 1) then
   begin
-    JobNewNameTarget(AFields.DestPath, FJobs.State.Sources[0], 1, BadName);
+    SingleTarget := JobNewNameTarget(AFields.DestPath, FJobs.State.Sources[0], 1, BadName);
     if BadName <> '' then
     begin
       if Assigned(FOnWarn) then
@@ -998,7 +995,7 @@ begin
   end;
   if JobConfirmWantsBackground(AControlId) then
   begin
-    if not ApplyJobConfirmOptions(AFields) then
+    if not ApplyJobConfirmOptions(AFields, SingleTarget) then
     begin
       RejectJob(JobDestFailTitle(pjkPack), cPackSecurityFailed);
       Exit;
@@ -1012,7 +1009,7 @@ begin
   end
   else if DialogCmdIsAccept(AControlId) then
   begin
-    if not ApplyJobConfirmOptions(AFields) then
+    if not ApplyJobConfirmOptions(AFields, SingleTarget) then
     begin
       RejectJob(JobDestFailTitle(pjkPack), cPackSecurityFailed);
       Exit;

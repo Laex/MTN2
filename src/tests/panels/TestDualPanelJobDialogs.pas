@@ -19,6 +19,8 @@ type
     [Test] procedure TestUnpackRegisteredSevenZipArchives;
     [Test] procedure TestPackIntoRenamedSevenZip;
     [Test] procedure TestTypedNameMakesANewItem;
+    [Test] procedure TestCopyToMissingExtensionlessPathCreatesFile;
+    [Test] procedure TestMoveToMissingExtensionlessPathCreatesFile;
     [Test] procedure TestNewNameRules;
     [Test] procedure TestSingleTargetReplacesTheFolder;
     [Test] [Category('WindowsOnly')] procedure TestSearchRootAndSync;
@@ -107,22 +109,98 @@ begin
   end;
 end;
 
+procedure CheckExtensionlessFileTarget(AKind: TPanelJobKind);
+var
+  Root, Source, Target: string;
+  Host: TDialogHost;
+  Jobs: TPanelJobList;
+  Controller: TJobDialogController;
+  Done, Success: Boolean;
+  Started: UInt64;
+begin
+  Root := TPath.Combine(TPath.GetTempPath, TPath.GetGUIDFileName(False));
+  Source := TPath.Combine(TPath.Combine(Root, 'source'), 'original.txt');
+  Target := TPath.Combine(Root, 'Backup');
+  Done := False;
+  Success := False;
+  Host := TDialogHost.Create(nil);
+  Jobs := TPanelJobList.Create(nil, CreateDefaultVfs,
+    procedure begin end,
+    procedure(const ATitle, AMessage: string)
+    begin
+      Host.Open(BuildCopyMoveDialog(ATitle, AMessage,
+        JobConfirmDestText(AKind, PathToFileUri(Root))), nil);
+    end,
+    nil, nil, nil,
+    procedure(ASucceeded: Boolean)
+    begin
+      Success := ASucceeded;
+      Done := True;
+    end,
+    nil, nil);
+  Controller := TJobDialogController.Create(Host, Jobs, nil, nil);
+  try
+    TDirectory.CreateDirectory(ExtractFileDir(Source));
+    TFile.WriteAllText(Source, 'contents');
+    Jobs.BeginJob([PathToFileUri(Source)], PathToFileUri(Root), AKind);
+    Host.SetInputValue('job_dest', Target);
+    Controller.DispatchCommand(hdkJobConfirm, 'ok', ReadDialogCommandFields(Host));
+    Started := TThread.GetTickCount64;
+    while not Done and (TThread.GetTickCount64 - Started < 15000) do
+      CheckSynchronize(20);
+    Assert.IsTrue(Done, 'transfer timed out');
+    Assert.IsTrue(Success);
+    Assert.IsTrue(TFile.Exists(Target), 'Backup must be a file');
+    Assert.AreEqual('contents', TFile.ReadAllText(Target));
+    Assert.IsTrue(TFile.Exists(Source) = (AKind = pjkCopy));
+  finally
+    Controller.Free;
+    Jobs.Free;
+    Host.Free;
+    TDirectory.Delete(Root, True);
+  end;
+end;
+
+procedure TTestDualPanelJobDialogs.TestCopyToMissingExtensionlessPathCreatesFile;
+begin
+  CheckExtensionlessFileTarget(pjkCopy);
+end;
+
+procedure TTestDualPanelJobDialogs.TestMoveToMissingExtensionlessPathCreatesFile;
+begin
+  CheckExtensionlessFileTarget(pjkMove);
+end;
+
 procedure TestTypedNameMakesANewItem;
 var
-  Dir, Source, Err: string;
+  Dir, Source, Err, Folder, Target: string;
 begin
-  Dir := TPath.Combine(TPath.GetTempPath, 'MTN2_TypedName');
+  Dir := TPath.Combine(TPath.GetTempPath, TPath.GetGUIDFileName(False));
   Source := PathToFileUri(TPath.Combine(Dir, 'a.txt'));
-  ForceDirectories(Dir);
+  Folder := TPath.Combine(Dir, 'sub');
+  Target := TPath.Combine(Folder, 'copy.txt');
+  ForceDirectories(Folder);
   try
     Assert.AreEqual(PathToFileUri(TPath.Combine(Dir, 'copy.txt')),
       JobNewNameTarget('copy.txt', Source, 1, Err), 'a bare name goes next to the item');
     Assert.AreEqual('', Err, 'a good name has no problem');
     Assert.AreEqual(PathToFileUri(TPath.Combine(Dir, 'copy.txt')),
       JobNewNameTarget('  copy.txt ', Source, 1, Err), 'spaces around the name are dropped');
-    Assert.AreEqual('', JobNewNameTarget('sub' + PathDelim + 'copy.txt', Source, 1, Err),
-      'a path is a folder');
-    Assert.AreEqual('', Err, 'a path is not an error');
+    Assert.AreEqual(PathToFileUri(Target),
+      JobNewNameTarget('sub' + PathDelim + 'copy.txt', Source, 1, Err));
+    Assert.AreEqual('', Err);
+    TFile.WriteAllText(Target, 'existing');
+    Assert.AreEqual(PathToFileUri(Target), JobNewNameTarget(Target, Source, 1, Err),
+      'an existing file is an explicit target for conflict handling');
+    Assert.AreEqual(PathToFileUri(TPath.Combine(Dir, 'renamed')),
+      JobNewNameTarget(TPath.Combine(Dir, 'renamed'), PathToFileUri(Folder), 1, Err),
+      'a folder can be given a new name without an extension');
+    Assert.AreEqual('', JobNewNameTarget(Folder, Source, 1, Err));
+    Assert.AreEqual('', JobNewNameTarget(Target, Source, 2, Err));
+    Assert.AreEqual('', JobNewNameTarget(Target + PathDelim, Source, 1, Err));
+    Assert.AreEqual('', JobNewNameTarget('new/', Source, 1, Err));
+    Assert.AreEqual('', JobNewNameTarget('.' + PathDelim + 'a.txt', Source, 1, Err));
+    Assert.AreNotEqual('', Err);
     Assert.AreEqual('', JobNewNameTarget('D:copy.txt', Source, 1, Err), 'a colon makes it a path');
     Assert.AreEqual('', JobNewNameTarget('tmp:///', Source, 1, Err), 'a URI is a folder');
     Assert.AreEqual('', JobNewNameTarget('copy.txt', Source, 2, Err), 'several items go into a folder');
