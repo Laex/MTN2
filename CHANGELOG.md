@@ -6,6 +6,10 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### Fixed
+
+- Emoji and other Unicode characters outside the Basic Multilingual Plane display as a single glyph across two cells. The editor keeps these characters intact during navigation, selection and deletion, and the viewer keeps them together when wrapping lines.
+
 ## Dev v0.6.0.1 – 2026-12-16
 
 ### New

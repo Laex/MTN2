@@ -16,7 +16,7 @@ type
 
 type
   TGlyphKey = record
-    Ch: Char;
+    Ch: Cardinal;
     FgColor: TAlphaColor;
     Style: TFontStyles;
     Wide: Boolean;
@@ -50,7 +50,7 @@ type
     /// still the width of one cell.</summary>
     function GetGlyph(const ACh: Char; AFgColor: TAlphaColor; AStyle: TFontStyles;
       ACellW, ACellH, AScale, AGlyphTop: Single; const AFontName: string;
-      AFontSize: Single; AWide: Boolean = False): TBitmap;
+      AFontSize: Single; AWide: Boolean = False; ALow: Char = #0): TBitmap;
   end;
 
   /// <summary>Device pixels an italic glyph's bitmap extends past the cell on each
@@ -125,7 +125,7 @@ type
     procedure RasterizeGrid;
     procedure PaintBackgrounds(ACanvas: TCanvas);
     procedure PaintWideGlyph(ACanvas: TCanvas; const AMatrix: TMatrix;
-      X, Y: Integer; const ACell: TCharCell);
+      X, Y: Integer; const ACell: TCharCell; ALow: Char);
     function PaintShellIcon(ACanvas: TCanvas; const AMatrix: TMatrix;
       const ARow: TTerminalRow; X, Y, ALastX: Integer): Integer;
     procedure PaintHalfBlock(ACanvas: TCanvas; const AMatrix: TMatrix;
@@ -211,7 +211,7 @@ implementation
 
 uses
   System.Math, System.Diagnostics, System.Generics.Defaults, FMX.TextLayout, uShellIcons, uPanelColumns,
-  uDisplaySettings;
+  uDisplaySettings, uCharWidth;
 
 { TGlyphCache }
 
@@ -314,9 +314,10 @@ const
 
 function TGlyphCache.GetGlyph(const ACh: Char; AFgColor: TAlphaColor; AStyle: TFontStyles;
   ACellW, ACellH, AScale, AGlyphTop: Single; const AFontName: string;
-  AFontSize: Single; AWide: Boolean): TBitmap;
+  AFontSize: Single; AWide: Boolean; ALow: Char): TBitmap;
 var
   Key: TGlyphKey;
+  GlyphText: string;
   Bmp: TBitmap;
   W, H, PadDev: Integer;
   R: TRectF;
@@ -337,7 +338,9 @@ begin
   end;
 
   FillChar(Key, SizeOf(Key), 0);
-  Key.Ch := ACh;
+  Key.Ch := Ord(ACh);
+  if IsUtf16Pair(ACh, ALow) then
+    Key.Ch := $10000 + ((Ord(ACh) - $D800) shl 10) + Ord(ALow) - $DC00;
   Key.FgColor := AFgColor;
   Key.Style := AStyle;
   Key.Wide := AWide;
@@ -360,6 +363,9 @@ begin
     PadDev := ItalicGlyphPadDev(ACellW, AScale);
   W := W + 2 * PadDev;
 
+  GlyphText := ACh;
+  if Key.Ch > $FFFF then
+    GlyphText := GlyphText + ALow;
   Bmp := TBitmap.Create;
   Bmp.SetSize(W, H);
   Bmp.BitmapScale := AScale;
@@ -367,7 +373,10 @@ begin
   begin
     try
       Bmp.Canvas.Clear($00000000);
-      Bmp.Canvas.Font.Family := AFontName;
+      if (Key.Ch >= $1F300) and (Key.Ch <= $1FAFF) and FontFamilyInstalled('Segoe UI Emoji') then
+        Bmp.Canvas.Font.Family := 'Segoe UI Emoji'
+      else
+        Bmp.Canvas.Font.Family := AFontName;
       Bmp.Canvas.Font.Size := AFontSize;
       Bmp.Canvas.Font.Style := AStyle;
       Bmp.Canvas.Fill.Kind := TBrushKind.Solid;
@@ -378,10 +387,10 @@ begin
       // The text rect spans the whole bitmap, pad included, so the layout does not
       // clip the overhang of a slanted glyph; centring keeps the glyph where it was.
       R := RectF(0, AGlyphTop, W / AScale, AGlyphTop + 3 * ACellH);
-      Bmp.Canvas.FillText(R, string(ACh), False, 1, [], TTextAlign.Center, TTextAlign.Leading);
+      Bmp.Canvas.FillText(R, GlyphText, False, 1, [], TTextAlign.Center, TTextAlign.Leading);
       // Second pass over the same ink: a' = a + (1 - a) * a * opacity.
       if FContrast > 0 then
-        Bmp.Canvas.FillText(R, string(ACh), False, cContrastPassOpacity[FContrast], [],
+        Bmp.Canvas.FillText(R, GlyphText, False, cContrastPassOpacity[FContrast], [],
           TTextAlign.Center, TTextAlign.Leading);
     finally
       Bmp.Canvas.EndScene;
@@ -996,7 +1005,7 @@ begin
 end;
 
 procedure TTerminalRenderer.PaintWideGlyph(ACanvas: TCanvas;
-  const AMatrix: TMatrix; X, Y: Integer; const ACell: TCharCell);
+  const AMatrix: TMatrix; X, Y: Integer; const ACell: TCharCell; ALow: Char);
 var
   Style: TFontStyles;
   GlyphBmp: TBitmap;
@@ -1007,7 +1016,7 @@ begin
     Include(Style, TFontStyle.fsBold);
   GlyphBmp := FGlyphCache.GetGlyph(ACell.CharValue, ACell.FgColor, Style,
     FCellWidth, FCellHeight, FSceneScale, FGlyphTop, FFontFamily,
-    EffectiveFontSize, True);
+    EffectiveFontSize, True, ALow);
   ACanvas.SetMatrix(AMatrix);
   if Assigned(GlyphBmp) and (GlyphBmp.Width > 0) and (GlyphBmp.Height > 0) then
     ACanvas.DrawBitmap(GlyphBmp, RectF(0, 0, GlyphBmp.Width, GlyphBmp.Height),
@@ -1091,6 +1100,8 @@ begin
   while Result <= ALastX do
   begin
     Sub := ARow[Result];
+    if (Result < ALastX) and IsUtf16Pair(Sub.CharValue, ARow[Result + 1].CharValue) then
+      Break;
     if (Sub.IconId > 0) or (Sub.FgColor <> RunFg) or
        ((Sub.Attributes - [ccaInsertCaret]) <> RunAttr) or
        (Sub.CharValue <= #32) or
@@ -1143,10 +1154,10 @@ begin
     begin
       Cell := Row[X];
 
-      if (ccaWide in Cell.Attributes) and (Cell.IconId = 0) and
-         (X + 1 < FCols) and (Cell.CharValue > ' ') then
+      if (X < LastX) and (Cell.IconId = 0) and (Cell.CharValue > ' ') and
+         ((ccaWide in Cell.Attributes) or IsUtf16Pair(Cell.CharValue, Row[X + 1].CharValue)) then
       begin
-        PaintWideGlyph(ACanvas, SavedMatrix, X, Y, Cell);
+        PaintWideGlyph(ACanvas, SavedMatrix, X, Y, Cell, Row[X + 1].CharValue);
         Inc(X, 2);
         Continue;
       end;

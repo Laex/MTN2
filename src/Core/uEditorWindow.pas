@@ -2115,10 +2115,13 @@ begin
     CursorCell := EditorCells(Line, 0, FCursorCol);
     Used := 1;
     if FCursorCol < Length(Line) then
-      Used := Min(TextW, EditorCharWidth(Line[FCursorCol + 1], CursorCell));
+      Used := Min(TextW, EditorCharWidth(Line[FCursorCol + 1], CursorCell) +
+        Ord(InsideUtf16Pair(Line, FCursorCol + 1)));
     // Keep the first visible character whole, even when the edge falls inside a tab.
     if CursorCell + Used > EditorCells(Line, 0, FLeftCol) + TextW then
       FLeftCol := EditorCharAtCell(Line, 0, CursorCell + Used - TextW - 1) + 1;
+    if InsideUtf16Pair(Line, FLeftCol) then
+      Inc(FLeftCol);
   end;
   if FLeftCol < 0 then
     FLeftCol := 0;
@@ -2127,6 +2130,7 @@ end;
 procedure TEditorWindow.ClampDocPos(var ARow, ACol: Integer);
 var
   LineLen, Per, Off, MaxOff, Rows: Integer;
+  Line: string;
 begin
   if not FDoc.Ready then
   begin
@@ -2162,14 +2166,14 @@ begin
     ARow := FDoc.LineCount - 1;
   // The Markdown view walks columns of the displayed text, which can be
   // longer than the source line (a wrapped table row).
-  if FMarkdownMode and not FHexMode then
-    LineLen := Length(GetMdLine(ARow).DisplayText)
-  else
-    LineLen := Length(FDoc.GetLine(ARow));
+  Line := CursorLineText(ARow);
+  LineLen := Length(Line);
   if ACol < 0 then
     ACol := 0;
   if ACol > LineLen then
     ACol := LineLen;
+  if InsideUtf16Pair(Line, ACol) then
+    Dec(ACol);
 end;
 
 function TEditorWindow.HitTextCell(ALocalCol, ALocalRow: Integer;
@@ -4398,11 +4402,22 @@ begin
     MaxBlockCol);
 end;
 
+// A rectangle can intersect different halves of a pair on different rows.
+procedure BlockLineRange(const Line: string; C1, C2: Integer; out L, R: Integer);
+begin
+  L := C1 - Ord(InsideUtf16Pair(Line, C1));
+  if C1 = C2 then
+    R := L
+  else
+    R := C2 + Ord(InsideUtf16Pair(Line, C2));
+end;
+
 procedure TEditorWindow.SetBlockCaret(ACol: Integer);
 begin
   FSelAnchorCol := ACol;
   FBlockCol := ACol;
   FCursorCol := Min(ACol, Length(FDoc.GetLine(FCursorRow)));
+  ClampCursor;
 end;
 
 procedure TEditorWindow.MoveBlockCursor(ARowDelta, AColDelta: Integer);
@@ -4443,14 +4458,17 @@ begin
     FBlockCol := LineLen
   else
     FBlockCol := EnsureRange(FBlockCol + AColDelta, 0, MaxBlockCol);
+  if (AColDelta <> 0) and InsideUtf16Pair(FDoc.GetLine(FCursorRow), FBlockCol) then
+    Inc(FBlockCol, Sign(AColDelta));
   FCursorCol := Min(FBlockCol, LineLen);
+  ClampCursor;
   EnsureCursorVisible;
   NotifyHost;
 end;
 
 function TEditorWindow.DeleteBlock(AKeepCaret: Boolean): Boolean;
 var
-  R1, C1, R2, C2, R: Integer;
+  R1, C1, R2, C2, R, L, Stop: Integer;
   Line: string;
 begin
   Result := False;
@@ -4461,7 +4479,8 @@ begin
     for R := R1 to R2 do
     begin
       Line := FDoc.GetLine(R);
-      Delete(Line, C1 + 1, C2 - C1);
+      BlockLineRange(Line, C1, C2, L, Stop);
+      Delete(Line, L + 1, Stop - L);
       FDoc.SetLine(R, Line);
     end;
   if AKeepCaret and (R2 > R1) then
@@ -4483,7 +4502,7 @@ end;
 
 procedure TEditorWindow.TypeIntoBlock(const AText: string);
 var
-  R1, C1, R2, C2, R, CaretCol: Integer;
+  R1, C1, R2, C2, R, CaretCol, L, Stop: Integer;
   Line, Piece: string;
 begin
   GetBlockRect(R1, C1, R2, C2);
@@ -4491,17 +4510,17 @@ begin
   for R := R1 to R2 do
   begin
     Line := FDoc.GetLine(R);
-    if C2 > C1 then
-      Delete(Line, C1 + 1, C2 - C1);
-    if Length(Line) < C1 then
-      Line := Line + StringOfChar(' ', C1 - Length(Line));
+    BlockLineRange(Line, C1, C2, L, Stop);
+    Delete(Line, L + 1, Stop - L);
+    if Length(Line) < L then
+      Line := Line + StringOfChar(' ', L - Length(Line));
     Piece := AText;
     if GEditorTabSpaces and (AText = #9) then
-      Piece := EditorTabSpaces(Line, C1);
-    Insert(Piece, Line, C1 + 1);
+      Piece := EditorTabSpaces(Line, L);
+    Insert(Piece, Line, L + 1);
     FDoc.SetLine(R, Line);
     if R = FCursorRow then
-      CaretCol := C1 + Length(Piece);
+      CaretCol := L + Length(Piece);
   end;
   if R2 > R1 then
     SetBlockCaret(CaretCol)
@@ -4515,9 +4534,10 @@ end;
 
 procedure TEditorWindow.EraseInBlock(ABackspace: Boolean);
 var
-  R1, C1, R2, C2, R: Integer;
+  R1, C1, R2, C2, R, L, Stop, CaretCol: Integer;
   Line: string;
 begin
+  CaretCol := FCursorCol;
   GetBlockRect(R1, C1, R2, C2);
   if C2 > C1 then
   begin
@@ -4530,25 +4550,24 @@ begin
   begin
     Line := FDoc.GetLine(R);
     if ABackspace then
-    begin
-      if (C1 > 0) and (C1 <= Length(Line)) then
-        Delete(Line, C1, 1);
-    end
-    else if C1 < Length(Line) then
-      Delete(Line, C1 + 1, 1);
+      BlockLineRange(Line, Max(0, C1 - 1), C1, L, Stop)
+    else
+      BlockLineRange(Line, C1, C1 + 1, L, Stop);
+    Delete(Line, L + 1, Stop - L);
+    if R = FCursorRow then
+      CaretCol := L;
     FDoc.SetLine(R, Line);
   end;
-  if ABackspace and (C1 > 0) then
-    Dec(C1);
-  SetBlockCaret(C1);
+  SetBlockCaret(CaretCol);
 end;
 
 procedure TEditorWindow.InsertBlockText(const AText: string);
 var
   Parts: TArray<string>;
   Text, Line: string;
-  I, Row, Col: Integer;
+  I, Row, Col, InsertCol: Integer;
 begin
+  InsertCol := FCursorCol;
   Text := StringReplace(AText, #13#10, #10, [rfReplaceAll]);
   Text := StringReplace(Text, #13, #10, [rfReplaceAll]);
   Parts := Text.Split([#10]);
@@ -4559,11 +4578,12 @@ begin
     Line := FDoc.GetLine(Row + I);
     if Length(Line) < Col then
       Line := Line + StringOfChar(' ', Col - Length(Line));
-    Insert(Parts[I], Line, Col + 1);
+    InsertCol := Col - Ord(InsideUtf16Pair(Line, Col));
+    Insert(Parts[I], Line, InsertCol + 1);
     FDoc.SetLine(Row + I, Line);
   end;
   FCursorRow := Row + High(Parts);
-  FCursorCol := Col + Length(Parts[High(Parts)]);
+  FCursorCol := InsertCol + Length(Parts[High(Parts)]);
   ClearSelection;
 end;
 
@@ -4606,6 +4626,7 @@ procedure TEditorWindow.PaintTextSelection(AY, ALineIdx, AAbsBase: Integer;
 var
   Cell, Idx, W, K: Integer;
   Ch: Char;
+  Pair: Boolean;
 begin
   if (AY < 0) or (AY > High(Buffer)) or not HasSelection then
     Exit;
@@ -4620,7 +4641,11 @@ begin
     else
       Ch := ' ';
     W := Min(ATextW - Cell, EditorCharWidth(Ch, AOrigin + Cell));
-    if IsCellSelected(ALineIdx, AAbsBase + Idx) then
+    Pair := InsideUtf16Pair(AVis, Idx + 1);
+    if Pair then
+      W := Min(2, ATextW - Cell);
+    if IsCellSelected(ALineIdx, AAbsBase + Idx) or
+       (Pair and IsCellSelected(ALineIdx, AAbsBase + Idx + 1)) then
       for K := 0 to W - 1 do
         if 1 + Cell + K <= High(Buffer[AY]) then
         begin
@@ -4628,7 +4653,7 @@ begin
           Buffer[AY][1 + Cell + K].BgColor := FThemeColors.SelBg;
         end;
     Inc(Cell, W);
-    Inc(Idx);
+    Inc(Idx, 1 + Ord(Pair));
   end;
 end;
 
@@ -4655,7 +4680,7 @@ end;
 
 function TEditorWindow.SelectedText: string;
 var
-  R1, C1, R2, C2, R: Integer;
+  R1, C1, R2, C2, R, L, Stop: Integer;
   Line: string;
   Parts: TArray<string>;
 begin
@@ -4667,7 +4692,11 @@ begin
   begin
     SetLength(Parts, R2 - R1 + 1);
     for R := R1 to R2 do
-      Parts[R - R1] := Copy(CursorLineText(R), C1 + 1, C2 - C1);
+    begin
+      Line := CursorLineText(R);
+      BlockLineRange(Line, C1, C2, L, Stop);
+      Parts[R - R1] := Copy(Line, L + 1, Stop - L);
+    end;
     Result := string.Join(#10, Parts);
     Exit;
   end;
@@ -4789,6 +4818,9 @@ begin
   begin
     Inc(FCursorRow, ARowDelta);
     Inc(FCursorCol, AColDelta);
+    if (AColDelta > 0) and not FHexMode and FDoc.Ready and
+       InsideUtf16Pair(CursorLineText(FCursorRow), FCursorCol) then
+      Inc(FCursorCol);
   end;
 
   ClampCursor;
@@ -5112,9 +5144,11 @@ begin
   if FCursorCol > 0 then
   begin
     Line := FDoc.GetLine(FCursorRow);
-    Delete(Line, FCursorCol, 1);
-    FDoc.SetLine(FCursorRow, Line);
     Dec(FCursorCol);
+    if InsideUtf16Pair(Line, FCursorCol) then
+      Dec(FCursorCol);
+    Delete(Line, FCursorCol + 1, 1 + Ord(InsideUtf16Pair(Line, FCursorCol + 1)));
+    FDoc.SetLine(FCursorRow, Line);
   end
   else if FCursorRow > 0 then
   begin
@@ -5163,7 +5197,7 @@ begin
   Line := FDoc.GetLine(FCursorRow);
   if FCursorCol < Length(Line) then
   begin
-    Delete(Line, FCursorCol + 1, 1);
+    Delete(Line, FCursorCol + 1, 1 + Ord(InsideUtf16Pair(Line, FCursorCol + 1)));
     FDoc.SetLine(FCursorRow, Line);
   end
   else if FCursorRow < FDoc.LineCount - 1 then
@@ -6239,6 +6273,8 @@ begin
         Origin := EditorCells(Line, 0, CharOffset);
       end;
       Vis := Copy(Line, CharOffset + 1, WrapChunkLen(Line, CharOffset, TextW, Origin));
+      if InsideUtf16Pair(Line, CharOffset) and (Vis <> '') then
+        Vis[1] := ' ';
       FillGridRect(Buffer, 1, 1 + Y, W - 3, 1 + Y, ' ', FThemeColors.BodyFg, FThemeColors.BodyBg);
       if (1 + Y >= 0) and (1 + Y <= High(Buffer)) then
         TEditorPainter.DrawTextLine(Buffer[1 + Y], 1, TextW, Vis, 1, FThemeColors.BodyFg, FThemeColors.BodyBg, Origin);

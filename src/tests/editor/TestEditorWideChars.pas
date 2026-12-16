@@ -14,6 +14,9 @@ type
   TTestEditorWideChars = class
   public
     [Test] procedure TestCaretCountsWideCharactersAsTwoCells;
+    [Test] procedure TestViewerPreservesUtf8EmojiWithoutBom;
+    [Test] procedure TestSurrogatePairEditing;
+    [Test] procedure TestSurrogatePairWrapping;
     [Test] procedure TestLongWideLineScrollsByCells;
     [Test] procedure TestClickLandsOnTheCharacterUnderTheCell;
     [Test] procedure TestWordWrapKeepsEveryWideCharacter;
@@ -27,7 +30,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.UITypes,
-  uTerminalTypes, uVfsTypes, uThemeRegistry, uEditorWindow, uCharWidth, uDisplaySettings;
+  uTerminalTypes, uVfsTypes, uThemeRegistry, uEditorWindow, uCharWidth, uDisplaySettings, uEditorLayout;
 
 const
   W = 60;
@@ -150,6 +153,78 @@ begin
     Send(View, vkRight, #0);
     Grid := Paint(View);
     Assert.AreEqual(TextStart + 4, CaretCol(Grid, Row), 'Right over the second one');
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestSurrogatePairWrapping;
+const
+  Face = #$D83D#$DE00;
+begin
+  Assert.AreEqual(1, WrapChunkLen('a' + Face, 0, 2));
+  Assert.AreEqual(2, WrapChunkLen(Face, 0, 1));
+  Assert.AreEqual(3, WrappedLineRows('a' + Face + 'b', 2));
+  Assert.AreEqual(1, EditorCharAtCell('a' + Face, 0, 2));
+  Assert.AreEqual(1, TextFitChars('a' + Face, 2));
+end;
+
+procedure TTestEditorWideChars.TestViewerPreservesUtf8EmojiWithoutBom;
+const
+  Faces = #$D83D#$DE00#$D83D#$DE03#$D83D#$DE04#$D83D#$DE01#$D83D#$DE06#$D83D#$DE05#$D83E#$DD23;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'smileys.txt');
+  TFile.WriteAllBytes(Path, TEncoding.UTF8.GetBytes(Faces + #13#10));
+  View := OpenFile(Path, True);
+  try
+    Assert.AreEqual(string(Faces), View.LineText(0));
+    Assert.IsTrue(RowWith(Paint(View), Faces) >= 0);
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestSurrogatePairEditing;
+const
+  Face = #$D83D#$DE00;
+  Laugh = #$D83E#$DD23;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+  Grid: TTerminalGrid;
+  Row, Col: Integer;
+  K: Word;
+  Ch: Char;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'faces.txt');
+  TFile.WriteAllText(Path, 'a' + Face + Laugh + 'b', TEncoding.UTF8);
+  View := OpenFile(Path, False);
+  try
+    Grid := Paint(View);
+    Row := RowWith(Grid, 'a' + Face + Laugh + 'b');
+    Assert.IsTrue(Row >= 0);
+    Col := CaretCol(Grid, Row);
+    Send(View, vkRight, #0);
+    K := vkRight;
+    Ch := #0;
+    View.HandleInput(K, [ssShift], Ch);
+    Assert.AreEqual(string(Face), View.SelectionText);
+    Assert.AreEqual(Col + 3, CaretCol(Paint(View), Row));
+    Send(View, vkLeft, #0);
+    Assert.AreEqual(Col + 1, CaretCol(Paint(View), Row));
+    Send(View, vkDelete, #0);
+    Assert.IsTrue(RowWith(Paint(View), 'a' + Laugh + 'b') >= 0);
+    Send(View, vkRight, #0);
+    Send(View, vkBack, #0);
+    Assert.IsTrue(Pos('ab', RowText(Paint(View), Row)) > 0);
+    Assert.AreEqual(Col + 1, CaretCol(Paint(View), Row));
   finally
     View.Free;
     TDirectory.Delete(Dir, True);

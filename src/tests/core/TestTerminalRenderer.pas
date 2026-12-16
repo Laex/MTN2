@@ -24,7 +24,9 @@ type
     [Test] procedure TestTextContrast;
     [Test] procedure TestCellExtra;
     [Test] procedure TestRecomposeRastersOncePerFrame;
+    [Test] procedure TestEmojiCacheUsesBothSurrogates;
     [Test] procedure TestWideGlyphBitmapSpansTwoCells;
+    [Test] procedure TestEmojiAfterPlainTextInFrame;
     [Test] procedure TestWideCharacterFillsTwoCellsOfTheFrame;
     [Test] procedure TestFallbackFontJoinsTheFamilyList;
   end;
@@ -446,6 +448,27 @@ begin
   end;
 end;
 
+procedure TTestTerminalRenderer.TestEmojiCacheUsesBothSurrogates;
+var
+  Cache: TGlyphCache;
+  Face, Tears: TBitmap;
+begin
+  Cache := TGlyphCache.Create;
+  try
+    Face := Cache.GetGlyph(#$D83D, TAlphaColorRec.White, [], 16, 36, 1, 0,
+      'Consolas', 24, True, #$DE00);
+    Tears := Cache.GetGlyph(#$D83D, TAlphaColorRec.White, [], 16, 36, 1, 0,
+      'Consolas', 24, True, #$DE02);
+    Assert.AreEqual(32, Face.Width);
+    Assert.IsTrue(Face <> Tears);
+    Assert.IsTrue(AlphaSum(Face) > 0);
+    if FontFamilyInstalled('Segoe UI Emoji') then
+      Assert.IsTrue(AlphaSum(Face) <> AlphaSum(Tears), 'distinct emoji glyphs');
+  finally
+    Cache.Free;
+  end;
+end;
+
 procedure TTestTerminalRenderer.TestWideGlyphBitmapSpansTwoCells;
 var
   R: TTerminalRenderer;
@@ -493,6 +516,52 @@ begin
           Inc(Result);
   finally
     AFrame.Unmap(Data);
+  end;
+end;
+
+procedure TTestTerminalRenderer.TestEmojiAfterPlainTextInFrame;
+var
+  R: TTerminalRenderer;
+  Target: TBitmap;
+  Data: TBitmapData;
+  X, Y, CW, CH, Differences: Integer;
+begin
+  Target := TBitmap.Create(500, 150);
+  R := TTerminalRenderer.Create;
+  try
+    R.SetFont('Consolas', 20, 500, 150, Target.Canvas);
+    R.Resize(500, 150, Target.Canvas);
+    R.OnCompose :=
+      procedure(const AGrid: TTerminalGrid; ACols, ARows: Integer)
+      begin
+        PutGridText(AGrid, 1, 1, 'a'#$D83D#$DE00#$D83D#$DE02'b',
+          TAlphaColorRec.White, TAlphaColorRec.Black);
+      end;
+    R.Recompose;
+    Assert.IsTrue(Target.Canvas.BeginScene);
+    try
+      R.Draw(Target.Canvas, RectF(0, 0, 500, 150));
+    finally
+      Target.Canvas.EndScene;
+    end;
+    CW := Round(R.CellWidth);
+    CH := Round(R.CellHeight);
+    Assert.IsTrue(InkInColumns(Target, 2 * CW, 4 * CW, CH, 2 * CH) > 0);
+    Differences := 0;
+    Assert.IsTrue(Target.Map(TMapAccess.Read, Data));
+    try
+      for Y := CH to 2 * CH - 1 do
+        for X := 2 * CW to 4 * CW - 1 do
+          if Data.GetPixel(X, Y) <> Data.GetPixel(X + 2 * CW, Y) then
+            Inc(Differences);
+    finally
+      Target.Unmap(Data);
+    end;
+    if FontFamilyInstalled('Segoe UI Emoji') then
+      Assert.IsTrue(Differences > 0, 'adjacent emoji must not render as identical replacement pairs');
+  finally
+    R.Free;
+    Target.Free;
   end;
 end;
 

@@ -2,7 +2,7 @@ unit uCharWidth;
 
 { Display width of a character in terminal cells. Chinese, Japanese and Korean
   characters of the Basic Multilingual Plane take two cells; everything else
-  takes one. Characters outside the BMP (surrogate pairs), combining marks and
+  takes one. A UTF-16 pair uses two adjacent cells. Combining marks and
   zero-width characters are not treated specially. }
 
 interface
@@ -13,6 +13,8 @@ const
 
 /// <summary>2 for a wide (CJK, Hangul, fullwidth) character, 1 otherwise.</summary>
 function CharDisplayWidth(ACh: Char): Integer; inline;
+function IsUtf16Pair(AHigh, ALow: Char): Boolean; inline;
+function InsideUtf16Pair(const S: string; AOffset: Integer): Boolean; inline;
 function IsWideChar(ACh: Char): Boolean;
 /// <summary>Cells AText occupies.</summary>
 function TextDisplayWidth(const AText: string): Integer;
@@ -82,6 +84,19 @@ begin
     Result := 1;
 end;
 
+function IsUtf16Pair(AHigh, ALow: Char): Boolean;
+begin
+  Result := (AHigh >= #$D800) and (AHigh <= #$DBFF) and
+    (ALow >= #$DC00) and (ALow <= #$DFFF);
+end;
+
+// AOffset counts UTF-16 units before the caret.
+function InsideUtf16Pair(const S: string; AOffset: Integer): Boolean;
+begin
+  Result := (AOffset > 0) and (AOffset < Length(S)) and
+    IsUtf16Pair(S[AOffset], S[AOffset + 1]);
+end;
+
 function TextDisplayWidth(const AText: string): Integer;
 var
   I: Integer;
@@ -101,7 +116,11 @@ begin
   begin
     W := CharDisplayWidth(AText[I]);
     if Used + W > AMaxCols then
+    begin
+      if InsideUtf16Pair(AText, Result) then
+        Dec(Result);
       Exit;
+    end;
     Inc(Used, W);
     Result := I;
   end;
@@ -130,7 +149,7 @@ var
   I: Integer;
 begin
   for I := 1 to Length(AText) do
-    if (AText[I] >= cFirstWideChar) and IsWideChar(AText[I]) then
+    if (AText[I] >= cFirstWideChar) and (IsWideChar(AText[I]) or InsideUtf16Pair(AText, I)) then
       Exit(True);
   Result := False;
 end;
@@ -160,7 +179,7 @@ begin
   begin
     W := CharDisplayWidth(AText[I]);
     if ACell < Used + W then
-      Exit;
+      Exit(Result - Ord((Result > 0) and InsideUtf16Pair(AText, I - 1)));
     Inc(Used, W);
     Inc(Result);
   end;

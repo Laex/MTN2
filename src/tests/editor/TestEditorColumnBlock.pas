@@ -15,6 +15,7 @@ type
   public
     [Test] procedure TestAltShiftArrowsSelectARectangle;
     [Test] procedure TestShortLineDoesNotNarrowTheBlock;
+    [Test] procedure TestBlockIncludesWholeSurrogatePairs;
     [Test] procedure TestDeleteRemovesTheRectangle;
     [Test] procedure TestTypingGoesIntoEveryRow;
     [Test] procedure TestTabSpacesUseEachRowsVisualColumn;
@@ -119,6 +120,29 @@ begin
     BlockKey(View, vkDown, 2);
     Assert.AreEqual('bcd'#10'h'#10'nop', View.SelectionText,
       'the short line gives what it has, the others keep the width');
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorColumnBlock.TestBlockIncludesWholeSurrogatePairs;
+const
+  Face = #$D83D#$DE00;
+var
+  Dir: string;
+  View: TEditorWindow;
+begin
+  View := OpenText('abc' + sLineBreak + Face + 'd' + sLineBreak + 'e' + Face, Dir);
+  try
+    View.SetViewPos(0, 0, 1);
+    BlockKey(View, vkRight);
+    BlockKey(View, vkDown, 2);
+    Assert.AreEqual('b'#10 + Face + #10 + Face, View.SelectionText);
+    Send(View, vkDelete, []);
+    Assert.AreEqual('ac', View.LineText(0));
+    Assert.AreEqual('d', View.LineText(1));
+    Assert.AreEqual('e', View.LineText(2));
   finally
     View.Free;
     TDirectory.Delete(Dir, True);

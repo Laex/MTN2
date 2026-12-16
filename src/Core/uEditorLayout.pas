@@ -232,7 +232,7 @@ begin
   begin
     W := EditorCharWidth(ALine[I], AOrigin + Used);
     if ACell < Used + W then
-      Exit(I - 1);
+      Exit(I - 1 - Ord(InsideUtf16Pair(ALine, I - 1)));
     Inc(Used, W);
   end;
   Result := Max(AStart, Length(ALine)) + ACell - Used;
@@ -254,8 +254,10 @@ begin
     Inc(Used, W);
     Inc(Result);
   end;
-  if Result = 0 then
-    Result := 1;
+  if InsideUtf16Pair(ALine, AStart + Result) then
+    Dec(Result);
+  if Result <= 0 then
+    Result := 1 + Ord(InsideUtf16Pair(ALine, AStart + 1));
 end;
 
 function WrappedLineRows(const ALine: string; ATextW: Integer): Integer;
