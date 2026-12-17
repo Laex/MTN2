@@ -28,6 +28,7 @@ type
     [Test] procedure TestMoveMergesIntoExistingFolder;
     [Test] procedure TestCopyPreservesFolderTimes;
     [Test] procedure TestMergeMovePreservesFolderTimes;
+    [Test] procedure TestSameVolumeMovePreservesFolderTimes;
     [Test] procedure TestRenameOnlyChangingCase;
     [Test] procedure TestFolderExtractSkipsEntriesLeavingTheDestination;
     [Test] procedure TestFolderExtractCreatesEmptyFolders;
@@ -1280,7 +1281,10 @@ begin
   TestCopySkipMerge.TestOverwriteReplacesExisting;
 end;
 
-procedure CheckFolderTimes(const AName: string; AMove: Boolean);
+type
+  TFolderTransfer = (ftCopy, ftMergeMove, ftSameVolumeMove);
+
+procedure CheckFolderTimes(const AName: string; ATransfer: TFolderTransfer);
 var
   Src, Dst: string;
   Err: TVfsError;
@@ -1302,33 +1306,42 @@ var
 
 begin
   Src := TPath.Combine(GRoot, AName + '_src');
-  Dst := TPath.Combine(GRoot, AName + '_dst');
+  Dst := TPath.Combine(GRoot, AName + '_dst', 'tree');
+  TDirectory.CreateDirectory(TPath.GetDirectoryName(Dst));
   TDirectory.CreateDirectory(TPath.Combine(Src, 'sub'));
   WriteTextFile(TPath.Combine(Src, 'sub', 'item.txt'), 'data');
   SetTimes(TPath.Combine(Src, 'sub'), 2002);
   SetTimes(Src, 2001);
-  if AMove then
+  if ATransfer = ftMergeMove then
   begin
     // A nonempty target forces copy-and-delete even on one volume.
     TDirectory.CreateDirectory(Dst);
     WriteTextFile(TPath.Combine(Dst, 'keep.txt'), 'keep');
-    Ok := RunMove(Src, Dst, True, Err, True);
-  end
+  end;
+  if ATransfer = ftCopy then
+    Ok := RunCopy(Src, Dst, True, Err, True)
   else
-    Ok := RunCopy(Src, Dst, True, Err, True);
+    Ok := RunMove(Src, Dst, True, Err, True);
   Assert.IsTrue(Ok, Err.Message);
+  if ATransfer <> ftCopy then
+    Assert.IsFalse(TDirectory.Exists(Src), 'Source folder remains after move');
   CheckTimes(Dst, 2001);
   CheckTimes(TPath.Combine(Dst, 'sub'), 2002);
 end;
 
 procedure TTestCopySkipMerge.TestCopyPreservesFolderTimes;
 begin
-  CheckFolderTimes('copy_times', False);
+  CheckFolderTimes('copy_times', ftCopy);
 end;
 
 procedure TTestCopySkipMerge.TestMergeMovePreservesFolderTimes;
 begin
-  CheckFolderTimes('move_times', True);
+  CheckFolderTimes('move_times', ftMergeMove);
+end;
+
+procedure TTestCopySkipMerge.TestSameVolumeMovePreservesFolderTimes;
+begin
+  CheckFolderTimes('same_volume_times', ftSameVolumeMove);
 end;
 
 procedure TTestCopySkipMerge.TestMoveOntoEmptyFolder;

@@ -1778,20 +1778,17 @@ var
 begin
   QueueProgress(AOnProgress, 0, 1, SafeFileName(ASrc), 0, 1, ASrc, ADst);
   try
-    if ACaseOnly or PathHasBlankEndedName(ASrc) or PathHasBlankEndedName(ADst) or
-      ((not AWasDirectory) and TFile.Exists(WinApiPath(ADst))) then
+    if AWasDirectory or ACaseOnly or PathHasBlankEndedName(ASrc) or
+      PathHasBlankEndedName(ADst) or TFile.Exists(WinApiPath(ADst)) then
     begin
-      // TDirectory.Move and TFile.Move cut the space off such a name
-      // and refuse an existing destination, which a case-only rename
-      // always has.
+      // TDirectory.Move recreates folders and loses their timestamps.
+      // A native rename also handles trailing spaces and case-only changes.
       // Replace keeps the previous file when the rename itself fails.
       if not PlatformMoveFile(WinApiPath(ASrc), WinApiPath(ADst),
         (not AWasDirectory) and not ACaseOnly and
         TFile.Exists(WinApiPath(ADst)), MoveMsg) then
         raise EInOutError.Create(MoveMsg);
     end
-    else if AWasDirectory then
-      TDirectory.Move(WinApiPath(ASrc), WinApiPath(ADst))
     else
       TFile.Move(WinApiPath(ASrc), WinApiPath(ADst));
     QueueProgress(AOnProgress, 1, 1, SafeFileName(ADst), 1, 1, ASrc, ADst);
