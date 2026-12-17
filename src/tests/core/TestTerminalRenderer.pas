@@ -24,6 +24,7 @@ type
     [Test] procedure TestTextContrast;
     [Test] procedure TestCellExtra;
     [Test] procedure TestRecomposeRastersOncePerFrame;
+    [Test] procedure TestEmojiFitsBothCellDimensions;
     [Test] procedure TestEmojiCacheUsesBothSurrogates;
     [Test] procedure TestWideGlyphBitmapSpansTwoCells;
     [Test] procedure TestEmojiAfterPlainTextInFrame;
@@ -445,6 +446,71 @@ begin
     R.Free;
     Target.Free;
     Measure.Free;
+  end;
+end;
+
+procedure TTestTerminalRenderer.TestEmojiFitsBothCellDimensions;
+const
+  Faces = #$D83D#$DE00#$D83D#$DE03#$D83D#$DE04#$D83D#$DE01#$D83D#$DE06#$D83D#$DE05#$D83E#$DD23;
+var
+  Cache: TGlyphCache;
+  Glyph: TBitmap;
+  Scale: Single;
+  I, X, Y, W, H: Integer;
+  Data: TBitmapData;
+  Ink: TRect;
+  FullAlpha: Int64;
+  Msg: string;
+begin
+  Cache := TGlyphCache.Create;
+  try
+    for Scale in [1.0, 1.25, 1.5, 2.0] do
+      for I := 1 to Length(Faces) div 2 do
+      begin
+        Msg := Format('face %d, scale %g', [I, Scale]);
+        Glyph := Cache.GetGlyph(Faces[2 * I - 1], TAlphaColorRec.White, [], 32, 64,
+          Scale, 0, 'Consolas', 20, True, Faces[2 * I]);
+        FullAlpha := AlphaSum(Glyph);
+        Assert.IsTrue(FullAlpha > 0, Msg);
+        Glyph := Cache.GetGlyph(Faces[2 * I - 1], TAlphaColorRec.White, [], 16, 28,
+          Scale, 8, 'Consolas', 20, True, Faces[2 * I]);
+        Assert.AreEqual(FullAlpha, AlphaSum(Glyph), 'full coverage ' + Msg);
+
+        Glyph := Cache.GetGlyph(Faces[2 * I - 1], TAlphaColorRec.White, [], 9, 16,
+          Scale, 0, 'Consolas', 20, True, Faces[2 * I]);
+        W := Glyph.Width;
+        H := Glyph.Height;
+        Assert.AreEqual(2 * Round(9 * Scale), Int64(W), Msg);
+        Assert.AreEqual(Round(16 * Scale), Int64(H), Msg);
+        Ink := Rect(W, H, 0, 0);
+        Assert.IsTrue(Glyph.Map(TMapAccess.Read, Data));
+        try
+          for Y := 0 to H - 1 do
+            for X := 0 to W - 1 do
+              if TAlphaColorRec(Data.GetPixel(X, Y)).A > 0 then
+              begin
+                Ink.Left := Min(Ink.Left, X);
+                Ink.Top := Min(Ink.Top, Y);
+                Ink.Right := Max(Ink.Right, X + 1);
+                Ink.Bottom := Max(Ink.Bottom, Y + 1);
+              end;
+        finally
+          Glyph.Unmap(Data);
+        end;
+        Assert.IsTrue((Ink.Width > 0) and (Ink.Height > 0), Msg);
+        Assert.IsTrue(Abs(Ink.Left + Ink.Right - W) <= 1, 'horizontal centering ' + Msg);
+        Assert.IsTrue(Abs(Ink.Top + Ink.Bottom - H) <= 1, 'vertical centering ' + Msg);
+        if FontFamilyInstalled('Segoe UI Emoji') then
+        begin
+          Assert.IsTrue(Abs(Ink.Width - Ink.Height) <= 2, 'round face ' + Msg);
+          Assert.IsTrue(Ink.Height >= H - 2, 'height limited ' + Msg);
+          Glyph := Cache.GetGlyph(Faces[2 * I - 1], TAlphaColorRec.White, [], 7, 28,
+            Scale, 0, 'Consolas', 20, True, Faces[2 * I]);
+          Assert.IsTrue(Abs(InkRows(Glyph) - Glyph.Width) <= 2, 'width limited ' + Msg);
+        end;
+      end;
+  finally
+    Cache.Free;
   end;
 end;
 

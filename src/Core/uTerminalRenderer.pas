@@ -312,6 +312,58 @@ const
   // Opacity of the second glyph pass per TGlyphCache.Contrast level.
   cContrastPassOpacity: array[1..3] of Single = (0.4, 0.7, 1.0);
 
+// Measure the rendered image, including color layers and antialiased edges.
+// Both rectangles are in device pixels. Keep a 1:1 copy whenever it fits.
+function FitEmoji(ASource: TBitmap; W, H: Integer): TBitmap;
+var
+  Data: TBitmapData;
+  Ink: TRect;
+  X, Y, DW, DH: Integer;
+  Factor: Double;
+begin
+  Ink := Rect(ASource.Width, ASource.Height, 0, 0);
+  if ASource.Map(TMapAccess.Read, Data) then
+  try
+    for Y := 0 to ASource.Height - 1 do
+      for X := 0 to ASource.Width - 1 do
+        if TAlphaColorRec(Data.GetPixel(X, Y)).A <> 0 then
+        begin
+          Ink.Left := Min(Ink.Left, X);
+          Ink.Top := Min(Ink.Top, Y);
+          Ink.Right := Max(Ink.Right, X + 1);
+          Ink.Bottom := Max(Ink.Bottom, Y + 1);
+        end;
+  finally
+    ASource.Unmap(Data);
+  end
+  else
+    Ink := Rect(0, 0, ASource.Width, ASource.Height);
+
+  Result := TBitmap.Create(W, H);
+  try
+    if Result.Canvas.BeginScene then
+    try
+      Result.Canvas.Clear($00000000);
+      if (Ink.Width > 0) and (Ink.Height > 0) then
+      begin
+        Factor := Min(1.0, Min(W / Ink.Width, H / Ink.Height));
+        DW := Max(1, Round(Ink.Width * Factor));
+        DH := Max(1, Round(Ink.Height * Factor));
+        X := (W - DW) div 2;
+        Y := (H - DH) div 2;
+        Result.Canvas.DrawBitmap(ASource, RectF(Ink.Left, Ink.Top, Ink.Right, Ink.Bottom),
+          RectF(X, Y, X + DW, Y + DH), 1, (DW = Ink.Width) and (DH = Ink.Height));
+      end;
+    finally
+      Result.Canvas.EndScene;
+    end;
+    Result.BitmapScale := ASource.BitmapScale;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
 function TGlyphCache.GetGlyph(const ACh: Char; AFgColor: TAlphaColor; AStyle: TFontStyles;
   ACellW, ACellH, AScale, AGlyphTop: Single; const AFontName: string;
   AFontSize: Single; AWide: Boolean; ALow: Char): TBitmap;
@@ -319,7 +371,9 @@ var
   Key: TGlyphKey;
   GlyphText: string;
   Bmp: TBitmap;
-  W, H, PadDev: Integer;
+  W, H, PadDev, Margin: Integer;
+  Emoji: Boolean;
+  Source: TBitmap;
   R: TRectF;
 begin
   if AScale <= 0 then
@@ -366,14 +420,27 @@ begin
   GlyphText := ACh;
   if Key.Ch > $FFFF then
     GlyphText := GlyphText + ALow;
+  Emoji := (Key.Ch >= $1F300) and (Key.Ch <= $1FAFF);
   Bmp := TBitmap.Create;
-  Bmp.SetSize(W, H);
+  if Emoji then
+  begin
+    // Emoji fonts have their own baseline. Leave room on all sides for the ink.
+    Margin := Max(1, Ceil(AFontSize * AScale));
+    Bmp.SetSize(4 * Margin, 4 * Margin);
+    R := RectF(0, Margin / AScale, Bmp.Width / AScale, Bmp.Height / AScale);
+  end
+  else
+  begin
+    Bmp.SetSize(W, H);
+    // A tall layout rect keeps FillText from dropping a line at the cell edge.
+    R := RectF(0, AGlyphTop, W / AScale, AGlyphTop + 3 * ACellH);
+  end;
   Bmp.BitmapScale := AScale;
   if Bmp.Canvas.BeginScene then
   begin
     try
       Bmp.Canvas.Clear($00000000);
-      if (Key.Ch >= $1F300) and (Key.Ch <= $1FAFF) and FontFamilyInstalled('Segoe UI Emoji') then
+      if Emoji and FontFamilyInstalled('Segoe UI Emoji') then
         Bmp.Canvas.Font.Family := 'Segoe UI Emoji'
       else
         Bmp.Canvas.Font.Family := AFontName;
@@ -381,12 +448,6 @@ begin
       Bmp.Canvas.Font.Style := AStyle;
       Bmp.Canvas.Fill.Kind := TBrushKind.Solid;
       Bmp.Canvas.Fill.Color := AFgColor;
-      // FillText drops a line that does not fit its rect, so the rect runs
-      // well past the cell; the bitmap edge is the only clip, and the ink was
-      // measured to fit it.
-      // The text rect spans the whole bitmap, pad included, so the layout does not
-      // clip the overhang of a slanted glyph; centring keeps the glyph where it was.
-      R := RectF(0, AGlyphTop, W / AScale, AGlyphTop + 3 * ACellH);
       Bmp.Canvas.FillText(R, GlyphText, False, 1, [], TTextAlign.Center, TTextAlign.Leading);
       // Second pass over the same ink: a' = a + (1 - a) * a * opacity.
       if FContrast > 0 then
@@ -397,6 +458,15 @@ begin
     end;
   end;
 
+  if Emoji then
+  begin
+    Source := Bmp;
+    try
+      Bmp := FitEmoji(Source, W, H);
+    finally
+      Source.Free;
+    end;
+  end;
   FMap.Add(Key, Bmp);
   Result := Bmp;
 end;

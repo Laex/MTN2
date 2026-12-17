@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.0.4 – 2026-12-17
+
+### Fixed
+
+- Emoji fit within two cells without clipping at the bottom or changing the line height.
+
 ## Dev v0.6.0.3 – 2026-12-17
 
 ### Fixed
