@@ -747,13 +747,15 @@ begin
           ClearSelection;
           NotifyHost;
         end
-        else if EscGoesToProgram then
+        // Bare Esc hides the panel console even while a child is running.
+        else if not K.Matches(vkEscape) and EscGoesToProgram then
           SendRaw(#27)
         else if Assigned(FOnDismissConsole) then
           FOnDismissConsole(Self)
         else if Assigned(FOnBackToPanels) then
           FOnBackToPanels(Self);
         AKey := 0;
+        AKeyChar := #0;
       end;
     vkReturn:
       begin

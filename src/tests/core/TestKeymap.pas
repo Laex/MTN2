@@ -273,6 +273,8 @@ begin
     'Ctrl+F7 in the editor: replace (Editor over Document)');
   Assert.IsTrue(MatchActionIn(P, [kcViewer, kcDocument], vkF7, [ssCtrl]) = kaDocFind,
     'Ctrl+F7 in the viewer: find');
+  Assert.IsTrue(MatchActionIn(P, [kcViewer, kcDocument], Ord('8'), [ssCtrl, ssShift]) = kaEditorToggleMarks);
+  Assert.IsTrue(MatchActionIn(P, [kcEditor, kcDocument], Ord('8'), [ssCtrl, ssShift]) = kaEditorToggleMarks);
   Assert.IsTrue(MatchActionIn(P, [kcViewer, kcDocument], vkF2, []) = kaViewerWordWrap, 'F2 in the viewer: wrap');
   Assert.IsTrue(MatchActionIn(P, [kcEditor, kcDocument], vkF2, []) = kaEditorSave, 'F2 in the editor: save');
   Assert.IsTrue(MatchActionIn(P, [kcEditor, kcDocument], vkF10, []) = kaDocClose, 'F10 in a document: close');

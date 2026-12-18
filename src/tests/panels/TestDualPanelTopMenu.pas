@@ -46,6 +46,7 @@ type
     procedure RequestQuit;
     procedure ToggleConsoleMode;
     procedure EditFindReplace;
+    procedure EditToggleMarks;
     procedure EditCopy;
     procedure BeginSetAttributes;
     procedure OpenDisplayDialog;
@@ -109,6 +110,11 @@ begin
   Last := 'replace';
 end;
 
+procedure TMenuSpy.EditToggleMarks;
+begin
+  Last := 'marks';
+end;
+
 procedure TMenuSpy.EditCopy;
 begin
   Last := 'editcopy';
@@ -153,6 +159,7 @@ begin
   AHost.RequestQuit := ASpy.RequestQuit;
   AHost.ToggleConsole := ASpy.ToggleConsoleMode;
   AHost.EditFindReplace := ASpy.EditFindReplace;
+  AHost.EditToggleMarks := ASpy.EditToggleMarks;
   AHost.EditCopy := ASpy.EditCopy;
   AHost.BeginSetAttributes := ASpy.BeginSetAttributes;
   AHost.OpenDisplayDialog := ASpy.OpenDisplayDialog;
@@ -203,6 +210,8 @@ begin
     Assert.IsTrue(DispatchTopMenuAction(Host, tmaEditFindReplace), 'find replace handled');
     Assert.IsTrue(Spy.Last = 'replace', 'find replace calls EditFindReplace');
 
+    Assert.IsTrue(DispatchTopMenuAction(Host, tmaEditToggleMarks));
+    Assert.AreEqual('marks', Spy.Last);
     Assert.IsTrue(DispatchTopMenuAction(Host, tmaEditCopy), 'edit copy handled');
     Assert.IsTrue(Spy.Last = 'editcopy', 'edit copy calls EditCopy');
 
@@ -273,6 +282,13 @@ begin
   Assert.IsTrue(TopMenuActionEnabled(tmaEditFind, Viewer), 'viewer: find on');
   Assert.IsTrue(not TopMenuActionEnabled(tmaEditFindReplace, Viewer), 'viewer: replace off');
   Assert.IsTrue(not TopMenuActionEnabled(tmaEditUndo, Viewer), 'viewer: undo off');
+  Assert.IsFalse(TopMenuActionEnabled(tmaEditToggleMarks, Panels));
+  Assert.IsFalse(TopMenuActionEnabled(tmaEditToggleMarks, HexBin));
+  Assert.IsFalse(TopMenuActionEnabled(tmaEditToggleMarks, Viewer));
+  Viewer.TextMode := True;
+  Editor.TextMode := True;
+  Assert.IsTrue(TopMenuActionEnabled(tmaEditToggleMarks, Viewer));
+  Assert.IsTrue(TopMenuActionEnabled(tmaEditToggleMarks, Editor));
   Assert.IsTrue(TopMenuActionEnabled(tmaEditHexToggle, Viewer), 'viewer: hex on');
   Assert.IsTrue(not TopMenuActionEnabled(tmaOptTheme, Viewer), 'viewer: theme off');
   Assert.IsTrue(not TopMenuActionEnabled(tmaOptDisplay, Viewer), 'viewer: display off');

@@ -175,6 +175,7 @@ type
     kaEditorReflow, // Ctrl+Alt+F -- fill paragraphs to a width
     kaEditorShiftRight, // Alt+Right -- indent the lines
     kaEditorShiftLeft, // Alt+Left -- outdent the lines
+    kaEditorToggleMarks, // Ctrl+Shift+8
     kaEditorBookmarkToggle, // Ctrl+F2 -- set / clear the bookmark of the cursor line
     kaEditorBookmarkNext, // Ctrl+Shift+F2 -- go to the next bookmark
     kaEditorBookmarkPrev, // Ctrl+Alt+F2 -- go to the previous bookmark
@@ -769,6 +770,7 @@ begin
   AddBinding(Result, kaEditorReflow, KeyBinding(Ord('F'), False, True, True));
   AddBinding(Result, kaEditorShiftRight, KeyBinding(vkRight, False, True, False));
   AddBinding(Result, kaEditorShiftLeft, KeyBinding(vkLeft, False, True, False));
+  AddBinding(Result, kaEditorToggleMarks, KeyBinding(Ord('8'), True, False, True));
   AddBinding(Result, kaEditorBookmarkToggle, KeyBinding(vkF2, False, False, True));
   AddBinding(Result, kaEditorBookmarkNext, KeyBinding(vkF2, True, False, True));
   AddBinding(Result, kaEditorBookmarkPrev, KeyBinding(vkF2, False, True, True));
@@ -840,7 +842,7 @@ begin
     kaEditorShiftRight, kaEditorShiftLeft:
       Result := kcEditor;
     kaEditorBookmarkToggle, kaEditorBookmarkNext, kaEditorBookmarkPrev,
-    kaEditorBookmarkList, kaEditorIncSearch:
+    kaEditorBookmarkList, kaEditorIncSearch, kaEditorToggleMarks:
       Result := kcDocument;
     kaEditorAutoIndent, kaEditorChangeCase, kaEditorAlignLeft, kaEditorAlignCenter,
     kaEditorAlignRight, kaEditorAutoWrap, kaEditorDrawLines:
@@ -1111,6 +1113,7 @@ const
     'EditorReflow',          // kaEditorReflow
     'EditorShiftRight',      // kaEditorShiftRight
     'EditorShiftLeft',       // kaEditorShiftLeft
+    'EditorToggleMarks',
     'EditorBookmarkToggle',  // kaEditorBookmarkToggle
     'EditorBookmarkNext',    // kaEditorBookmarkNext
     'EditorBookmarkPrev',    // kaEditorBookmarkPrev
@@ -1552,6 +1555,7 @@ begin
     kaViewerFollow: Result := 'Follow';
     kaEditorSave: Result := 'Save';
     kaEditorReplace: Result := 'Repl';
+    kaEditorToggleMarks: Result := 'Marks';
     kaEditorBookmarkToggle: Result := 'Mark';
     kaEditorBookmarkNext: Result := 'MarkNx';
     kaEditorBookmarkPrev: Result := 'MarkPv';

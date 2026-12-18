@@ -268,6 +268,7 @@ const
     'Format text to a width',
     'Shift lines right',
     'Shift lines left',
+    'Toggle non-printing characters',
     'Toggle bookmark',
     'Next bookmark',
     'Previous bookmark',

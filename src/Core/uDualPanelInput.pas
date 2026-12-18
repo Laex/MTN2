@@ -192,6 +192,7 @@ type
     EditEncoding: TKeymapProc;
     EditUndo: TKeymapProc;
     EditRedo: TKeymapProc;
+    EditToggleMarks: TKeymapProc;
     EditHexToggle: TKeymapProc;
     EditSortLines: TKeymapProc;
     EditSortLinesDesc: TKeymapProc;

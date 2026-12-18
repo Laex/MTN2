@@ -9,6 +9,7 @@ type
   [TestFixture]
   TTestEditorPainter = class
   public
+    [Test] procedure TextMarks;
     [Test] procedure Run;
   end;
 
@@ -16,7 +17,7 @@ implementation
 
 uses
   System.SysUtils, System.UITypes,
-  uTerminalTypes, uEditorPainter;
+  uTerminalTypes, uEditorPainter, uDisplaySettings;
 
 procedure RunTests;
 var
@@ -34,6 +35,28 @@ begin
 end;
 
 { TTestEditorPainter }
+
+procedure TTestEditorPainter.TextMarks;
+var
+  Row: TTerminalRow;
+begin
+  SetLength(Row, 10);
+  TEditorPainter.DrawTextLine(Row, 1, 8, ' '#9'X'#$00A0#1, 1, 0, 0, GEditorTabWidth - 4, True, True);
+  Assert.IsTrue(Row[1].CharValue = #$00B7);
+  Assert.IsTrue(Row[2].CharValue = #$2192);
+  Assert.IsTrue(Row[3].CharValue = ' ');
+  Assert.IsTrue(Row[5].CharValue = 'X');
+  Assert.IsTrue(Row[6].CharValue = #$00B0);
+  Assert.IsTrue(Row[7].CharValue = #$25A1);
+  Assert.IsTrue(Row[8].CharValue = #$00B6);
+
+  TEditorPainter.DrawTextLine(Row, 1, 8, #9' ', 1, 0, 0, GEditorTabWidth - 1, True);
+  Assert.IsTrue(Row[2].CharValue = #$00B7);
+  Assert.IsTrue(Row[3].CharValue = ' ');
+  TEditorPainter.DrawTextLine(Row, 1, 8, #9' ', 1, 0, 0, GEditorTabWidth - 1);
+  Assert.IsTrue(Row[1].CharValue = ' ');
+  Assert.IsTrue(Row[2].CharValue = ' ');
+end;
 
 procedure TTestEditorPainter.Run;
 begin

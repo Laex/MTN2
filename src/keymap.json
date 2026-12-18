@@ -198,6 +198,7 @@
     "EditorReflow": { "key": "F", "ctrl": true, "alt": true, "description": "Format text to a width" },
     "EditorShiftRight": { "key": "Right", "alt": true, "description": "Shift the lines right" },
     "EditorShiftLeft": { "key": "Left", "alt": true, "description": "Shift the lines left" },
+    "EditorToggleMarks": { "key": "8", "ctrl": true, "shift": true, "description": "Toggle non-printing characters" },
     "EditorBookmarkToggle": { "key": "F2", "ctrl": true, "description": "Set or clear the bookmark of the cursor line" },
     "EditorBookmarkNext": { "key": "F2", "ctrl": true, "shift": true, "description": "Go to the next bookmark" },
     "EditorBookmarkPrev": { "key": "F2", "ctrl": true, "alt": true, "description": "Go to the previous bookmark" },

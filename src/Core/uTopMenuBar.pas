@@ -133,6 +133,7 @@ type
     tmaEditEncoding,
     tmaEditUndo,
     tmaEditRedo,
+    tmaEditToggleMarks,
     tmaEditHexToggle,
     tmaEditSortLines,
     tmaEditSortLinesDesc,
@@ -257,6 +258,7 @@ type
     FTheme: IThemeRenderer;
     FOnInvalidate: TProc;
     FOnExecuteAction: TTopMenuExecuteEvent;
+    FOnIsActionChecked: TTopMenuEnabledFn;
     FOnIsActionEnabled: TTopMenuEnabledFn;
     FActive: Boolean;
     FSubmenuOpen: Boolean;
@@ -391,6 +393,8 @@ type
     property SubmenuOpen: Boolean read FSubmenuOpen;
     property CategoryIndex: Integer read FCategoryIndex;
     property SubmenuIndex: Integer read FSubmenuIndex;
+    property OnIsActionChecked: TTopMenuEnabledFn read FOnIsActionChecked
+      write FOnIsActionChecked;
     property OnIsActionEnabled: TTopMenuEnabledFn read FOnIsActionEnabled
       write FOnIsActionEnabled;
   end;
@@ -415,7 +419,7 @@ function SubmenuSeparatorLine(const ATitle: string; AInnerW: Integer): string;
 
 /// <summary>Padded caption plus optional shortcut filling AInnerW cells.</summary>
 function SubmenuItemLine(const ACaption, AShortcut: string;
-  AInnerW: Integer): string;
+  AInnerW: Integer; AChecked: Boolean = False): string;
 
 /// <summary>Left column and inner width for submenu rows: edge mode uses the
 /// full frame width, character-frame mode insets by one cell.</summary>
@@ -695,6 +699,8 @@ begin
       Result := kaEditorUndo;
     tmaEditRedo:
       Result := kaEditorRedo;
+    tmaEditToggleMarks:
+      Result := kaEditorToggleMarks;
     tmaEditHexToggle:
       Result := kaDocHex;
     tmaEditSortLines:
@@ -919,7 +925,7 @@ begin
 end;
 
 function SubmenuItemLine(const ACaption, AShortcut: string;
-  AInnerW: Integer): string;
+  AInnerW: Integer; AChecked: Boolean): string;
 var
   CapW: Integer;
   Text: string;
@@ -935,6 +941,8 @@ begin
   while TextDisplayWidth(Text) < CapW do
     Text := Text + ' ';
   Result := ' ' + Text;
+  if AChecked then
+    Result[1] := #$2713;
   if AShortcut <> '' then
     Result := Result + ' ' + AShortcut;
   while TextDisplayWidth(Result) < AInnerW do
@@ -1356,7 +1364,7 @@ begin
   FCategories[3].Title := 'Edit';
   FCategories[3].HotChar := 'E';
   FCategories[3].HotPos := 1;
-  SetLength(FCategories[3].Items, 32);
+  SetLength(FCategories[3].Items, 33);
   FCategories[3].Items[0] := SubItem('Copy', 'C', 'Ctrl+C / Ctrl+Ins', tmaEditCopy);
   FCategories[3].Items[1] := SubItem('Cut', 'T', 'Ctrl+X / Ctrl+Del', tmaEditCut);
   FCategories[3].Items[2] := SubItem('Paste', 'P', 'Ctrl+V / Shift+Ins', tmaEditPaste);
@@ -1389,6 +1397,7 @@ begin
   FCategories[3].Items[29] := SubItem('Auto-wrap mode', #0, 'Ctrl+Alt+W', tmaEditAutoWrap);
   FCategories[3].Items[30] := SubItem('Incremental search', #0, 'Ctrl+Alt+T', tmaEditIncSearch);
   FCategories[3].Items[31] := SubItem('Draw lines mode', #0, 'Ctrl+Alt+D', tmaEditDrawLines);
+  FCategories[3].Items[32] := SubItem('Show non-printing characters', #0, 'Ctrl+Shift+8', tmaEditToggleMarks);
 
   // 4: Commands
   FCategories[4].Title := 'Commands';
@@ -2084,7 +2093,8 @@ begin
     end;
 
     ShortText := TopMenuItemShortcut(Item);
-    Line := SubmenuItemLine(Item.Caption, ShortText, InnerW);
+    Line := SubmenuItemLine(Item.Caption, ShortText, InnerW,
+      not Item.IsPluginItem and Assigned(FOnIsActionChecked) and FOnIsActionChecked(Item.Action));
     Cap := Item.Caption;
     if TextDisplayWidth(Cap) > InnerW - 2 then
       Cap := Copy(Cap, 1, TextFitChars(Cap, Max(InnerW - 2, 1)));

@@ -14,6 +14,7 @@ type
     Kind: TWorkspaceKind;
     DocReady: Boolean;
     CanEdit: Boolean;
+    TextMode: Boolean;
     HexBinaryLocked: Boolean;
     CanUndo: Boolean;
     CanRedo: Boolean;
@@ -214,6 +215,7 @@ begin
     tmaEditEncoding: CallProc(AHost.EditEncoding);
     tmaEditUndo: CallProc(AHost.EditUndo);
     tmaEditRedo: CallProc(AHost.EditRedo);
+    tmaEditToggleMarks: CallProc(AHost.EditToggleMarks);
     tmaEditHexToggle: CallProc(AHost.EditHexToggle);
     tmaEditSortLines: CallProc(AHost.EditSortLines);
     tmaEditSortLinesDesc: CallProc(AHost.EditSortLinesDesc);
@@ -314,6 +316,8 @@ begin
       Exit((ACtx.Kind = wkDocument) and ACtx.DocReady and ACtx.CanUndo);
     tmaEditRedo:
       Exit((ACtx.Kind = wkDocument) and ACtx.DocReady and ACtx.CanRedo);
+    tmaEditToggleMarks:
+      Exit((ACtx.Kind = wkDocument) and ACtx.DocReady and ACtx.TextMode);
     tmaEditHexToggle, tmaEditBookmarkToggle, tmaEditBookmarkNext,
     tmaEditBookmarkPrev, tmaEditBookmarkList, tmaEditAutoIndent, tmaEditIncSearch:
       Exit((ACtx.Kind = wkDocument) and ACtx.DocReady);

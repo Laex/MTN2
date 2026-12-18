@@ -206,6 +206,7 @@ type
     FHasPendingPlace: Boolean;
     FClicks: TMouseClickCounter; // double = word, triple = line
     FWordWrap: Boolean;
+    FShowMarks: Boolean;
     /// <summary>Follow mode (viewer only): the cursor stays on the last line
     /// of a file that grows; FFollowLines is the line count it last saw.</summary>
     FFollow: Boolean;
@@ -523,6 +524,8 @@ type
     procedure CopySelectionOrLine;
     procedure CutSelectionOrLine;
     procedure PasteText;
+    procedure ToggleMarks;
+    property ShowMarks: Boolean read FShowMarks;
     function MenuDocReady: Boolean;
     function MenuCanEdit: Boolean;
     function MenuHexBinaryLocked: Boolean;
@@ -1871,6 +1874,14 @@ begin
     ToggleWordWrap;
 end;
 
+procedure TEditorWindow.ToggleMarks;
+begin
+  if FHexMode or FMarkdownMode then
+    Exit;
+  FShowMarks := not FShowMarks;
+  Invalidate;
+end;
+
 procedure TEditorWindow.ToggleWordWrap;
 begin
   FWordWrap := not FWordWrap;
@@ -2468,6 +2479,7 @@ begin
   FKeymapHost.OpenFindDialog := OpenFindDialog;
   FKeymapHost.FindNextOrPrev := FindNextOrPrev;
   FKeymapHost.SaveDoc := SaveDoc;
+  FKeymapHost.ToggleMarks := ToggleMarks;
   FKeymapHost.ToggleWordWrap := ToggleWordWrap;
   FKeymapHost.ToggleFollow := ToggleFollow;
   FKeymapHost.CopySelectionOrLine := CopySelectionOrLine;
@@ -6277,7 +6289,9 @@ begin
         Vis[1] := ' ';
       FillGridRect(Buffer, 1, 1 + Y, W - 3, 1 + Y, ' ', FThemeColors.BodyFg, FThemeColors.BodyBg);
       if (1 + Y >= 0) and (1 + Y <= High(Buffer)) then
-        TEditorPainter.DrawTextLine(Buffer[1 + Y], 1, TextW, Vis, 1, FThemeColors.BodyFg, FThemeColors.BodyBg, Origin);
+        TEditorPainter.DrawTextLine(Buffer[1 + Y], 1, TextW, Vis, 1, FThemeColors.BodyFg, FThemeColors.BodyBg,
+          Origin, FShowMarks, (LineIdx >= 0) and (LineIdx < FDoc.LineCount - 1) and
+          (CharOffset + Length(Vis) = Length(Line)));
       // A bookmarked line is marked in the frame column beside its first row.
       if (LineIdx >= 0) and FDoc.HasBookmark(LineIdx) and
          ((not (FWordWrap and FViewOnly and (TextW > 0))) or (CharOffset = 0)) then

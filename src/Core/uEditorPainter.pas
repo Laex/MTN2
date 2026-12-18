@@ -13,7 +13,7 @@ type
   public
     class procedure DrawTextLine(var ARow: TTerminalRow; AStartCol, AWidth: Integer;
       const ALineText: string; AStartCharIndex: Integer; AFg, ABg: TAlphaColor;
-      AOrigin: Integer = 0);
+      AOrigin: Integer = 0; AShowMarks: Boolean = False; ALineBreak: Boolean = False);
     class procedure DrawHexLine(var ARow: TTerminalRow; AWidth: Integer;
       const ALineText: string; AFg, ABg: TAlphaColor);
   end;
@@ -25,7 +25,7 @@ uses
 
 class procedure TEditorPainter.DrawTextLine(var ARow: TTerminalRow; AStartCol, AWidth: Integer;
   const ALineText: string; AStartCharIndex: Integer; AFg, ABg: TAlphaColor;
-  AOrigin: Integer);
+  AOrigin: Integer; AShowMarks, ALineBreak: Boolean);
 var
   ColIdx, CharIdx, EndCol, NextCol: Integer;
   Ch: Char;
@@ -37,15 +37,30 @@ begin
   while ColIdx < EndCol do
   begin
     if (CharIdx >= 1) and (CharIdx <= Length(ALineText)) then
-      Ch := ALineText[CharIdx]
+    begin
+      Ch := ALineText[CharIdx];
+      if AShowMarks then
+        case Ord(Ch) of
+          32: Ch := #$00B7;
+          0..8, 10..31, 127..159: Ch := #$25A1;
+          $00A0: Ch := #$00B0;
+        end;
+    end
+    else if AShowMarks and ALineBreak and (CharIdx = Length(ALineText) + 1) then
+      Ch := #$00B6
     else
       Ch := ' ';
     if Ch = #9 then
     begin
       NextCol := Min(EndCol, ColIdx + EditorCharWidth(Ch, AOrigin + ColIdx - AStartCol));
+      if AShowMarks then
+        Ch := #$2192
+      else
+        Ch := ' ';
       while ColIdx < NextCol do
       begin
-        ARow[ColIdx].CharValue := ' ';
+        ARow[ColIdx].CharValue := Ch;
+        Ch := ' ';
         ARow[ColIdx].FgColor := AFg;
         ARow[ColIdx].BgColor := ABg;
         ARow[ColIdx].Attributes := ARow[ColIdx].Attributes - [ccaWide, ccaWideTail];

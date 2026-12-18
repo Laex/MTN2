@@ -6,6 +6,16 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.0.5 – 2026-12-18
+
+### New
+
+- The text editor and viewer show or hide non-printing characters with Ctrl+Shift+8 or **Edit → Show non-printing characters**. Each window has its own setting, initially off.
+
+### Fixed
+
+- Esc returns to the file panels while a command continues running in the background console.
+
 ## Dev v0.6.0.4 – 2026-12-17
 
 ### Fixed

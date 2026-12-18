@@ -498,6 +498,9 @@ begin
   Line := SubmenuItemLine('Copy', 'F5', 12);
   Assert.IsTrue(Pos('Copy', Line) > 0, 'caption');
   Assert.IsTrue(Pos('F5', Line) > 0, 'shortcut');
+  Assert.IsTrue(Line[1] = ' ');
+  Line[1] := #$2713;
+  Assert.AreEqual(Line, SubmenuItemLine('Copy', 'F5', 12, True));
   Assert.AreEqual('', SubmenuItemLine('x', '', 0), 'empty width');
 end;
 

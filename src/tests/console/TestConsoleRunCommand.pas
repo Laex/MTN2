@@ -15,6 +15,7 @@ type
   TTestConsoleRunCommand = class
   public
     [Test] procedure ColdShellCdIsSeenBeforeReturningToPanels;
+    [Test] procedure EscapeRestoresPanelsWhileChildKeepsRunning;
     [Test] procedure PendingInputIsDroppedBeforeTheCommand;
     [Test] procedure PendingRedirectWithCursorInsideIsDropped;
     [Test] procedure PendingInputIsDroppedBeforeTheFolderSync;
@@ -36,6 +37,7 @@ type
     function InputLine: string;
     function BufferHas(const AText: string): Boolean;
     function FollowsTail: Boolean;
+    function ChildRunning: Boolean;
   end;
 
   TReturnProbe = class
@@ -46,6 +48,11 @@ type
     Win: TConsoleWindow;
     procedure Back(Sender: TObject);
   end;
+
+function TProbeConsole.ChildRunning: Boolean;
+begin
+  Result := Assigned(FPty) and FPty.HasChildProcess;
+end;
 
 function TProbeConsole.InputLine: string;
 begin
@@ -118,6 +125,35 @@ begin
   Result := TProbeConsole.Create(CreateThemeByName('NDN'), 1, 'cmd');
   Result.RestartOnExit := False;
   Result.Resize(100, 30);
+end;
+
+procedure TTestConsoleRunCommand.EscapeRestoresPanelsWhileChildKeepsRunning;
+var
+  Win: TProbeConsole;
+  Probe: TReturnProbe;
+  I: Integer;
+begin
+  Win := NewConsole;
+  Probe := TReturnProbe.Create;
+  try
+    Probe.Win := Win;
+    Win.OnDismissConsole := Probe.Back;
+    Win.RunCommand('cmd.exe /D /Q', ShortDir);
+    for I := 1 to 100 do
+    begin
+      Pump(50);
+      if Win.ChildRunning then
+        Break;
+    end;
+    Assert.IsTrue(Win.ChildRunning, 'nested shell started');
+    Press(Win, vkEscape);
+    Assert.IsTrue(Probe.Fired, 'Escape restores the panels');
+    Assert.IsTrue(Win.ChildRunning, 'nested shell stays running');
+  finally
+    Win.CloseConsole;
+    Win.Free;
+    Probe.Free;
+  end;
 end;
 
 procedure TTestConsoleRunCommand.ColdShellCdIsSeenBeforeReturningToPanels;

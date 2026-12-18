@@ -573,6 +573,7 @@ type
     procedure EditEncoding;
     procedure EditUndo;
     procedure EditRedo;
+    procedure EditToggleMarks;
     procedure EditHexToggle;
     procedure EditSortLines;
     procedure EditSortLinesDesc;
@@ -2618,6 +2619,7 @@ begin
   FKeymapHost.EditEncoding := EditEncoding;
   FKeymapHost.EditUndo := EditUndo;
   FKeymapHost.EditRedo := EditRedo;
+  FKeymapHost.EditToggleMarks := EditToggleMarks;
   FKeymapHost.EditHexToggle := EditHexToggle;
   FKeymapHost.EditSortLines := EditSortLines;
   FKeymapHost.EditSortLinesDesc := EditSortLinesDesc;
@@ -4205,6 +4207,12 @@ begin
     begin
       Result := ActiveWorkspace.State.ActiveSide = psRight;
     end;
+  FTopMenu.OnIsActionChecked :=
+    function(AAction: TTopMenuAction): Boolean
+    begin
+      Result := (AAction = tmaEditToggleMarks) and TopMenuActionIsEnabled(AAction) and
+        ActiveDocument.ShowMarks;
+    end;
   FTopMenu.OnIsActionEnabled :=
     function(AAction: TTopMenuAction): Boolean
     begin
@@ -4595,6 +4603,12 @@ begin
     ActiveDocument.ToggleDrawLines;
 end;
 
+procedure TDualPanelWindow.EditToggleMarks;
+begin
+  if ActiveDocument <> nil then
+    ActiveDocument.ToggleMarks;
+end;
+
 procedure TDualPanelWindow.EditHexToggle;
 begin
   if ActiveDocument <> nil then
@@ -4784,6 +4798,7 @@ begin
   Ctx.Kind := ActiveWorkspace.Kind;
   Ctx.DocReady := Assigned(Doc) and Doc.MenuDocReady;
   Ctx.CanEdit := Assigned(Doc) and Doc.MenuCanEdit;
+  Ctx.TextMode := Assigned(Doc) and not Doc.HexMode and not Doc.MarkdownMode;
   Ctx.HexBinaryLocked := Assigned(Doc) and Doc.MenuHexBinaryLocked;
   Ctx.CanUndo := Assigned(Doc) and Doc.MenuCanUndo;
   Ctx.CanRedo := Assigned(Doc) and Doc.MenuCanRedo;

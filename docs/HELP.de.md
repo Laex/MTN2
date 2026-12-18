@@ -713,6 +713,7 @@ Die Datei gehört zu **Einstellungen exportieren / importieren**.
 | Alt+→ / Alt+← | ausgewählte Zeilen (ohne Auswahl die aktuelle) nach rechts / links einrücken |
 | Alt+Shift+Pfeiltasten (auch Home / End / PgUp / PgDn), Alt+Maus | rechteckigen Block auswählen – dieselben Spalten mehrerer Zeilen; Del, Backspace, Eingabe und Ctrl+X / Ctrl+C / Ctrl+V wirken auf jede Zeile des Blocks, ein kopierter Block wird als Block eingefügt |
 | Enter (Editor) | die neue Zeile beginnt mit dem Einzug der Zeile, die sie fortsetzt (die Leerzeichen links vom Cursor); der Modus wird mit **Ctrl+Alt+I**, im Menü „Bearbeiten“ und in den Einstellungen (Oberfläche) ein- und ausgeschaltet |
+| Ctrl+Shift+8 | Leerzeichen (·), Tabulatoren (→), geschützte Leerzeichen (°), Zeilenumbrüche (¶) und andere Steuerzeichen (□) im Textmodus ein- oder ausblenden |
 | Ctrl+F2 | Lesezeichen der Cursorzeile setzen / entfernen (die Zeile ist im Rahmen links mit ■ markiert) |
 | Ctrl+Shift+F2 / Ctrl+Alt+F2 | zum nächsten / vorherigen Lesezeichen springen (zyklisch) |
 | Ctrl+Alt+B | Liste der Lesezeichen (Zeilennummer und Text): Enter springt zum gewählten |

@@ -44,6 +44,7 @@ type
     OpenFindDialog: TEditorProc;
     FindNextOrPrev: TEditorFindProc;
     SaveDoc: TEditorProc;
+    ToggleMarks: TEditorProc;
     ToggleWordWrap: TEditorProc;
     ToggleFollow: TEditorProc;
     CopySelectionOrLine: TEditorProc;
@@ -203,6 +204,8 @@ begin
       end;
     kaDocClose:
       AHost.RequestClose();
+    kaEditorToggleMarks:
+      AHost.ToggleMarks();
     kaEditorBookmarkToggle:
       AHost.ToggleBookmark();
     kaEditorBookmarkNext:
