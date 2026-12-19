@@ -52,6 +52,8 @@ begin
   SetLength(Right.Rows, 1);
   Right.Rows[0] := Row('d/', 'file:///C:/b/d', True, False);
   Right.CursorIndex := 0;
+  Json := BuildPluginPanelInfoJson(True, Left, Right, 'notes.lst, files.bbs');
+  Assert.IsTrue(Json.Contains('"descriptionFiles":"notes.lst, files.bbs"'));
   Json := BuildPluginPanelInfoJson(True, Left, Right);
   Assert.AreEqual(
     '{"active":"left","left":{"uri":"file:///C:/a","selected":["file:///C:/a/b"]},' +

@@ -14,6 +14,9 @@ type
     [Test] procedure LinesParseWithAndWithoutQuotes;
     [Test] procedure LinesFormatQuotedWhenTheNameHasSpaces;
     [Test] procedure StoreReadReplaceAndRemove;
+    [Test] procedure FileListsFollowPriorityAndKeepFolderText;
+    [Test] procedure FolderMasksMatchInOrder;
+    [Test] procedure FileListsRejectPathsAndWriteMasks;
     [Test] procedure FileNameCaseAndOtherLinesAreKept;
     [Test] procedure SiblingWithControlCharsInNameDoesNotBreakLookup;
     [Test] procedure Utf8AndAnsiFilesKeepTheirEncoding;
@@ -97,6 +100,63 @@ begin
   finally
     TDirectory.Delete(Dir, True);
   end;
+end;
+
+procedure TTestDescriptIon.FileListsFollowPriorityAndKeepFolderText;
+var
+  Dir, Readme: string;
+  Map: TDictionary<string, string>;
+begin
+  Dir := NewDir;
+  try
+    Readme := TPath.Combine(Dir, 'readme.txt');
+    TFile.WriteAllText(Readme, 'folder notes');
+    Assert.IsTrue(StoreDescription(Dir, 'one', 'first', 'notes.lst, files.bbs'));
+    Assert.IsTrue(TFile.Exists(TPath.Combine(Dir, 'notes.lst')));
+    Assert.IsTrue(StoreDescription(Dir, 'one', 'second', 'files.bbs'));
+    Assert.AreEqual('second', DescriptionOf(Dir, 'one'));
+    Assert.IsTrue(StoreDescription(Dir, 'one', 'updated', 'missing, NOTES.lst, files.bbs'));
+    Assert.IsFalse(TFile.Exists(TPath.Combine(Dir, 'missing')));
+    Map := LoadDescriptions(Dir, 'notes.lst, files.bbs');
+    try
+      Assert.AreEqual('updated', Map['one']);
+    finally
+      Map.Free;
+    end;
+    Assert.AreEqual('second', DescriptionOf(Dir, 'one'));
+    Assert.AreEqual('folder notes', TFile.ReadAllText(Readme));
+  finally
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestDescriptIon.FolderMasksMatchInOrder;
+var
+  Dir, First, Second: string;
+begin
+  Dir := NewDir;
+  try
+    ForceDirectories(TPath.Combine(Dir, 'file_id.diz'));
+    Assert.AreEqual('', FolderDescriptionPath(Dir, cFolderMasks));
+    First := TPath.Combine(Dir, 'READ.1st');
+    Second := TPath.Combine(Dir, 'readme.txt');
+    TFile.WriteAllText(First, 'first');
+    TFile.WriteAllText(Second, 'second');
+    Assert.AreEqual(Second, FolderDescriptionPath(Dir, cFolderMasks));
+    Assert.AreEqual(First, FolderDescriptionPath(Dir, 'read*.1?t, readme.txt'));
+    Assert.AreEqual(First, FolderDescriptionPath(Dir, 'read*.*'));
+    Assert.AreEqual('', FolderDescriptionPath(Dir, 'other.*'));
+  finally
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestDescriptIon.FileListsRejectPathsAndWriteMasks;
+begin
+  Assert.AreEqual('notes.txt', DescriptionList('../bad, ..\bad, *.txt, a?, notes.txt', False));
+  Assert.AreEqual(cDescriptionFiles, DescriptionList('', False));
+  Assert.AreEqual(cFolderMasks, DescriptionList(' ', True));
+  Assert.AreEqual('read*.*, notes', DescriptionList(' read*.* ; notes ', True));
 end;
 
 procedure TTestDescriptIon.FileNameCaseAndOtherLinesAreKept;

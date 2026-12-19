@@ -1,6 +1,7 @@
 ## Top menu (F9)
 
 **F9** or **Alt** opens the menu.
+- In **Plugins**, a single command runs directly. Multiple commands appear under the plugin name. Unavailable commands are dimmed. **Right** or **Enter** opens a submenu, **Left** or **Esc** returns one level. The mouse wheel scrolls the open list.
 - Arrows move, **Enter** runs, **Esc** closes.
 - The highlighted (accent) letter of an item runs it at once – in any keyboard layout: with a submenu open the letter is looked up among its items, otherwise among the categories.
 - Item keys are shown to the right of the items. Items unavailable in the current mode are gray. Items that do not apply to the kind of panel are left out: in a plugin list (processes, services, Docker and so on) the Files menu has no attributes, links, archives, Windows context menu or running programs, and Restore from Recycle Bin is shown only in the Recycle Bin. Where a plugin turned off an F-key, its item (View F3 ... Delete F8) stays in place but is gray.

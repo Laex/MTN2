@@ -6,6 +6,19 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.0.6 – 2026-12-19
+
+### New
+
+- **Options → Keymap → Global (any window)** includes **Open Plugins menu** with no default shortcut. F11 still toggles full screen.
+- **Options → User interface → Behavior** controls when menu letters are highlighted. By default they appear highlighted only while the menu is active. The letters work in all three modes. In Russian, П opens Edit and Г opens Plugins.
+- **Options → User interface → Descriptions** has separate lists for file descriptions (Ctrl+Alt+Z) and folder descriptions (Ctrl+L). The information panel shows the first matching file, supports scrolling and opens it with F3 or F4 when focused.
+- **Interface → Panels** has a new option to move the cursor to the last item when clicking empty space. It is on by default. With it off, the click activates the panel and keeps the cursor in place.
+
+### Changed
+
+- The Plugins menu groups multiple commands from the same plugin in a submenu. Single commands run directly. Unavailable commands stay in place and appear dimmed. **Manage plugins...** opens the list of installed plugins.
+
 ## Dev v0.6.0.5 – 2026-12-18
 
 ### New

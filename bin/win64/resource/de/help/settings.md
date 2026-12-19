@@ -25,6 +25,10 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
 <!--interface-->- **Oberfläche...** – die Oberflächensprache, Hinweise, die Sichtbarkeit der Fensterzeilen, Ziehen, das Menü bei Alt, den automatischen Einzug und einige weitere Kontrollfelder; alles wirkt ohne Neustart.
 
 **Was festgelegt wird**
+- **Verhalten → Menükürzel** hebt Buchstaben immer, nur bei aktivem Menü (Standard) oder nie hervor. Nach F9 öffnen die Buchstaben auch ohne Hervorhebung ein Menü oder wählen einen Befehl. Alt+Buchstabe startet die Schnellsuche im Panel.
+- **Beschreibungen** enthält zwei Listen für lokale Ordner. Kommas trennen die Einträge. Der erste Treffer zählt. Leere Felder stellen die Standardwerte wieder her.
+  - **Ctrl+Alt+Z** und die Statuszeile verwenden `descript.ion, files.bbs`. Nur Dateinamen im Format Descript.ion angeben. Fehlen alle Dateien, wird beim Speichern die erste angelegt.
+  - **Ctrl+L** zeigt die erste passende Datei im gegenüberliegenden Ordner aus `file_id.diz, read.me, readme.txt, readme.md, read*.*`. Masken erlauben `*` und `?`. Das Mausrad scrollt. Nach Tab zum Infopanel scrollen auch die Pfeiltasten und Bild auf/ab. F3 öffnet die Datei zum Lesen, F4 zum Bearbeiten.
 - Die **Oberflächensprache** (English / Русский / Deutsch / 简体中文) und Popup-Hinweise.
 - Die **Titelleiste, Menüleiste, F-Tastenleiste und Statuszeile.** Eine ausgeblendete Zeile geht an die Panels.
 - **Dateien mit der Maus ziehen** (abschaltbar), das **Menü bei einzelnem Alt** (abschaltbar), den Cursor im inaktiven Panel und den **automatischen Einzug im Editor bei Enter** (abschaltbar).
@@ -75,7 +79,7 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
   - `size>1G age>90d -R` – groß, alt und beschreibbar: alle drei Bedingungen müssen zutreffen (Kandidaten zum Aufräumen).
   - Ein Ordner hat keine Größe, daher trifft eine Gruppe mit Größenterm nie auf Ordner zu; Bedingungen nur mit Attributen oder Alter gelten auch für Ordner. Die Gruppen werden von oben nach unten geprüft, die erste passende gewinnt: die engere Gruppe (`*.log` + `size>100M`) gehört über die allgemeine (`*.log`).
 - **Tastenbelegung...** – Tasten ansehen und ändern.
-<!--plugins-->- **Plugins...** – installierte Plugins. Standardmäßig sind alle Plugins eingeschaltet.
+<!--plugins-->- **Plugins → Plugins verwalten...** – installierte Plugins. Standardmäßig sind alle Plugins eingeschaltet.
 
 **Bedienung**
 - **Leertaste** auf einer Zeile schaltet das Plugin aus oder ein (`[x]` ist ein, `[ ]` ist aus); die Wahl gilt mit **OK** und bleibt zwischen den Starts erhalten, **Abbrechen** verwirft sie.

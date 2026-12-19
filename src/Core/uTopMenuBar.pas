@@ -185,6 +185,7 @@ type
   );
 
   TSubmenuItem = record
+    Children: TArray<TSubmenuItem>;
     Caption: string;
     HotChar: Char;
     HotPos: Integer; // 1-indexed position in Caption; 0 = not highlighted
@@ -222,7 +223,7 @@ type
   TPluginMenuItemDesc = record
     PluginId: string;
     ItemId: string;
-    /// <summary>Name shown on the line that opens the plugin's group.</summary>
+    /// <summary>Caption of the plugin's submenu.</summary>
     PluginTitle: string;
     ParentTitle: string;
     Caption: string;
@@ -232,9 +233,10 @@ type
     Shortcut: string;
     /// <summary>Greyed out: shown but cannot be chosen.</summary>
     Disabled: Boolean;
-    /// <summary>Left out of the menu; in the Plugins menu the line with the plugin's
-    /// name stays, so a plugin whose items are all hidden still shows it is loaded.</summary>
     Hidden: Boolean;
+    /// <summary>Unavailable in this context. The Plugins menu keeps the
+    /// command in place while other menus omit it.</summary>
+    ContextBlocked: Boolean;
   end;
 
   TTopMenuCategory = record
@@ -253,6 +255,11 @@ type
   TTopMenuExecuteEvent = reference to procedure(AAction: TTopMenuAction);
   TTopMenuEnabledFn = reference to function(AAction: TTopMenuAction): Boolean;
 
+  TMenuLevel = record
+    Index, Top, Visible: Integer;
+    Bounds: TRectI;
+  end;
+
   TTopMenuController = class
   private
     FTheme: IThemeRenderer;
@@ -263,16 +270,12 @@ type
     FActive: Boolean;
     FSubmenuOpen: Boolean;
     FCategoryIndex: Integer;
-    FSubmenuIndex: Integer;
+    FLevel: TMenuLevel;
+    FParents: TArray<TMenuLevel>;
     FCategories: TArray<TTopMenuCategory>;
-    FSubmenuBounds: TRectI;
     /// <summary>The submenu is outlined with cell edges: the sides are lines on the
     /// item cells and the row under the last item is blank, like the title row.</summary>
     FSubmenuEdge: Boolean;
-    /// <summary>First item shown and number of item rows shown; a menu taller than
-    /// the window scrolls so that the selected item stays in view.</summary>
-    FSubmenuTop: Integer;
-    FSubmenuVisible: Integer;
     FOnIsRightPanelActive: TFunc<Boolean>;
     /// <summary>The left button went down on a menu title or an item and is still held:
     /// letting go over an item runs it.</summary>
@@ -295,7 +298,15 @@ type
     /// <summary>Column of the cell of category AIndex and the cell width.</summary>
     function CategoryLeft(AIndex: Integer): Integer;
     function CategoryWidth(AIndex: Integer): Integer;
-    procedure LayoutSubmenu(AClientWidth, AClientHeight: Integer);
+    function MenuAt(ADepth: Integer): TTopMenuCategory;
+    function CurrentMenu: TTopMenuCategory;
+    function OpenChild: Boolean;
+    function CloseChild: Boolean;
+    function SelectLevelAt(ACol, ARow: Integer; AHover: Boolean): Boolean;
+    procedure LayoutSubmenu(AClientWidth, AClientHeight, ADepth: Integer;
+      const Cat: TTopMenuCategory; var Level: TMenuLevel);
+    procedure DrawLevel(const AGrid: TTerminalGrid; AClientWidth, ADepth: Integer;
+      var Level: TMenuLevel);
     function FindHotCategory(AChar: Char): Integer;
     function FindHotSubItem(AChar: Char): Integer;
     procedure ApplyPluginItemsToCategories;
@@ -351,6 +362,7 @@ type
 
     procedure ActivateMenu(ACategoryIndex: Integer = 1; AOpenSubmenu: Boolean = True);
     procedure DeactivateMenu;
+    procedure OpenPluginsMenu;
     procedure ToggleMenu;
     /// <summary>The category F9 opens: the menu of the active panel (Left or Right),
     /// as in Far.</summary>
@@ -392,7 +404,7 @@ type
     property Active: Boolean read FActive;
     property SubmenuOpen: Boolean read FSubmenuOpen;
     property CategoryIndex: Integer read FCategoryIndex;
-    property SubmenuIndex: Integer read FSubmenuIndex;
+    property SubmenuIndex: Integer read FLevel.Index;
     property OnIsActionChecked: TTopMenuEnabledFn read FOnIsActionChecked
       write FOnIsActionChecked;
     property OnIsActionEnabled: TTopMenuEnabledFn read FOnIsActionEnabled
@@ -454,7 +466,7 @@ function IsMacrosMenuParent(const AParentTitle: string): Boolean;
 function PluginParentCategoryIndex(const ACategories: TArray<TTopMenuCategory>;
   const AParentTitle: string): Integer;
 
-/// <summary>True when the Plugins category needs a new per-plugin separator
+/// <summary>True when the Plugins category starts a new command group
 /// before Desc of APluginId (AGroup is 0 before the first group).</summary>
 function ShouldOpenPluginGroup(AGroup: Integer; const ALastPluginId,
   APluginId: string): Boolean;
@@ -496,7 +508,7 @@ function TopMenuKeymapAction(AAction: TTopMenuAction): TKeymapAction;
 implementation
 
 uses
-  uPlatformInfo,
+  uPlatformInfo, uDisplaySettings,
   uInputLine, uCharWidth;
 
 /// <summary>The keymap action a menu item runs, whose keys it shows as its
@@ -760,6 +772,8 @@ function TopMenuItemShortcut(const AItem: TSubmenuItem): string;
 var
   Act: TKeymapAction;
 begin
+  if Length(AItem.Children) > 0 then
+    Exit(#$25BA);
   Act := kaNone;
   if not AItem.IsPluginItem then
     Act := TopMenuKeymapAction(AItem.Action);
@@ -812,7 +826,7 @@ begin
   FActive := False;
   FSubmenuOpen := False;
   FCategoryIndex := 1;
-  FSubmenuIndex := 0;
+  FLevel.Index := 0;
   BuildMenuStructure;
 end;
 
@@ -850,12 +864,22 @@ end;
 
 procedure TTopMenuController.ListItems(const AOnItem: TProc<string, TSubmenuItem>);
 var
-  I, J: Integer;
+  Cat: TTopMenuCategory;
+
+  procedure Visit(const ATitle: string; const AItems: TArray<TSubmenuItem>);
+  var
+    Item: TSubmenuItem;
+  begin
+    for Item in AItems do
+      if Length(Item.Children) > 0 then
+        Visit(ATitle + ' / ' + Item.Caption, Item.Children)
+      else if not Item.IsSeparator then
+        AOnItem(ATitle, Item);
+  end;
+
 begin
-  for I := 0 to High(FCategories) do
-    for J := 0 to High(FCategories[I].Items) do
-      if not FCategories[I].Items[J].IsSeparator then
-        AOnItem(FCategories[I].Title, FCategories[I].Items[J]);
+  for Cat in FCategories do
+    Visit(Cat.Title, Cat.Items);
 end;
 
 function TTopMenuController.CurrentItem(out AItem: TSubmenuItem): Boolean;
@@ -863,9 +887,9 @@ begin
   Result := False;
   if not (FActive and FSubmenuOpen) or (FCategoryIndex < 0) or (FCategoryIndex > High(FCategories)) then
     Exit;
-  if (FSubmenuIndex < 0) or (FSubmenuIndex > High(FCategories[FCategoryIndex].Items)) then
+  if (FLevel.Index < 0) or (FLevel.Index > High(CurrentMenu.Items)) then
     Exit;
-  AItem := FCategories[FCategoryIndex].Items[FSubmenuIndex];
+  AItem := CurrentMenu.Items[FLevel.Index];
   Result := not AItem.IsSeparator;
 end;
 
@@ -1070,7 +1094,7 @@ begin
   Result := Default(TSubmenuItem);
   Result.Caption := ADesc.Caption;
   Result.Shortcut := ADesc.Shortcut;
-  Result.PluginDisabled := ADesc.Disabled;
+  Result.PluginDisabled := ADesc.Disabled or ADesc.ContextBlocked;
   Result.Action := tmaNone;
   Result.IsPluginItem := True;
   Result.PluginId := ADesc.PluginId;
@@ -1134,14 +1158,44 @@ begin
   Result.IsSeparator := False;
 end;
 
+function ParseMenuItems(AItems: TJSONValue): TArray<TSubmenuItem>;
+var
+  V: TJSONValue;
+  Obj: TJSONObject;
+  Item: TSubmenuItem;
+begin
+  Result := nil;
+  if not (AItems is TJSONArray) then
+    Exit;
+  for V in TJSONArray(AItems) do
+  begin
+    if not (V is TJSONObject) then
+      Continue;
+    Obj := TJSONObject(V);
+    if Obj.GetValue<Boolean>('isSeparator', False) then
+      Item := ParseMenuJsonSeparatorItem
+    else
+    begin
+      Item := ParseMenuJsonActionItem(Obj);
+      if Obj.GetValue('items') <> nil then
+      begin
+        Item.Children := ParseMenuItems(Obj.GetValue('items'));
+        if Length(Item.Children) = 0 then
+          Continue;
+        Item.Action := tmaNone;
+      end;
+    end;
+    Result := Result + [Item];
+  end;
+end;
+
 function TTopMenuController.LoadMenuFromJson(const AJsonText: string): Boolean;
 var
-  Val, CatsVal, ItemsVal: TJSONValue;
-  Obj, CatObj, ItemObj: TJSONObject;
-  CatsArr, ItemsArr: TJSONArray;
-  I, J, PosIdx: Integer;
+  Val, CatsVal: TJSONValue;
+  Obj, CatObj: TJSONObject;
+  CatsArr: TJSONArray;
+  I, PosIdx: Integer;
   CatTitle, HotStr: string;
-  IsSep: Boolean;
   HotC: Char;
   NewCategories: TArray<TTopMenuCategory>;
 begin
@@ -1183,26 +1237,10 @@ begin
       NewCategories[I].HotChar := HotC;
       NewCategories[I].HotPos := PosIdx;
 
-      ItemsVal := CatObj.GetValue('items');
-      if ItemsVal is TJSONArray then
-      begin
-        ItemsArr := TJSONArray(ItemsVal);
-        SetLength(NewCategories[I].Items, ItemsArr.Count);
-        for J := 0 to ItemsArr.Count - 1 do
-        begin
-          if ItemsArr.Items[J] is TJSONObject then
-          begin
-            ItemObj := TJSONObject(ItemsArr.Items[J]);
-            IsSep := ItemObj.GetValue<Boolean>('isSeparator', False);
-            if IsSep then
-              NewCategories[I].Items[J] := ParseMenuJsonSeparatorItem
-            else
-              NewCategories[I].Items[J] := ParseMenuJsonActionItem(ItemObj);
-          end;
-        end;
-      end;
+      NewCategories[I].Items := ParseMenuItems(CatObj.GetValue('items'));
     end;
 
+    FParents := nil;
     FCategories := NewCategories;
     FBuiltIn := NewCategories;
     FPluginsApplied := False;
@@ -1473,34 +1511,44 @@ end;
 
 function TTopMenuController.VisibleBuiltIn: TArray<TTopMenuCategory>;
 var
-  I, J, N: Integer;
-  Item: TSubmenuItem;
-begin
-  SetLength(Result, Length(FBuiltIn));
-  for I := 0 to High(FBuiltIn) do
+  I: Integer;
+
+  function VisibleItems(const AItems: TArray<TSubmenuItem>): TArray<TSubmenuItem>;
+  var
+    Item: TSubmenuItem;
+    J, N: Integer;
   begin
-    Result[I] := FBuiltIn[I];
-    SetLength(Result[I].Items, Length(FBuiltIn[I].Items));
+    SetLength(Result, Length(AItems));
     N := 0;
-    for J := 0 to High(FBuiltIn[I].Items) do
+    for J := 0 to High(AItems) do
     begin
-      Item := FBuiltIn[I].Items[J];
+      Item := AItems[J];
       if Item.IsSeparator then
       begin
-        // A group whose items are all left out takes its line with it.
-        if (N = 0) or Result[I].Items[N - 1].IsSeparator then
+        if (N = 0) or Result[N - 1].IsSeparator then
+          Continue;
+      end
+      else if Length(Item.Children) > 0 then
+      begin
+        Item.Children := VisibleItems(Item.Children);
+        if Length(Item.Children) = 0 then
           Continue;
       end
       else if (Item.Action <> tmaNone) and Assigned(FOnIsActionVisible) and
          not FOnIsActionVisible(Item.Action) then
         Continue;
-      Result[I].Items[N] := Item;
+      Result[N] := Item;
       Inc(N);
     end;
-    if (N > 0) and Result[I].Items[N - 1].IsSeparator then
+    if (N > 0) and Result[N - 1].IsSeparator then
       Dec(N);
-    SetLength(Result[I].Items, N);
+    SetLength(Result, N);
   end;
+
+begin
+  Result := Copy(FBuiltIn);
+  for I := 0 to High(Result) do
+    Result[I].Items := VisibleItems(FBuiltIn[I].Items);
 end;
 
 procedure TTopMenuController.PrepareForOpen;
@@ -1522,7 +1570,26 @@ var
   LastPlugin, Title: string;
   HotC: Char;
   PosIdx: Integer;
+  Branch: TSubmenuItem;
+
+  procedure AppendGroup;
+  begin
+    if Length(Branch.Children) = 0 then
+      Exit;
+    if Length(Cat.Items) = 1 then
+      Cat.Items := Cat.Items + [MakeSubmenuSeparatorItem];
+    if (Length(Branch.Children) = 1) and not Branch.Children[0].PluginDisabled then
+      Cat.Items := Cat.Items + [Branch.Children[0]]
+    else
+      Cat.Items := Cat.Items + [Branch];
+  end;
+
 begin
+  if Length(FParents) > 0 then
+  begin
+    FLevel := FParents[0];
+    FParents := nil;
+  end;
   // Start again from the built-in menus, so this is safe to call repeatedly
   // (after every SetPluginMenuItems / menu reload / PrepareForOpen).
   FCategories := VisibleBuiltIn;
@@ -1531,7 +1598,7 @@ begin
   for Desc in FPluginItems do
   begin
     J := PluginParentCategoryIndex(FCategories, Desc.ParentTitle);
-    if (J < 0) or Desc.Hidden then
+    if (J < 0) or Desc.Hidden or Desc.ContextBlocked then
       Continue;
     if (Length(FCategories[J].Items) > 0) and
        not FCategories[J].Items[High(FCategories[J].Items)].IsPluginItem and
@@ -1543,9 +1610,7 @@ begin
     SetLength(FCategories[J].Items, Length(FCategories[J].Items) + 1);
     FCategories[J].Items[High(FCategories[J].Items)] := MakeMacroActionItem(Desc);
   end;
-  // The plugin manager comes first; then one group per plugin, each opened by
-  // a line carrying the plugin's name (FPluginItems is pre-sorted by
-  // (plugin order, Priority) in SetPluginMenuItems).
+  // Plugin commands arrive in plugin order, then by priority.
   Cat := Default(TTopMenuCategory);
   Cat.Key := 'Plugins';
   Cat.IsPluginsMenu := True;
@@ -1557,10 +1622,10 @@ begin
   Cat.HotPos := PosIdx;
 
   NewItem := Default(TSubmenuItem);
-  NewItem.Caption := T('menu.tmaOptShowPlugins', 'Plugins...');
+  NewItem.Caption := T('menu.tmaOptShowPlugins', 'Manage plugins...');
   NewItem.Action := tmaOptShowPlugins;
   NewItem.Hint := 'Lists the installed plugins; Space turns one on or off.';
-  HotC := 'P';
+  HotC := 'M';
   MenuResolveMnemonic(NewItem.Caption, HotC, PosIdx);
   NewItem.HotChar := HotC;
   NewItem.HotPos := PosIdx;
@@ -1569,26 +1634,26 @@ begin
 
   LastPlugin := '';
   Group := 0;
+  Branch := Default(TSubmenuItem);
   for Desc in FPluginItems do
   begin
-    if IsMacrosMenuParent(Desc.ParentTitle) or
+    if Desc.Hidden or IsMacrosMenuParent(Desc.ParentTitle) or
        (PluginParentCategoryIndex(FCategories, Desc.ParentTitle) >= 0) then
       Continue;
     if ShouldOpenPluginGroup(Group, LastPlugin, Desc.PluginId) then
     begin
+      AppendGroup;
       Inc(Group);
-      Title := Desc.PluginTitle;
-      if Title = '' then
-        Title := Desc.PluginId;
-      SetLength(Cat.Items, Length(Cat.Items) + 1);
-      Cat.Items[High(Cat.Items)] := MakeSubmenuSeparatorItem(Title, Group);
+      LastPlugin := Desc.PluginId;
+      Branch := Default(TSubmenuItem);
+      Branch.Caption := Desc.PluginTitle;
+      if Branch.Caption = '' then
+        Branch.Caption := Desc.PluginId;
     end;
-    LastPlugin := Desc.PluginId;
-    if Desc.Hidden then
-      Continue;
-    SetLength(Cat.Items, Length(Cat.Items) + 1);
-    Cat.Items[High(Cat.Items)] := MakePluginActionItem(Desc, Group);
+    NewItem := MakeMacroActionItem(Desc);
+    Branch.Children := Branch.Children + [NewItem];
   end;
+  AppendGroup;
 
   // Between Commands and Options; before the last (Right) when there is no Options.
   At := PluginsMenuInsertIndex(FCategories);
@@ -1600,7 +1665,7 @@ begin
   MacroCat.Key := 'Macros';
   MacroCat.IsPluginsMenu := True;
   for Desc in FPluginItems do
-    if IsMacrosMenuParent(Desc.ParentTitle) and not Desc.Hidden then
+    if IsMacrosMenuParent(Desc.ParentTitle) and not Desc.Hidden and not Desc.ContextBlocked then
     begin
       // Commands of the menu (priority below 100) are set apart from the macros.
       if ShouldInsertMacroPrioritySeparator(Desc.Priority, MacroCat.Items) then
@@ -1665,12 +1730,68 @@ begin
 
   FPluginItems := Sorted;
   ApplyPluginItemsToCategories;
+  if FActive then
+  begin
+    FCategoryIndex := EnsureRange(FCategoryIndex, 0, High(FCategories));
+    SnapSubmenuToSelectable;
+  end;
   if Assigned(FOnInvalidate) then
     FOnInvalidate;
 end;
 
-function TTopMenuController.IsItemEnabled(const AItem: TSubmenuItem): Boolean;
+function TTopMenuController.MenuAt(ADepth: Integer): TTopMenuCategory;
+var
+  I: Integer;
+  Item: TSubmenuItem;
 begin
+  Result := FCategories[FCategoryIndex];
+  for I := 0 to ADepth - 1 do
+  begin
+    Item := Result.Items[FParents[I].Index];
+    Result.Title := Item.Caption;
+    Result.Items := Item.Children;
+  end;
+end;
+
+function TTopMenuController.CurrentMenu: TTopMenuCategory;
+begin
+  Result := MenuAt(Length(FParents));
+end;
+
+function TTopMenuController.OpenChild: Boolean;
+var
+  Item: TSubmenuItem;
+begin
+  Result := CurrentItem(Item) and (Length(Item.Children) > 0) and IsItemEnabled(Item);
+  if not Result then
+    Exit;
+  FParents := FParents + [FLevel];
+  FLevel := Default(TMenuLevel);
+  SnapSubmenuToSelectable;
+  if Assigned(FOnInvalidate) then
+    FOnInvalidate;
+end;
+
+function TTopMenuController.CloseChild: Boolean;
+begin
+  Result := Length(FParents) > 0;
+  if not Result then
+    Exit;
+  FLevel := FParents[High(FParents)];
+  SetLength(FParents, High(FParents));
+end;
+
+function TTopMenuController.IsItemEnabled(const AItem: TSubmenuItem): Boolean;
+var
+  Child: TSubmenuItem;
+begin
+  if Length(AItem.Children) > 0 then
+  begin
+    for Child in AItem.Children do
+      if IsItemEnabled(Child) then
+        Exit(True);
+    Exit(False);
+  end;
   if AItem.IsSeparator then
     Exit(False);
   if AItem.IsPluginItem then
@@ -1684,6 +1805,11 @@ procedure TTopMenuController.ExecuteItem(const AItem: TSubmenuItem);
 begin
   if not IsItemEnabled(AItem) then
     Exit;
+  if Length(AItem.Children) > 0 then
+  begin
+    OpenChild;
+    Exit;
+  end;
   DeactivateMenu;
   if (AItem.Action <> tmaNone) and Assigned(FOnExecuteAction) then
     FOnExecuteAction(AItem.Action)
@@ -1698,16 +1824,16 @@ var
 begin
   if (FCategoryIndex < 0) or (FCategoryIndex > High(FCategories)) then
     Exit;
-  Items := FCategories[FCategoryIndex].Items;
+  Items := CurrentMenu.Items;
   if Length(Items) = 0 then
     Exit;
-  if (FSubmenuIndex >= 0) and (FSubmenuIndex <= High(Items)) and
-     IsItemEnabled(Items[FSubmenuIndex]) then
+  FLevel.Index := EnsureRange(FLevel.Index, 0, High(Items));
+  if IsItemEnabled(Items[FLevel.Index]) then
     Exit;
   for I := 0 to High(Items) do
     if IsItemEnabled(Items[I]) then
     begin
-      FSubmenuIndex := I;
+      FLevel.Index := I;
       Exit;
     end;
 end;
@@ -1719,16 +1845,16 @@ var
 begin
   if (FCategoryIndex < 0) or (FCategoryIndex > High(FCategories)) then
     Exit;
-  Items := FCategories[FCategoryIndex].Items;
+  Items := CurrentMenu.Items;
   N := Length(Items);
   if N = 0 then
     Exit;
-  Start := FSubmenuIndex;
+  Start := FLevel.Index;
   repeat
-    FSubmenuIndex := (FSubmenuIndex + ADelta + N) mod N;
-    if IsItemEnabled(Items[FSubmenuIndex]) then
+    FLevel.Index := (FLevel.Index + ADelta + N) mod N;
+    if IsItemEnabled(Items[FLevel.Index]) then
       Exit;
-  until FSubmenuIndex = Start;
+  until FLevel.Index = Start;
 end;
 
 procedure TTopMenuController.ActivateMenu(ACategoryIndex: Integer; AOpenSubmenu: Boolean);
@@ -1747,10 +1873,12 @@ begin
     else
       PrepareForOpen;
   end;
+  FParents := nil;
+  FLevel := Default(TMenuLevel);
   FActive := True;
   FCategoryIndex := EnsureRange(Category, 0, High(FCategories));
   FSubmenuOpen := AOpenSubmenu;
-  FSubmenuIndex := 0;
+  FLevel.Index := 0;
   SnapSubmenuToSelectable;
   if Assigned(FOnInvalidate) then
     FOnInvalidate;
@@ -1760,6 +1888,8 @@ procedure TTopMenuController.DeactivateMenu;
 begin
   if not FActive then
     Exit;
+  FParents := nil;
+  FBarPressed := False;
   FActive := False;
   FSubmenuOpen := False;
   if Assigned(FOnInvalidate) then
@@ -1773,6 +1903,20 @@ begin
     Result := High(FCategories)
   else
     Result := 1;
+end;
+
+procedure TTopMenuController.OpenPluginsMenu;
+var
+  I: Integer;
+begin
+  if not FActive then
+    ActivateMenu(PanelCategory, False);
+  for I := 0 to High(FCategories) do
+    if FCategories[I].Key = 'Plugins' then
+    begin
+      ActivateMenu(I, True);
+      Exit;
+    end;
 end;
 
 procedure TTopMenuController.ToggleMenu;
@@ -1790,13 +1934,13 @@ var
 begin
   if (FCategoryIndex < 0) or (FCategoryIndex > High(FCategories)) then
     Exit;
-  Items := FCategories[FCategoryIndex].Items;
+  Items := CurrentMenu.Items;
   if AFirst then
   begin
     for I := 0 to High(Items) do
       if IsItemEnabled(Items[I]) then
       begin
-        FSubmenuIndex := I;
+        FLevel.Index := I;
         Exit;
       end;
   end
@@ -1804,20 +1948,41 @@ begin
     for I := High(Items) downto 0 do
       if IsItemEnabled(Items[I]) then
       begin
-        FSubmenuIndex := I;
+        FLevel.Index := I;
         Exit;
       end;
+end;
+
+function TTopMenuController.SelectLevelAt(ACol, ARow: Integer; AHover: Boolean): Boolean;
+var
+  I: Integer;
+begin
+  if FLevel.Bounds.Contains(ACol, ARow) then
+    Exit(True);
+  for I := High(FParents) downto 0 do
+    if FParents[I].Bounds.Contains(ACol, ARow) then
+    begin
+      // Crossing the parent row on the way to its child keeps the child open.
+      if AHover and (ARow = FParents[I].Bounds.Top + 1 + FParents[I].Index - FParents[I].Top) then
+        Exit(False);
+      FLevel := FParents[I];
+      SetLength(FParents, I);
+      if Assigned(FOnInvalidate) then
+        FOnInvalidate;
+      Exit(True);
+    end;
+  Result := False;
 end;
 
 function TTopMenuController.SubmenuItemAt(ACol, ARow: Integer): Integer;
 begin
   Result := -1;
-  if not (FActive and FSubmenuOpen) or not FSubmenuBounds.Contains(ACol, ARow) then
+  if not (FActive and FSubmenuOpen) or not FLevel.Bounds.Contains(ACol, ARow) then
     Exit;
-  Result := ARow - (FSubmenuBounds.Top + 1) + FSubmenuTop;
-  if (ARow <= FSubmenuBounds.Top) or (ARow >= FSubmenuBounds.Bottom) or
-     (Result < 0) or (Result > High(FCategories[FCategoryIndex].Items)) or
-     FCategories[FCategoryIndex].Items[Result].IsSeparator then
+  Result := ARow - (FLevel.Bounds.Top + 1) + FLevel.Top;
+  if (ARow <= FLevel.Bounds.Top) or (ARow >= FLevel.Bounds.Bottom) or
+     (Result < 0) or (Result > High(CurrentMenu.Items)) or
+     CurrentMenu.Items[Result].IsSeparator then
     Result := -1;
 end;
 
@@ -1826,11 +1991,16 @@ var
   Idx: Integer;
 begin
   Result := False;
+  if not (FActive and FSubmenuOpen) or not SelectLevelAt(ACol, ARow, True) then
+    Exit;
   Idx := SubmenuItemAt(ACol, ARow);
-  if (Idx >= 0) and (Idx <> FSubmenuIndex) and
-     IsItemEnabled(FCategories[FCategoryIndex].Items[Idx]) then
+  if (Idx >= 0) and IsItemEnabled(CurrentMenu.Items[Idx]) then
   begin
-    FSubmenuIndex := Idx;
+    if (Idx = FLevel.Index) and (Length(CurrentMenu.Items[Idx].Children) = 0) then
+      Exit;
+    FLevel.Index := Idx;
+    if not FBarPressed and OpenChild then
+      Exit(True);
     Result := True;
     if Assigned(FOnInvalidate) then
       FOnInvalidate;
@@ -1846,10 +2016,10 @@ begin
     (FCategoryIndex >= 0) and (FCategoryIndex <= High(FCategories));
   if not Result then
     Exit;
-  Items := FCategories[FCategoryIndex].Items;
+  Items := CurrentMenu.Items;
   Dir := -Sign(ADelta);
   Moved := 0;
-  I := FSubmenuIndex;
+  I := FLevel.Index;
   Step := I + Dir;
   while (Step >= 0) and (Step <= High(Items)) and (Moved < 3) do
   begin
@@ -1860,9 +2030,9 @@ begin
     end;
     Inc(Step, Dir);
   end;
-  if I <> FSubmenuIndex then
+  if I <> FLevel.Index then
   begin
-    FSubmenuIndex := I;
+    FLevel.Index := I;
     if Assigned(FOnInvalidate) then
       FOnInvalidate;
   end;
@@ -1876,27 +2046,27 @@ begin
   if not FBarPressed then
     Exit;
   FBarPressed := False;
+  if not SelectLevelAt(ACol, ARow, False) then
+    Exit;
   Idx := SubmenuItemAt(ACol, ARow);
-  if (Idx >= 0) and IsItemEnabled(FCategories[FCategoryIndex].Items[Idx]) then
+  if (Idx >= 0) and IsItemEnabled(CurrentMenu.Items[Idx]) then
   begin
-    FSubmenuIndex := Idx;
-    ExecuteItem(FCategories[FCategoryIndex].Items[Idx]);
+    FLevel.Index := Idx;
+    ExecuteItem(CurrentMenu.Items[Idx]);
     Result := True;
   end;
 end;
 
-procedure TTopMenuController.LayoutSubmenu(AClientWidth, AClientHeight: Integer);
+procedure TTopMenuController.LayoutSubmenu(AClientWidth, AClientHeight, ADepth: Integer;
+  const Cat: TTopMenuCategory; var Level: TMenuLevel);
 var
-  I, X, W, H, MaxCapW, MaxShortW, ItemW, N: Integer;
-  Cat: TTopMenuCategory;
+  I, X, Y, W, H, MaxCapW, MaxShortW, ItemW, N: Integer;
+  Parent: TMenuLevel;
 begin
-  if (FCategoryIndex < 0) or (FCategoryIndex > High(FCategories)) then
-    Exit;
-  Cat := FCategories[FCategoryIndex];
-  
   X := CategoryLeft(FCategoryIndex);
+  Y := 1;
 
-  MaxCapW := 10;
+  MaxCapW := Max(10, TextDisplayWidth(Cat.Title) + 2);
   MaxShortW := 0;
   for I := 0 to High(Cat.Items) do
   begin
@@ -1921,6 +2091,16 @@ begin
     W := ItemW
   else
     W := ItemW + 2;
+  W := Min(W, Max(0, AClientWidth - 2));
+  if ADepth > 0 then
+  begin
+    Parent := FParents[ADepth - 1];
+    Y := Parent.Bounds.Top + Parent.Index - Parent.Top;
+    X := Parent.Bounds.Right + 1;
+    if (X + W > AClientWidth - 1) and
+       (Parent.Bounds.Left > AClientWidth - X) then
+      X := Max(1, Parent.Bounds.Left - W);
+  end;
   if X + W > AClientWidth - 1 then
     X := Max(1, AClientWidth - W - 1);
   N := Length(Cat.Items);
@@ -1928,14 +2108,15 @@ begin
   H := N + 2;
   // Rows 1 .. AClientHeight - 2: the bar is above and the function bar below.
   if (AClientHeight > 0) and (H > AClientHeight - 2) then
-    H := Max(AClientHeight - 2, 4);
-  FSubmenuVisible := H - 2;
-  if FSubmenuIndex < FSubmenuTop then
-    FSubmenuTop := FSubmenuIndex;
-  if FSubmenuIndex >= FSubmenuTop + FSubmenuVisible then
-    FSubmenuTop := FSubmenuIndex - FSubmenuVisible + 1;
-  FSubmenuTop := EnsureRange(FSubmenuTop, 0, Max(N - FSubmenuVisible, 0));
-  FSubmenuBounds := TRectI.Make(X, 1, X + W - 1, 1 + H - 1);
+    H := Max(AClientHeight - 2, 2);
+  Y := Max(1, Min(Y, AClientHeight - H - 1));
+  Level.Visible := H - 2;
+  if Level.Index < Level.Top then
+    Level.Top := Level.Index;
+  if Level.Index >= Level.Top + Level.Visible then
+    Level.Top := Level.Index - Level.Visible + 1;
+  Level.Top := EnsureRange(Level.Top, 0, Max(N - Level.Visible, 0));
+  Level.Bounds := TRectI.Make(X, Y, X + W - 1, Y + H - 1);
 end;
 
 procedure TTopMenuController.DrawTopBar(const AGrid: TTerminalGrid; AWidth: Integer);
@@ -1993,7 +2174,8 @@ begin
     // hotkey (cSubmenuHotFg), background left untouched: one consistent
     // "this is a shortcut" colour across the whole menu instead of a
     // per-bar accent.
-    if (FCategories[I].HotPos > 0) and (FCategories[I].HotPos <= Length(FCategories[I].Title)) then
+    if ((GMenuHighlight = mhAlways) or ((GMenuHighlight = mhActive) and FActive)) and
+       (FCategories[I].HotPos > 0) and (FCategories[I].HotPos <= Length(FCategories[I].Title)) then
       PutGridText(AGrid, X + Pad div 2 + TextDisplayWidth(Copy(FCategories[I].Title, 1, FCategories[I].HotPos - 1)), 0,
         FCategories[I].Title[FCategories[I].HotPos], cSubmenuHotFg, Bg, [ccaBold]);
 
@@ -2009,6 +2191,19 @@ begin
 end;
 
 procedure TTopMenuController.DrawSubmenu(const AGrid: TTerminalGrid; AClientWidth: Integer);
+var
+  I: Integer;
+begin
+  if not (FActive and FSubmenuOpen) or (FCategoryIndex < 0) or
+     (FCategoryIndex > High(FCategories)) then
+    Exit;
+  for I := 0 to High(FParents) do
+    DrawLevel(AGrid, AClientWidth, I, FParents[I]);
+  DrawLevel(AGrid, AClientWidth, Length(FParents), FLevel);
+end;
+
+procedure TTopMenuController.DrawLevel(const AGrid: TTerminalGrid;
+  AClientWidth, ADepth: Integer; var Level: TMenuLevel);
 var
   Cat: TTopMenuCategory;
   R: TRectI;
@@ -2033,14 +2228,9 @@ var
   end;
 
 begin
-  if not FActive or not FSubmenuOpen then
-    Exit;
-  if (FCategoryIndex < 0) or (FCategoryIndex > High(FCategories)) then
-    Exit;
-
-  Cat := FCategories[FCategoryIndex];
-  LayoutSubmenu(AClientWidth, Length(AGrid));
-  R := FSubmenuBounds;
+  Cat := MenuAt(ADepth);
+  LayoutSubmenu(AClientWidth, Length(AGrid), ADepth, Cat, Level);
+  R := Level.Bounds;
   if (R.Width < 8) or (R.Height < 3) then
     Exit;
 
@@ -2073,9 +2263,9 @@ begin
   // Drop shadow
   DrawDialogShadow(AGrid, R);
 
-  for I := FSubmenuTop to High(Cat.Items) do
+  for I := Level.Top to High(Cat.Items) do
   begin
-    Y := R.Top + 1 + I - FSubmenuTop;
+    Y := R.Top + 1 + I - Level.Top;
     if Y >= R.Bottom then
       Break;
     Item := Cat.Items[I];
@@ -2093,13 +2283,15 @@ begin
     end;
 
     ShortText := TopMenuItemShortcut(Item);
+    if Length(ShortText) + 7 > InnerW then
+      ShortText := '';
     Line := SubmenuItemLine(Item.Caption, ShortText, InnerW,
-      not Item.IsPluginItem and Assigned(FOnIsActionChecked) and FOnIsActionChecked(Item.Action));
+      (Length(Item.Children) = 0) and not Item.IsPluginItem and Assigned(FOnIsActionChecked) and FOnIsActionChecked(Item.Action));
     Cap := Item.Caption;
     if TextDisplayWidth(Cap) > InnerW - 2 then
       Cap := Copy(Cap, 1, TextFitChars(Cap, Max(InnerW - 2, 1)));
 
-    IsSel := I = FSubmenuIndex;
+    IsSel := I = Level.Index;
     ResolveSubmenuRowColors(IsItemEnabled(Item), IsSel, SubFg, SubBg,
       SubSelFg, SubSelBg, cSubmenuDisabledFg, Fg, Bg);
 
@@ -2115,20 +2307,21 @@ begin
     // they stay uniformly dim.
     // HotPos is resolved once at load time (an '&' marker in a translated
     // caption can point past an earlier occurrence of the same letter).
-    if SubmenuHotCharVisible(Item.HotChar, Item.HotPos, Cap, IsItemEnabled(Item)) then
+    if (GMenuHighlight <> mhNever) and
+       SubmenuHotCharVisible(Item.HotChar, Item.HotPos, Cap, IsItemEnabled(Item)) then
       PutGridText(AGrid, SubmenuHotCharCol(ItemX, Item.Caption, Item.HotPos), Y,
         Item.Caption[Item.HotPos], cSubmenuHotFg, Bg, [ccaBold]);
   end;
-  if Length(Cat.Items) > FSubmenuVisible then
+  if Length(Cat.Items) > Level.Visible then
   begin
-    DrawDialogScrollBar(AGrid, R.Right, R.Top + 1, R.Bottom - 1, FSubmenuTop,
-      Length(Cat.Items), FSubmenuVisible);
+    DrawDialogScrollBar(AGrid, R.Right, R.Top + 1, R.Bottom - 1, Level.Top,
+      Length(Cat.Items), Level.Visible);
     // Marks on the frame next to the left corner: items hidden above / below.
     // They reuse the frame's own colours so every theme keeps its border look.
     MarkX := R.Left + 2;
-    if SubmenuScrollUpMarkNeeded(FSubmenuTop) then
+    if SubmenuScrollUpMarkNeeded(Level.Top) then
       DrawBorderMark(AGrid, MarkX, R.Top, #$25B2);
-    if SubmenuScrollDownMarkNeeded(FSubmenuTop, FSubmenuVisible, Length(Cat.Items)) then
+    if SubmenuScrollDownMarkNeeded(Level.Top, Level.Visible, Length(Cat.Items)) then
       DrawBorderMark(AGrid, MarkX, R.Bottom, #$25BC);
   end;
   if FSubmenuEdge then
@@ -2173,7 +2366,7 @@ begin
   Result := -1;
   if (AChar = #0) or (FCategoryIndex < 0) or (FCategoryIndex > High(FCategories)) then
     Exit;
-  Cat := FCategories[FCategoryIndex];
+  Cat := CurrentMenu;
   for C in HotCandidates(AChar) do
   begin
     if C = #0 then
@@ -2215,7 +2408,13 @@ begin
   // in the host).
   if TopMenuActiveDismisses(AKey, AKeyChar, AShift) then
   begin
-    DeactivateMenu;
+    if (AKey = vkEscape) and CloseChild then
+    begin
+      if Assigned(FOnInvalidate) then
+        FOnInvalidate;
+    end
+    else
+      DeactivateMenu;
     AKey := 0;
     Exit;
   end;
@@ -2233,8 +2432,8 @@ begin
   begin
     if FSubmenuOpen and (FCategoryIndex <= High(FCategories)) then
     begin
-      if (FSubmenuIndex >= 0) and (FSubmenuIndex <= High(FCategories[FCategoryIndex].Items)) then
-        ExecuteItem(FCategories[FCategoryIndex].Items[FSubmenuIndex]);
+      if (FLevel.Index >= 0) and (FLevel.Index <= High(CurrentMenu.Items)) then
+        ExecuteItem(CurrentMenu.Items[FLevel.Index]);
     end
     else
     begin
@@ -2267,20 +2466,24 @@ begin
   case AKey of
     vkLeft:
       begin
+        if CloseChild then
+          Exit;
         if FCategoryIndex > 0 then
           Dec(FCategoryIndex)
         else
           FCategoryIndex := High(FCategories);
-        FSubmenuIndex := 0;
+        FLevel.Index := 0;
         SnapSubmenuToSelectable;
       end;
     vkRight:
       begin
+        if OpenChild or (Length(FParents) > 0) then
+          Exit;
         if FCategoryIndex < High(FCategories) then
           Inc(FCategoryIndex)
         else
           FCategoryIndex := 0;
-        FSubmenuIndex := 0;
+        FLevel.Index := 0;
         SnapSubmenuToSelectable;
       end;
     vkHome, vkEnd, vkPrior, vkNext:
@@ -2292,7 +2495,7 @@ begin
           FCategoryIndex := 0
         else
           FCategoryIndex := High(FCategories);
-        FSubmenuIndex := 0;
+        FLevel.Index := 0;
       end;
     vkDown:
       if not FSubmenuOpen then
@@ -2320,14 +2523,14 @@ begin
     HotSub := FindHotSubItem(AKeyChar);
 
   HotCat := -1;
-  if HotSub < 0 then
+  if (HotSub < 0) and (Length(FParents) = 0) then
     HotCat := FindHotCategory(AKeyChar);
   if HotCat >= 0 then
     ActivateMenu(HotCat, True)
   else if HotSub >= 0 then
   begin
-    FSubmenuIndex := HotSub;
-    ExecuteItem(FCategories[FCategoryIndex].Items[HotSub]);
+    FLevel.Index := HotSub;
+    ExecuteItem(CurrentMenu.Items[HotSub]);
   end
   else
     Result := False;
@@ -2363,7 +2566,7 @@ var
   Idx: Integer;
 begin
   Result := True;
-  if not FSubmenuBounds.Contains(ACol, ARow) then
+  if not SelectLevelAt(ACol, ARow, False) then
   begin
     // Click outside submenu closes it.
     DeactivateMenu;
@@ -2371,12 +2574,12 @@ begin
   end;
   // An item runs when the button is released over it (HandleMouseUp), so the press
   // only selects it and a drag can still move to another item.
-  Idx := ARow - (FSubmenuBounds.Top + 1) + FSubmenuTop;
-  if (ARow > FSubmenuBounds.Top) and (ARow < FSubmenuBounds.Bottom) and
-     (Idx >= 0) and (Idx <= High(FCategories[FCategoryIndex].Items)) and
-     not FCategories[FCategoryIndex].Items[Idx].IsSeparator then
+  Idx := ARow - (FLevel.Bounds.Top + 1) + FLevel.Top;
+  if (ARow > FLevel.Bounds.Top) and (ARow < FLevel.Bounds.Bottom) and
+     (Idx >= 0) and (Idx <= High(CurrentMenu.Items)) and
+     IsItemEnabled(CurrentMenu.Items[Idx]) then
   begin
-    FSubmenuIndex := Idx;
+    FLevel.Index := Idx;
     FBarPressed := True;
   end;
 end;

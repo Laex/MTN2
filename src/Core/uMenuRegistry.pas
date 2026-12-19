@@ -478,7 +478,7 @@ begin
     Items[I].OnClick := Entry.OnClick;
     Items[I].Priority := Entry.Priority;
     Items[I].Disabled := Entry.Disabled;
-    Items[I].Hidden := not PluginEntryAllowed(Entry.PluginId, pekMenuItem, Entry.ItemId);
+    Items[I].ContextBlocked := not PluginCommandAllowed(Entry.PluginId, Entry.ItemId);
     Items[I].Shortcut := CommandRegistry.CommandChordText(Entry.ItemId);
     Inc(I);
   end;

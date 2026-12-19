@@ -66,8 +66,10 @@ type
     /// <summary>How many entries of FFilterPresets after the first come from
     /// the filter history (the ones Del and Shift+Del remove).</summary>
     FFilterHistoryCount: Integer;
-    /// <summary>Descript.ion of the active folder, for the status line.</summary>
+    /// <summary>File descriptions and the folder preview path.</summary>
     FDescriptions: TFolderDescriptionCache;
+    FDescriptionFiles, FFolderMasks: string;
+    FInfoText: TQuickTextView;
     FCompare: TDualPanelCompare;
     FPluginMgr: TDualPanelPluginManager;
     FCommands: TDualPanelCommandRun;
@@ -225,6 +227,7 @@ type
     FVimKeys: Boolean;
     FShellOpenRegistered: Boolean;
     FKeepPanelFocus: Boolean;
+    FEmptyClickToLast: Boolean;
     FCtrlEnterKeepFocus: Boolean;
     /// <summary>Blinking cursor phase: True = cursor shown, False = cursor hidden.</summary>
     FCursorVisible: Boolean;
@@ -1640,6 +1643,9 @@ type
     /// <summary>Typing on a file panel goes into the command line but leaves
     /// the focus on the panel; the line takes it only on Ctrl+Down or a click.</summary>
     property KeepPanelFocus: Boolean read FKeepPanelFocus write FKeepPanelFocus;
+    property DescriptionFiles: string read FDescriptionFiles write FDescriptionFiles;
+    property FolderMasks: string read FFolderMasks write FFolderMasks;
+    property EmptyClickToLast: Boolean read FEmptyClickToLast write FEmptyClickToLast;
     /// <summary>See TDisplaySettings.CtrlEnterKeepFocus.</summary>
     property CtrlEnterKeepFocus: Boolean read FCtrlEnterKeepFocus write FCtrlEnterKeepFocus;
     property StickyQuickSearch: Boolean read GetStickyQuickSearch write SetStickyQuickSearch;
@@ -1963,6 +1969,9 @@ var
   Host: TEmbeddedWorkspaceHost;
 begin
   inherited Create(ATheme, AId);
+  FEmptyClickToLast := True;
+  FDescriptionFiles := cDescriptionFiles;
+  FFolderMasks := cFolderMasks;
   FEnterViewPos := TDictionary<string, Integer>.Create;
   FPendingViewPos := -1;
   FLife := NewLifeFlag;
@@ -2203,6 +2212,7 @@ begin
       end;
     FreeAndNil(FOpenTempDirs);
   end;
+  FreeAndNil(FInfoText);
   FreeAndNil(FDescriptions);
   FreeAndNil(FArchivesUnlocked);
   ShellIconsSetOnReady(nil);
@@ -9348,7 +9358,7 @@ end;
 function TDualPanelWindow.DescriptionOf(const ADirUri, AName: string): string;
 begin
   if Assigned(FDescriptions) then
-    Result := FDescriptions.TextOf(ADirUri, AName)
+    Result := FDescriptions.TextOf(ADirUri, AName, FDescriptionFiles)
   else
     Result := '';
 end;
@@ -10104,6 +10114,14 @@ begin
       Exit(False);
     Doc := ActiveDocument;
     Exit(Assigned(Doc) and Doc.HandleMouseWheel(AWheelDelta));
+  end;
+  if Assigned(FInfoText) and (FInfoText.Uri <> '') and not FConsoleMode and
+     not (HasOpenDialog or TopMenuOpen or HelpVisible or FolderTreeShown) and
+     HitPanelSide(IsPanelVisible(psLeft), FLeftBounds, IsPanelVisible(psRight),
+       FRightBounds, ALocalCol, ALocalRow, Side) and (PanelViewKind(Side) = pvkInfo) then
+  begin
+    FInfoText.ScrollBy(MouseWheelScrollDelta(AWheelDelta));
+    Exit(True);
   end;
   // Quick View is always the side opposite the active one.
   Side := OppositeSide(ActiveWorkspace.State.ActiveSide);
@@ -12454,7 +12472,7 @@ begin
   Right.Rows := RowsForSide(psRight);
   Right.CursorIndex := Tab.CursorIndex;
   Right.Selected := Tab.SelectedURIs;
-  Result := BuildPluginPanelInfoJson(Ws.State.ActiveSide = psLeft, Left, Right);
+  Result := BuildPluginPanelInfoJson(Ws.State.ActiveSide = psLeft, Left, Right, FDescriptionFiles);
 end;
 
 function TDualPanelWindow.PluginSendKey(const AChord: string): Boolean;
@@ -12821,7 +12839,7 @@ end;
 
 procedure TDualPanelWindow.PluginPanelRefresh;
 begin
-  // A plugin may have written Descript.ion: read it again on the next repaint.
+  // A plugin may have changed a description: read it again on the next repaint.
   if Assigned(FDescriptions) then
     FDescriptions.Forget;
   // A plugin job can write into either panel's folder, so both are read again.
@@ -14644,7 +14662,8 @@ var
   SrcSide: TPanelSide;
   SrcPanel: TPanelState;
   SrcTab: TTab;
-  Path: string;
+  Preview: TRectI;
+  Path, Description: string;
   Bytes: Int64;
   Files, Folders: Integer;
 begin
@@ -14656,11 +14675,25 @@ begin
     SrcPanel := Ws.State.RightPanel;
   SrcTab := ActiveTab(SrcPanel);
   Path := FileUriToPath(SrcTab.CurrentURI);
+  Description := FDescriptions.PreviewPath(Path, FFolderMasks);
   if Path = '' then
     Path := SrcTab.CurrentURI;
   EnsurePlainTotals(SrcSide, Bytes, Files, Folders);
-  uDualPanelInfoPanel.DrawPanelInfoContent(Buffer, Theme, ABounds, AFrame, ABodyBg,
-    Path, Bytes, Files, Folders);
+  Preview := ABounds;
+  Preview.Top := uDualPanelInfoPanel.DrawPanelInfoContent(Buffer, Theme, ABounds,
+    AFrame, ABodyBg, Path, Bytes, Files, Folders, ExtractFileName(Description));
+  if Description <> '' then
+  begin
+    if not Assigned(FInfoText) then
+    begin
+      FInfoText := TQuickTextView.Create(Theme);
+      FInfoText.OnChanged := QuickTextChanged;
+    end;
+    FInfoText.ShowFile(PathToFileUri(Description));
+    FInfoText.Paint(Buffer, Preview, Area.Left, Area.Top);
+  end
+  else if Assigned(FInfoText) then
+    FInfoText.Clear;
 end;
 
 procedure TDualPanelWindow.DrawSurfacePanel(const ABounds: TRectI; ABodyBg: TAlphaColor);
@@ -15641,6 +15674,10 @@ begin
   Kind := ClassifyDrawContent(W, H, FConsoleMode, ActiveWorkspace.Kind);
   // Quick View off screen (another workspace, console, closed): stop reading
   // and watching the previewed file.
+  if Assigned(FInfoText) and (FConsoleMode or (ActiveWorkspace.Kind <> wkPanels) or
+     not ((IsPanelVisible(psLeft) and (PanelViewKind(psLeft) = pvkInfo)) or
+          (IsPanelVisible(psRight) and (PanelViewKind(psRight) = pvkInfo)))) then
+    FInfoText.Clear;
   if Assigned(FQuickText) and not QuickViewVisible then
     FQuickText.Clear;
   case Kind of
@@ -15836,12 +15873,15 @@ begin
         Invalidate;
         Result := True;
       end;
-    tmkOpen:
+    tmkOpen, tmkPlugins:
       begin
         // Opening loads plugins first so their items are already in the menu.
         // Any other key must not pay that cost.
         HostEnsureAllPlugins;
-        FTopMenu.ActivateMenu(FTopMenu.PanelCategory, False);
+        if Offer.Kind = tmkPlugins then
+          FTopMenu.OpenPluginsMenu
+        else
+          FTopMenu.ActivateMenu(FTopMenu.PanelCategory, False);
         AKey := 0;
         AKeyChar := #0;
         Invalidate;
@@ -16111,6 +16151,22 @@ begin
   if DispatchInputOverlays(AKey, AShift, AKeyChar, Handled) then
     Exit(Handled);
   Snap := FreeInputSnap;
+  if not Snap.CmdFocused and not FConsoleMode and (ActiveWorkspace.Kind = wkPanels) and
+     (PanelViewKind(ActiveWorkspace.State.ActiveSide) = pvkInfo) and
+     (AShift * [ssCtrl, ssAlt, ssShift] = []) and
+     (AKey in [vkF3, vkF4, vkUp, vkDown, vkLeft, vkRight, vkPrior, vkNext, vkHome, vkEnd]) then
+  begin
+    if Assigned(FInfoText) and (FInfoText.Uri <> '') then
+      case AKey of
+        vkF3: RequestOpenViewer(FInfoText.Uri);
+        vkF4: RequestOpenEditor(FInfoText.Uri);
+      else
+        FInfoText.ScrollKey(AKey, AShift);
+      end;
+    AKey := 0;
+    AKeyChar := #0;
+    Exit(True);
+  end;
   if OfferPanelLocalChord(AKey, AShift, AKeyChar, Snap.CmdFocused) then
     Exit(True);
   // A plugin blanked this F-key slot for the folder: the key does nothing there.
@@ -16311,23 +16367,13 @@ begin
   RowCount := RowCountForSide(Side);
   ListBounds := PanelListBounds(Bounds);
   ViewH := ListBounds.Height;
-  HitList := False;
   Cols := PanelListColumnCount(Panel.ColumnMode, ListBounds.Width);
 
-  if HitPanelListIndex(ListBounds, Panel.ColumnMode, Tab.ScrollOffset,
-     ALocalCol, ALocalRow, RowCount, Idx) then
+  HitList := ResolvePanelListClick(ListBounds, Panel.ColumnMode, Tab.ScrollOffset,
+    ALocalCol, ALocalRow, RowCount, FEmptyClickToLast, Idx);
+  if Idx >= 0 then
   begin
     Tab.CursorIndex := Idx;
-    EnsureCursorVisible(Tab, RowCount, ViewH, Cols);
-    SetActiveTab(Panel, Tab);
-    HitList := True;
-  end
-  else if HitPanelListEmptyArea(ListBounds, Panel.ColumnMode, Tab.ScrollOffset,
-    ALocalCol, ALocalRow, RowCount) then
-  begin
-    // The empty space after the last item puts the cursor on that item. It
-    // is not a hit on a row, so a double-click there opens nothing.
-    Tab.CursorIndex := RowCount - 1;
     EnsureCursorVisible(Tab, RowCount, ViewH, Cols);
     SetActiveTab(Panel, Tab);
   end;

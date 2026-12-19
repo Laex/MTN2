@@ -10,46 +10,133 @@ interface
 uses
   System.SysUtils, System.Classes, System.Generics.Collections, System.Generics.Defaults;
 
-/// <summary>ADir plus the file name, whatever case an existing file has.</summary>
-function DescriptionsFilePath(const ADir: string): string;
+const
+  cDescriptionFiles = 'descript.ion, files.bbs';
+  cFolderMasks = 'file_id.diz, read.me, readme.txt, readme.md, read*.*';
+
+function DescriptionList(const AText: string; AAllowMasks: Boolean): string;
+function FolderDescriptionPath(const ADir, AMasks: string): string;
+/// <summary>First existing name, or the first configured name for creation.</summary>
+function DescriptionsFilePath(const ADir: string; const ANames: string = cDescriptionFiles): string;
 function ParseDescriptionLine(const ALine: string; out AName, ADescription: string): Boolean;
 function FormatDescriptionLine(const AName, ADescription: string): string;
 /// <summary>Descriptions of the files in ADir by name, case-insensitive; empty
-/// when the folder has no Descript.ion. The caller frees the result.</summary>
-function LoadDescriptions(const ADir: string): TDictionary<string, string>;
-/// <summary>Sets the description of AName in ADir's Descript.ion; '' removes it,
+/// when the folder has no matching file. The caller frees the result.</summary>
+function LoadDescriptions(const ADir: string;
+  const ANames: string = cDescriptionFiles): TDictionary<string, string>;
+function LoadDescriptionFile(const APath: string): TDictionary<string, string>;
+/// <summary>Sets the description of AName in the first matching file; '' removes it,
 /// and the file itself when nothing is left. False when it cannot be written.</summary>
-function StoreDescription(const ADir, AName, ADescription: string): Boolean;
+function StoreDescription(const ADir, AName, ADescription: string;
+  const ANames: string = cDescriptionFiles): Boolean;
 
 implementation
 
 uses
-  System.IOUtils, uVfsTypes, uVfsUtils;
+  System.IOUtils, System.Math, uVfsTypes, uVfsUtils;
 
-const
-  cFileName = 'Descript.ion';
+function DescriptionList(const AText: string; AAllowMasks: Boolean): string;
+var
+  Part, Name: string;
+  Ch: Char;
+  Valid: Boolean;
+begin
+  Result := '';
+  for Part in AText.Split([',', ';']) do
+  begin
+    Name := Trim(Part);
+    if (Name = '') or Name.EndsWith('.') then
+      Continue;
+    Valid := True;
+    for Ch in Name do
+      if (Ord(Ch) < 32) or CharInSet(Ch, ['/', '\', ':', '"', '<', '>', '|']) or
+         (not AAllowMasks and CharInSet(Ch, ['*', '?'])) then
+      begin
+        Valid := False;
+        Break;
+      end;
+    if Valid then
+    begin
+      if Result <> '' then
+        Result := Result + ', ';
+      Result := Result + Name;
+    end;
+  end;
+  if Result = '' then
+    if AAllowMasks then
+      Result := cFolderMasks
+    else
+      Result := cDescriptionFiles;
+end;
 
-function DescriptionsFilePath(const ADir: string): string;
+function FindDescription(const ADir, AList: string; AFolder: Boolean): string;
 var
   SR: TSearchRec;
+  Names: TArray<string>;
+  I, Best: Integer;
+  Match: string;
 begin
-  Result := SafeCombinePath(ADir, cFileName);
-  if TFile.Exists(Result) then
+  Result := '';
+  if ADir = '' then
     Exit;
-  if not TDirectory.Exists(ADir) then
-    Exit;
-  // Every file is looked at: a name pattern is case-sensitive on Linux.
-  // FindFirst rather than TDirectory.GetFiles, which raises on a sibling
-  // whose name holds a control character.
+  Names := DescriptionList(AList, AFolder).Split([',']);
+  for I := 0 to High(Names) do
+    Names[I] := Trim(Names[I]);
+  Best := Length(Names);
+  Match := '';
+  if not AFolder then
+    Result := SafeCombinePath(ADir, Names[0]);
+  {$IFDEF MSWINDOWS}
+  // Literal names can be looked up without scanning a large folder.
+  for I := 0 to High(Names) do
+  begin
+    if Names[I].Contains('*') or Names[I].Contains('?') then
+      Break;
+    if FindFirst(SafeCombinePath(ADir, Names[I]), faAnyFile, SR) = 0 then
+    try
+      if (SR.Attr and faDirectory) = 0 then
+        Exit(SafeCombinePath(ADir, SR.Name));
+    finally
+      FindClose(SR);
+    end;
+    if I = High(Names) then
+      Exit;
+  end;
+  {$ENDIF}
+  // Enumerate once. The configured order takes precedence over directory order.
   if FindFirst(SafeCombinePath(ADir, '*'), faAnyFile, SR) = 0 then
   try
     repeat
-      if SameText(SR.Name, cFileName) then
-        Exit(SafeCombinePath(ADir, SR.Name));
+      if (SR.Attr and faDirectory) <> 0 then
+        Continue;
+      for I := 0 to Min(Best, High(Names)) do
+        if SameText(SR.Name, Names[I]) or
+           (AFolder and (Names[I].Contains('*') or Names[I].Contains('?')) and
+            TVfsUtils.MatchesMask(LowerCase(SR.Name), LowerCase(Names[I]))) then
+        begin
+          if (I < Best) or (CompareStr(SR.Name, Match) < 0) then
+          begin
+            Match := SR.Name;
+            Best := I;
+          end;
+          Break;
+        end;
     until FindNext(SR) <> 0;
   finally
     FindClose(SR);
   end;
+  if Match <> '' then
+    Result := SafeCombinePath(ADir, Match);
+end;
+
+function DescriptionsFilePath(const ADir, ANames: string): string;
+begin
+  Result := FindDescription(ADir, ANames, False);
+end;
+
+function FolderDescriptionPath(const ADir, AMasks: string): string;
+begin
+  Result := FindDescription(ADir, AMasks, True);
 end;
 
 function ParseDescriptionLine(const ALine: string; out AName, ADescription: string): Boolean;
@@ -152,7 +239,13 @@ begin
   Result := Text.Split([#10]);
 end;
 
-function LoadDescriptions(const ADir: string): TDictionary<string, string>;
+function LoadDescriptions(const ADir: string;
+  const ANames: string): TDictionary<string, string>;
+begin
+  Result := LoadDescriptionFile(DescriptionsFilePath(ADir, ANames));
+end;
+
+function LoadDescriptionFile(const APath: string): TDictionary<string, string>;
 var
   Enc: TEncoding;
   HasBom: Boolean;
@@ -160,7 +253,7 @@ var
 begin
   Result := TDictionary<string, string>.Create(TIStringComparer.Ordinal);
   try
-    for Line in ReadLines(DescriptionsFilePath(ADir), Enc, HasBom) do
+    for Line in ReadLines(APath, Enc, HasBom) do
       if ParseDescriptionLine(Line, Name, Desc) and (Desc <> '') then
         Result.AddOrSetValue(Name, Desc);
   except
@@ -169,7 +262,8 @@ begin
   end;
 end;
 
-function StoreDescription(const ADir, AName, ADescription: string): Boolean;
+function StoreDescription(const ADir, AName, ADescription: string;
+  const ANames: string): Boolean;
 var
   Path: string;
   Enc: TEncoding;
@@ -179,7 +273,7 @@ var
   Replaced, HasBom: Boolean;
   Bytes: TBytes;
 begin
-  Path := DescriptionsFilePath(ADir);
+  Path := DescriptionsFilePath(ADir, ANames);
   Kept := TList<string>.Create;
   try
     try
@@ -209,7 +303,6 @@ begin
       Text := string.Join(#13#10, Kept.ToArray) + #13#10;
       if not TFile.Exists(Path) then
       begin
-        Path := SafeCombinePath(ADir, cFileName);
         Enc := TEncoding.UTF8;
         HasBom := True;
       end;

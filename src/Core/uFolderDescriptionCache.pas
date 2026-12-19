@@ -1,6 +1,6 @@
 unit uFolderDescriptionCache;
 
-{ Descript.ion of the folder under the cursor, for the status line. The file
+{ File descriptions for the status line and the Ctrl+L preview path. File
   is read off the UI thread: on an unreachable network drive the probes block.
   The cached text is shown until a refresh lands, and a refresh is not started
   again while one is already running. }
@@ -13,7 +13,10 @@ uses
 type
   TFolderDescriptionCache = class
   private
-    FDir: string;
+    FDir, FNames, FPath: string;
+    FPreviewDir, FPreviewMasks, FPreviewPath: string;
+    FPreviewBusy: Boolean;
+    FPreviewChecked: UInt64;
     FStamp: TDateTime;
     FCheckedAt: UInt64;
     FBusy: Boolean;
@@ -26,10 +29,11 @@ type
     /// <summary>The next lookup reads the file again. The text already shown
     /// stays until that read finishes.</summary>
     procedure Forget;
-    function TextOf(const ADirUri, AName: string): string;
+    function PreviewPath(const ADir, AMasks: string): string;
+    function TextOf(const ADirUri, AName: string; const ANames: string = ''): string;
   end;
 
-/// <summary>True when a lookup should read Descript.ion. ABusy skips it, so
+/// <summary>True when a lookup should read the description file. ABusy skips it, so
 /// two reads of the same folder do not run at once. The same folder is read
 /// again only after 1500 ms.</summary>
 function DescriptionCacheDue(ABusy: Boolean; const ADir, AKnownDir: string;
@@ -65,13 +69,60 @@ end;
 
 procedure TFolderDescriptionCache.Forget;
 begin
+  FPreviewChecked := 0;
   FCheckedAt := 0;
   FStamp := -1;
 end;
 
-function TFolderDescriptionCache.TextOf(const ADirUri, AName: string): string;
+function TFolderDescriptionCache.PreviewPath(const ADir, AMasks: string): string;
 var
-  Dir, KnownDir: string;
+  Dir, Masks: string;
+  Life: TFunc<Boolean>;
+  Changed: TProc;
+  Known: Boolean;
+begin
+  Result := '';
+  if ADir = '' then
+    Exit;
+  Known := SameLocalPath(ADir, FPreviewDir) and (AMasks = FPreviewMasks);
+  if Known then
+    Result := FPreviewPath;
+  if FPreviewBusy or (Known and (PlatformTickCount64 - FPreviewChecked <= 1500)) then
+    Exit;
+  FPreviewBusy := True;
+  Dir := ADir;
+  Masks := AMasks;
+  Life := FAlive;
+  Changed := FOnChanged;
+  TThread.CreateAnonymousThread(
+    procedure
+    var
+      Path: string;
+    begin
+      try
+        Path := FolderDescriptionPath(Dir, Masks);
+      except
+        Path := '';
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          if not Assigned(Life) or not Life() then
+            Exit;
+          FPreviewBusy := False;
+          FPreviewChecked := PlatformTickCount64;
+          FPreviewDir := Dir;
+          FPreviewMasks := Masks;
+          FPreviewPath := Path;
+          if Assigned(Changed) then
+            Changed();
+        end);
+    end).Start;
+end;
+
+function TFolderDescriptionCache.TextOf(const ADirUri, AName: string; const ANames: string): string;
+var
+  Dir, KnownDir, Names, KnownPath: string;
   KnownStamp: TDateTime;
   Tick: UInt64;
   Life: TFunc<Boolean>;
@@ -82,12 +133,14 @@ begin
   if (Dir = '') or (AName = '') then
     Exit;
   Tick := PlatformTickCount64;
-  if DescriptionCacheDue(FBusy, Dir, FDir, FMap <> nil, Tick, FCheckedAt) then
+  Names := ANames;
+  if DescriptionCacheDue(FBusy, Dir, FDir, (FMap <> nil) and (Names = FNames), Tick, FCheckedAt) then
   begin
     FBusy := True;
     KnownDir := FDir;
+    KnownPath := FPath;
     KnownStamp := FStamp;
-    if FMap = nil then
+    if (FMap = nil) or (Names <> FNames) then
       KnownDir := '';
     // Copied before the read. The queued update can run after this object is
     // freed; taking the flag from the object then reads freed memory. The
@@ -104,11 +157,11 @@ begin
       begin
         Loaded := nil;
         try
-          Path := DescriptionsFilePath(Dir);
+          Path := DescriptionsFilePath(Dir, Names);
           if not FileAge(Path, Stamp) then
             Stamp := 0;
-          if (not SameLocalPath(Dir, KnownDir)) or (Stamp <> KnownStamp) then
-            Loaded := LoadDescriptions(Dir);
+          if (not SameLocalPath(Dir, KnownDir)) or (Path <> KnownPath) or (Stamp <> KnownStamp) then
+            Loaded := LoadDescriptionFile(Path);
         except
           FreeAndNil(Loaded);
           Stamp := 0;
@@ -128,6 +181,8 @@ begin
               FMap.Free;
               FMap := Loaded;
               FDir := Dir;
+              FNames := Names;
+              FPath := Path;
               FStamp := Stamp;
               if Assigned(Changed) then
                 Changed();
@@ -135,7 +190,7 @@ begin
           end);
       end).Start;
   end;
-  if (FMap = nil) or not SameLocalPath(Dir, FDir) or not FMap.TryGetValue(AName, Result) then
+  if (FMap = nil) or (FNames <> Names) or not SameLocalPath(Dir, FDir) or not FMap.TryGetValue(AName, Result) then
     Result := '';
 end;
 

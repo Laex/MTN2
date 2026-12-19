@@ -109,8 +109,8 @@ A short overview of the features; details are in the help (F1), the other docume
 
 - **Archives as folders** – ZIP is built in, 7z, RAR and dozens of formats (zst, vhd, msi, deb, rpm, dmg, squashfs, etc.) via 7-Zip; the format is detected by content, not by extension; a folder is unpacked in one pass, which is fast even from a solid archive.
 - **Packing** – `Shift+F1`: zip or 7z, compression level, password and name encryption; adding to an existing archive.
-- **Unpack each archive** – Plugins > Unpack each archive runs in the background. With the 7-Zip plugin enabled, `Shift+F2` extracts 7z, RAR, TAR and other supported archives into separate folders named after each archive in the opposite panel.
-- **Self-extracting archive** – Plugins > Make self-extracting archive (.exe) (Windows): turns the `.7z` under the cursor into a program that unpacks it without 7-Zip; needs the `7z.sfx` module from 7-Zip or Far ArcLite.
+- **Unpack each archive** – Plugins > 7-Zip archives > Unpack each archive runs in the background. With the 7-Zip plugin enabled, `Shift+F2` extracts 7z, RAR, TAR and other supported archives into separate folders named after each archive in the opposite panel.
+- **Self-extracting archive** – Plugins > 7-Zip archives > Make self-extracting archive (.exe) (Windows): turns the `.7z` under the cursor into a program that unpacks it without 7-Zip; needs the `7z.sfx` module from 7-Zip or Far ArcLite.
 - **Split archives** – `name.7z.001`, `.002`, ... open like a folder from the first volume through the 7-Zip plugin.
 - **Archive editing** – copying and moving into an open archive, deleting entries, editing a file inside an archive and saving it back with `F2`.
 - **Encrypted archives** – AES ZIP and 7z with encrypted contents or names; the password is asked once per session.

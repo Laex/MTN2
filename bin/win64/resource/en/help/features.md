@@ -44,7 +44,7 @@ A map of the program by task: what to press and where to read more. Keys are for
 
 ### Make it yours
 
-- **Options → Theme...** – colors and frames; **Options → Keymap...** – any key; **Options → Plugins...** – extensions. See [Settings](settings.md) and [Key bindings](keymap.md).
+- **Options → Theme...** – colors and frames; **Options → Keymap...** – any key; **Plugins → Manage plugins...** – extensions. See [Settings](settings.md) and [Key bindings](keymap.md).
 - **Options → Export settings...** – everything in one zip file, to move to another computer. See [Settings files](configfiles.md).
 
 Common tasks, step by step: see [Recipes](recipes.md).

@@ -225,6 +225,7 @@ begin
   FSession.ShowKeyBar := True;
   FSession.ShowStatusLine := True;
   FSession.AltOpensMenu := True;
+  FSession.MenuHighlight := mhActive;
   FSession.ConfirmExit := False;
   FSession.EditorAutoIndent := True;
   FSession.EditorAutoWrap := False;
@@ -428,6 +429,7 @@ begin
   Result.ShowMenuBar := GShowMenuBar;
   Result.FileDrag := GFileDragEnabled;
   Result.AltOpensMenu := GAltOpensMenu;
+  Result.MenuHighlight := GMenuHighlight;
   Result.ConfirmExit := GConfirmExit;
   Result.EditorAutoIndent := GEditorAutoIndent;
   Result.EditorAutoWrap := GEditorAutoWrap;
@@ -464,6 +466,9 @@ begin
   Result.VimKeys := FDualPanel.VimKeys;
   Result.ShellOpenRegistered := FDualPanel.ShellOpenRegistered;
   Result.KeepPanelFocus := FDualPanel.KeepPanelFocus;
+  Result.EmptyClickToLast := FDualPanel.EmptyClickToLast;
+  Result.DescriptionFiles := FDualPanel.DescriptionFiles;
+  Result.FolderMasks := FDualPanel.FolderMasks;
   Result.CtrlEnterKeepFocus := FDualPanel.CtrlEnterKeepFocus;
   Result.StickyQuickSearch := FDualPanel.StickyQuickSearch;
   Result.QuickSearchKeepEmpty := FDualPanel.QuickSearchKeepEmpty;
@@ -497,7 +502,9 @@ begin
   FSession.BriefColumnWidth := ASettings.BriefColumnWidth;
   FSession.EdgeBorders := ASettings.EdgeBorders;
   FSession.AltOpensMenu := ASettings.AltOpensMenu;
+  FSession.MenuHighlight := ASettings.MenuHighlight;
   GAltOpensMenu := ASettings.AltOpensMenu;
+  GMenuHighlight := ASettings.MenuHighlight;
   FSession.ConfirmExit := ASettings.ConfirmExit;
   GConfirmExit := ASettings.ConfirmExit;
   FSession.EditorAutoIndent := ASettings.EditorAutoIndent;
@@ -556,6 +563,9 @@ begin
   FSession.VimKeys := ASettings.VimKeys;
   FSession.ShellOpenRegistered := ASettings.ShellOpenRegistered;
   FSession.KeepPanelFocus := ASettings.KeepPanelFocus;
+  FSession.EmptyClickToLast := ASettings.EmptyClickToLast;
+  FSession.DescriptionFiles := ASettings.DescriptionFiles;
+  FSession.FolderMasks := ASettings.FolderMasks;
   FSession.CtrlEnterKeepFocus := ASettings.CtrlEnterKeepFocus;
   FSession.StickyQuickSearch := ASettings.StickyQuickSearch;
   FSession.QuickSearchKeepEmpty := ASettings.QuickSearchKeepEmpty;
@@ -569,6 +579,9 @@ begin
   FDualPanel.VimKeys := ASettings.VimKeys;
   FDualPanel.ShellOpenRegistered := ASettings.ShellOpenRegistered;
   FDualPanel.KeepPanelFocus := ASettings.KeepPanelFocus;
+  FDualPanel.EmptyClickToLast := ASettings.EmptyClickToLast;
+  FDualPanel.DescriptionFiles := ASettings.DescriptionFiles;
+  FDualPanel.FolderMasks := ASettings.FolderMasks;
   FDualPanel.CtrlEnterKeepFocus := ASettings.CtrlEnterKeepFocus;
   FDualPanel.StickyQuickSearch := ASettings.StickyQuickSearch;
   FDualPanel.QuickSearchKeepEmpty := ASettings.QuickSearchKeepEmpty;
@@ -618,6 +631,9 @@ begin
   FDualPanel.VimKeys := Sess.VimKeys;
   FDualPanel.ShellOpenRegistered := Sess.ShellOpenRegistered;
   FDualPanel.KeepPanelFocus := Sess.KeepPanelFocus;
+  FDualPanel.EmptyClickToLast := Sess.EmptyClickToLast;
+  FDualPanel.DescriptionFiles := Sess.DescriptionFiles;
+  FDualPanel.FolderMasks := Sess.FolderMasks;
   FDualPanel.CtrlEnterKeepFocus := Sess.CtrlEnterKeepFocus;
   FDualPanel.StickyQuickSearch := Sess.StickyQuickSearch;
   FDualPanel.QuickSearchKeepEmpty := Sess.QuickSearchKeepEmpty;
@@ -645,6 +661,7 @@ begin
   if GHostShowsIcons then
     GShowPanelIcons := Sess.ShowPanelIcons;
   ApplyChromeRows(Sess.ShowMenuBar, Sess.ShowKeyBar, Sess.ShowStatusLine);
+  GMenuHighlight := Sess.MenuHighlight;
   GShadowStyle := ShadowStyleFromId(Sess.ShadowStyle);
   GMarkedRowStyle := MarkedRowStyleFromId(Sess.MarkedRows);
   GConsoleSettings.ScrollbackLines := ClampScrollbackLines(Sess.ConsoleScrollback);
@@ -705,6 +722,7 @@ begin
   Sess.SaverId := GSaverId;
   Sess.SaverRandom := GSaverRandom;
   Sess.ShowMenuBar := GShowMenuBar;
+  Sess.MenuHighlight := GMenuHighlight;
   Sess.ShowKeyBar := GShowKeyBar;
   Sess.ShowStatusLine := GShowStatusLine;
   Sess.PassiveCursor := GShowPassiveCursor;
@@ -735,6 +753,9 @@ begin
   Sess.VimKeys := FDualPanel.VimKeys;
   Sess.ShellOpenRegistered := FDualPanel.ShellOpenRegistered;
   Sess.KeepPanelFocus := FDualPanel.KeepPanelFocus;
+  Sess.EmptyClickToLast := FDualPanel.EmptyClickToLast;
+  Sess.DescriptionFiles := FDualPanel.DescriptionFiles;
+  Sess.FolderMasks := FDualPanel.FolderMasks;
   Sess.CtrlEnterKeepFocus := FDualPanel.CtrlEnterKeepFocus;
   Sess.StickyQuickSearch := FDualPanel.StickyQuickSearch;
   Sess.QuickSearchKeepEmpty := FDualPanel.QuickSearchKeepEmpty;

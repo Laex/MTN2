@@ -1239,7 +1239,7 @@ begin
     for A := Succ(Low(TKeymapAction)) to High(TKeymapAction) do
       if (not Listed[A]) and (KeymapShortcutText(ActiveKeymap, A) <> '') and
          (KeymapActionContext(A) in [kcPanels, kcGlobal]) and
-         not (A in [kaTopMenu, kaToggleFullscreen, kaReloadKeymap]) then
+         not (A in [kaTopMenu, kaPluginsMenu, kaToggleFullscreen, kaReloadKeymap]) then
         Missing := Missing + ' ' + KeymapActionDisplayName(A);
     Assert.AreEqual('', Missing, 'every bound panel or global action is listed');
     Assert.IsTrue(IndexOfKey(E, 'key:' + KeymapActionDisplayName(kaPrevTab)) >= 0,

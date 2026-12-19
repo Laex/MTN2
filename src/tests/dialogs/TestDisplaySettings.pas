@@ -113,9 +113,13 @@ begin
   Result.CreateNameMode := cnCursor;
   Result.LineSpacing := True;
   Result.MarkedRows := 'band';
+  Result.EmptyClickToLast := False;
+  Result.DescriptionFiles := 'notes.lst, files.bbs';
+  Result.FolderMasks := 'info.*, read.me';
   Result.PassiveCursor := False;
   Result.ColumnSeparators := True;
   Result.AltOpensMenu := False;
+  Result.MenuHighlight := mhNever;
   Result.ConfirmExit := True;
   Result.CtrlEnterKeepFocus := True;
   Result.ShellOpenRegistered := True;
@@ -176,8 +180,12 @@ begin
     Assert.IsTrue(Loaded.CreateNameMode = cnCursor, 'create name mode saved');
     Assert.IsTrue(Loaded.LineSpacing, 'lineSpacing saved');
     Assert.IsTrue(Loaded.MarkedRows = 'band', 'markedRows saved');
+    Assert.AreEqual('notes.lst, files.bbs', Loaded.DescriptionFiles);
+    Assert.AreEqual('info.*, read.me', Loaded.FolderMasks);
+    Assert.IsFalse(Loaded.EmptyClickToLast, 'emptyClickToLast saved');
     Assert.IsTrue(not Loaded.PassiveCursor, 'passiveCursor saved');
     Assert.IsTrue(Loaded.ColumnSeparators, 'columnSeparators saved');
+    Assert.IsTrue(Loaded.MenuHighlight = mhNever, 'menu highlight mode saved');
     Assert.IsTrue(not Loaded.AltOpensMenu, 'altOpensMenu saved');
     Assert.IsTrue(Loaded.ConfirmExit, 'confirmExit saved');
     Assert.IsTrue(Loaded.CtrlEnterKeepFocus, 'ctrlEnterKeepFocus saved');
@@ -255,12 +263,16 @@ begin
     Pair := Root.RemovePair('markedRows');
     if Assigned(Pair) then
       Pair.Free;
+    Root.RemovePair('emptyClickToLast').Free;
+    Root.RemovePair('descriptionFiles').Free;
+    Root.RemovePair('folderMasks').Free;
     Pair := Root.RemovePair('passiveCursor');
     if Assigned(Pair) then
       Pair.Free;
     Pair := Root.RemovePair('columnSeparators');
     if Assigned(Pair) then
       Pair.Free;
+    Root.RemovePair('menuHighlight').Free;
     Pair := Root.RemovePair('altOpensMenu');
     if Assigned(Pair) then
       Pair.Free;
@@ -342,8 +354,14 @@ begin
     Assert.IsTrue(Sess.CreateNameMode = cnHistory, 'missing createNameMode uses history');
     Assert.IsTrue(not Sess.LineSpacing, 'missing lineSpacing -> off');
     Assert.IsTrue(Sess.MarkedRows = 'text', 'missing markedRows -> text');
+    Assert.AreEqual(DefaultDisplaySettings.DescriptionFiles, Sess.DescriptionFiles);
+    Assert.AreEqual(DefaultDisplaySettings.FolderMasks, Sess.FolderMasks);
+    Assert.IsTrue(DefaultDisplaySettings.EmptyClickToLast, 'empty click default');
+    Assert.IsTrue(Sess.EmptyClickToLast, 'missing emptyClickToLast defaults to enabled');
     Assert.IsTrue(Sess.PassiveCursor, 'missing passiveCursor -> shown');
     Assert.IsTrue(not Sess.ColumnSeparators, 'missing columnSeparators -> no rules');
+    Assert.IsTrue(DefaultDisplaySettings.MenuHighlight = mhActive);
+    Assert.IsTrue(Sess.MenuHighlight = mhActive, 'missing mode highlights the active menu');
     Assert.IsTrue(Sess.AltOpensMenu, 'missing altOpensMenu -> a bare Alt opens the menu');
     Assert.IsFalse(Sess.ConfirmExit, 'missing confirmExit -> exit without a question');
     Assert.IsFalse(Sess.CtrlEnterKeepFocus,

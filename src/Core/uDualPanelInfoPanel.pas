@@ -1,8 +1,6 @@
 unit uDualPanelInfoPanel;
 
-{ FAR/NDN Ctrl+L information panel (host/disk/memory). Extracted from
-  TDualPanelWindow.DrawPanelInfoContent - the host only supplies path and
-  directory totals. }
+{ Ctrl+L information panel with space for an embedded folder description. }
 
 interface
 
@@ -10,10 +8,12 @@ uses
   System.SysUtils, System.Math, System.UITypes,
   uTerminalTypes, uThemeTypes, uDriveInfo;
 
-procedure DrawPanelInfoContent(const ABuffer: TTerminalGrid;
+/// <summary>Returns the top frame row for the embedded viewer, or the
+/// bottom of the panel when there is no description.</summary>
+function DrawPanelInfoContent(const ABuffer: TTerminalGrid;
   const ATheme: IThemeRenderer; const ABounds: TRectI;
   AFrame, ABodyBg: TAlphaColor; const APath: string;
-  ABytes: Int64; AFiles, AFolders: Integer);
+  ABytes: Int64; AFiles, AFolders: Integer; const ADescription: string = ''): Integer;
 
 /// <summary>A bar AWidth cells wide: APercent of it filled (full blocks),
 /// the rest medium shade.</summary>
@@ -44,10 +44,10 @@ begin
   Result := StringOfChar(cBarFull, Full) + StringOfChar(cBarEmpty, AWidth - Full);
 end;
 
-procedure DrawPanelInfoContent(const ABuffer: TTerminalGrid;
+function DrawPanelInfoContent(const ABuffer: TTerminalGrid;
   const ATheme: IThemeRenderer; const ABounds: TRectI;
   AFrame, ABodyBg: TAlphaColor; const APath: string;
-  ABytes: Int64; AFiles, AFolders: Integer);
+  ABytes: Int64; AFiles, AFolders: Integer; const ADescription: string): Integer;
 var
   Path, Serial, Access, Elevated, DiskTitle: string;
   Info: TDriveInfo;
@@ -152,6 +152,7 @@ var
       Inc(Y);
   end;
 begin
+  Result := ABounds.Bottom;
   Path := APath;
 
   InnerW := Max(ABounds.Width - 2, 10);
@@ -172,6 +173,8 @@ begin
     ValFg := cHeaderFg;
   end;
   FillGridRect(ABuffer, X, Y, ABounds.Right - 1, MaxY, ' ', Fg, ABodyBg);
+  if ADescription <> '' then
+    Dec(MaxY, Min(7, Max(2, ABounds.Height div 4)));
 
   Host := PlatformHostInfo;
   if Host.IsElevated then
@@ -263,8 +266,17 @@ begin
   PutLR(T('ui.info.uptime', 'Uptime:'), T('ui.info.uptimeValue', '%dd %2.2d:%2.2d', [Days, Hours, Mins]));
   PutBlank;
 
-  PutSection(T('ui.info.description', 'Description'));
-  PutCentered(T('ui.info.noDescription', 'Folder description file is absent'), Fg);
+  if ADescription <> '' then
+  begin
+    MaxY := ABounds.Bottom - 1;
+    Result := Y;
+    PutSection(T('ui.info.description', 'Description') + ': ' + ADescription);
+  end
+  else
+  begin
+    PutSection(T('ui.info.description', 'Description'));
+    PutCentered(T('ui.info.noDescription', 'Folder description file is absent'), Fg);
+  end;
 end;
 
 end.

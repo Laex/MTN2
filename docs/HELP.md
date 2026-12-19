@@ -115,9 +115,11 @@ The repository holds three example `keymap.json` files, [`keymap.far.json`, `key
 - **MC:** Alt+. shows hidden files, Ctrl+\ opens the folder list, Alt+Enter inserts the file name into the command line, Alt+A and Alt+Shift+A insert the folder path of the active and the other panel, and Properties moves to Ctrl+Shift+P.
 - **Total Commander:** Alt+F5 and Alt+F9 pack and unpack, Ctrl+A selects all, Ctrl+M renames by rules, Ctrl+P inserts the folder path, Ctrl+Tab and Ctrl+Shift+Tab switch tabs, Alt+Down opens the folder history. The default keymap already follows Norton Commander habits.
 
+**F11** toggles full screen. **Options → Keymap → Global (any window) → Open Plugins menu** has no default shortcut.
+
 ### Reserved keys
 
-Not taken yet and kept for planned features: **Shift+F3** (archive commands), **F11** (the plugin menu), **Ctrl+Alt+Ins** (network UNC paths), **Ctrl+.** (macro recording). An automatic check keeps the built-in keymap from taking them.
+Not taken yet and kept for planned features: **Shift+F3** (archive commands), **Ctrl+Alt+Ins** (network UNC paths), **Ctrl+.** (macro recording). An automatic check keeps the built-in keymap from taking them.
 
 ---
 
@@ -169,7 +171,7 @@ A map of the program by task: what to press and where to read more. Keys are for
 
 ### Make it yours
 
-- **Options → Theme...** – colors and frames; **Options → Keymap...** – any key; **Options → Plugins...** – extensions. See [Settings](#settings) and [Key bindings](#key-bindings).
+- **Options → Theme...** – colors and frames; **Options → Keymap...** – any key; **Plugins → Manage plugins...** – extensions. See [Settings](#settings) and [Key bindings](#key-bindings).
 - **Options → Export settings...** – everything in one zip file, to move to another computer. See [Settings files](#settings-files).
 
 Common tasks, step by step: see [Recipes](#recipes).
@@ -696,7 +698,7 @@ The file is part of **Export settings / Import settings**.
 
 ## Viewing and editing files
 
-**PE viewer** – the `mtn.devtools` plugin displays headers, sections, imports, exports and resources in EXE, DLL and BPL files without executing them. Choose Plugins > PE viewer for the file under the cursor or the open document. The report opens in a new tab. A certificate table does not establish signature validity or publisher trust. Neither is checked.
+**PE viewer** – the `mtn.devtools` plugin displays headers, sections, imports, exports and resources in EXE, DLL and BPL files without executing them. Choose Plugins > Developer tools > PE viewer for the file under the cursor or the open document. The report opens in a new tab. A certificate table does not establish signature validity or publisher trust. Neither is checked.
 
 **F3** – view, **F4** – edit, **F6** – switch viewer ↔ editor without closing the file.
 
@@ -806,6 +808,7 @@ A value is added when the dialog is accepted.
 ## Top menu (F9)
 
 **F9** or **Alt** opens the menu.
+- In **Plugins**, a single command runs directly. Multiple commands appear under the plugin name. Unavailable commands are dimmed. **Right** or **Enter** opens a submenu, **Left** or **Esc** returns one level. The mouse wheel scrolls the open list.
 - Arrows move, **Enter** runs, **Esc** closes.
 - The highlighted (accent) letter of an item runs it at once – in any keyboard layout: with a submenu open the letter is looked up among its items, otherwise among the categories.
 - Item keys are shown to the right of the items. Items unavailable in the current mode are gray. Items that do not apply to the kind of panel are left out: in a plugin list (processes, services, Docker and so on) the Files menu has no attributes, links, archives, Windows context menu or running programs, and Restore from Recycle Bin is shown only in the Recycle Bin. Where a plugin turned off an F-key, its item (View F3 ... Delete F8) stays in place but is gray.
@@ -1021,11 +1024,16 @@ If the theme of the saved session is not found, the program says so and uses the
 - **Marked files:** “Text color” – only the letters change colour, as in Far; “Row background” – a background band across the whole row as well.
 <!--interface-->- **User interface...** – the interface language, notifications, the visibility of the window rows, dragging, the menu on Alt, auto-indent and a few more boxes; everything applies without a restart.
 
-Both items open one **Settings** window. The sections (Font, Text, Display, Window, Panels, Behavior, Keyboard, Editor, Console, Notices) are listed on the left; Up and Down switch them. Typing while the list has focus narrows it to the sections whose name, field captions or field descriptions contain the text, Backspace removes the last letter. Under the fields a short description of the field in focus or under the mouse pointer is shown; both sources can be switched off in the Notices section.
+Both items open one **Settings** window. The sections (Font, Text, Display, Window, Panels, Behavior, Keyboard, Editor, Console, Notices, Descriptions) are listed on the left; Up and Down switch them. Typing while the list has focus narrows it to the sections whose name, field captions or field descriptions contain the text, Backspace removes the last letter. Under the fields a short description of the field in focus or under the mouse pointer is shown; both sources can be switched off in the Notices section.
 
 **What it sets**
+- **Behavior → Menu letters** highlights letters always, only when the menu is active (default), or never. F9 activates the menu. A letter selects a category or a command in the open list, even without highlighting. Alt+letter in a file panel starts quick search.
+- **Descriptions** has two lists for local folders. Separate names with commas. The first matching entry wins. Clearing a field restores its defaults.
+  - **Ctrl+Alt+Z** and the status line use `descript.ion, files.bbs`. Only enter names of files in Descript.ion format (one name and description per line). If none exists, saving creates the first file.
+  - **Ctrl+L** shows the opposite folder's first match for `file_id.diz, read.me, readme.txt, readme.md, read*.*`. The masks accept `*` and `?`. Scroll with the mouse wheel or focus the information panel with Tab and use the arrow keys, Page Up or Page Down. F3 opens the file for viewing, F4 for editing.
 - The **interface language** (English / Русский / Deutsch / 简体中文) and pop-up notifications.
 - The **window title bar, menu bar, F-key bar and status line.** A hidden row goes to the panels.
+- By default, clicking empty space after the last item moves the cursor to that item. Turning this option off on the **Panels** tab lets a click activate the panel without moving the cursor.
 - **Dragging files with the mouse** (can be switched off), the **menu on a single Alt press** (can be switched off), the cursor in the inactive panel, **vertical lines between columns** (Full and custom modes; Brief always has them, off by default) the **editor auto-indent on Enter** (can be switched off) and **filtering the panel while quick searching** (Alt+letter: besides moving the cursor, the files whose names do not begin with the typed text are hidden; the search box stays open after Alt is released and Esc or Enter removes the filter; the option **fuzzy filter** also keeps names that contain the typed letters in order, not necessarily next to each other; the option **keep the filter in other folders** carries it into a folder opened with Enter or a click, and then only Esc removes it; off by default).
 
 **Hidden window rows**
@@ -1074,7 +1082,7 @@ Both items open one **Settings** window. The sections (Font, Text, Display, Wind
   - `size>1G age>90d -R` – big, old and writable: all three must hold (candidates for cleanup).
   - A folder has no size, so a group with a size term never matches folders; a condition with only attributes or age works for folders too. Groups are checked top to bottom and the first match wins, so put the narrow group (`*.log` + `size>100M`) above the general one (`*.log`).
 - **Keymap...** – view and change keys.
-<!--plugins-->- **Plugins...** – installed plugins. Every plugin is on by default.
+<!--plugins-->- **Plugins → Manage plugins...** – installed plugins. Every plugin is on by default.
 
 **Controls**
 - **Space** on a row switches the plugin off or on (`[x]` is on, `[ ]` is off); the choice applies on **OK** and is kept between runs, **Cancel** drops it.
@@ -1272,9 +1280,11 @@ The repository holds three example `keymap.json` files, [`keymap.far.json`, `key
 - **MC:** Alt+. shows hidden files, Ctrl+\ opens the folder list, Alt+Enter inserts the file name into the command line, Alt+A and Alt+Shift+A insert the folder path of the active and the other panel, and Properties moves to Ctrl+Shift+P.
 - **Total Commander:** Alt+F5 and Alt+F9 pack and unpack, Ctrl+A selects all, Ctrl+M renames by rules, Ctrl+P inserts the folder path, Ctrl+Tab and Ctrl+Shift+Tab switch tabs, Alt+Down opens the folder history. The default keymap already follows Norton Commander habits.
 
+**F11** toggles full screen. **Options → Keymap → Global (any window) → Open Plugins menu** has no default shortcut.
+
 ### Reserved keys
 
-Not taken yet and kept for planned features: **Shift+F3** (archive commands), **F11** (the plugin menu), **Ctrl+Alt+Ins** (network UNC paths), **Ctrl+.** (macro recording). An automatic check keeps the built-in keymap from taking them.
+Not taken yet and kept for planned features: **Shift+F3** (archive commands), **Ctrl+Alt+Ins** (network UNC paths), **Ctrl+.** (macro recording). An automatic check keeps the built-in keymap from taking them.
 
 ---
 

@@ -210,7 +210,8 @@ type
     kaShellFindNext, // F3 -- next match (while a search is set)
     kaShellFindPrev, // Shift+F3 -- previous match (while a search is set)
     // Panel Console (kcConsole).
-    kaConsoleSyncDir // Ctrl+Shift+O -- the panel follows the console's folder
+    kaConsoleSyncDir, // Ctrl+Shift+O -- the panel follows the console's folder
+    kaPluginsMenu
   );
 
   TKeyBinding = record
@@ -848,7 +849,7 @@ begin
     kaEditorAlignRight, kaEditorAutoWrap, kaEditorDrawLines:
       Result := kcEditor;
     kaHelp, kaNextTab, kaPrevTab, kaNewTerminal, kaSelectConsoleProfile,
-    kaTopMenu, kaCommandPalette, kaAppQuit, kaAppConsoleToggle, kaZoomReset,
+    kaTopMenu, kaPluginsMenu, kaCommandPalette, kaAppQuit, kaAppConsoleToggle, kaZoomReset,
     kaReloadKeymap, kaToggleFullscreen, kaToggleMouse:
       Result := kcGlobal;
     kaShellHistory, kaShellSelectAll, kaShellCopyOrInterrupt, kaShellCopy,
@@ -1143,7 +1144,8 @@ const
     'ShellFind',             // kaShellFind
     'ShellFindNext',         // kaShellFindNext
     'ShellFindPrev',         // kaShellFindPrev
-    'ConsoleSyncDir'         // kaConsoleSyncDir
+    'ConsoleSyncDir',        // kaConsoleSyncDir
+    'PluginsMenu'            // kaPluginsMenu
   );
 
 function TryKeymapActionByName(const AName: string; out AAction: TKeymapAction): Boolean;
@@ -1563,6 +1565,7 @@ begin
     kaShellFindNext: Result := 'Next';
     kaShellFindPrev: Result := 'Prev';
     kaTopMenu: Result := 'TopMn';
+    kaPluginsMenu: Result := 'PlgMn';
     kaCommandPalette: Result := 'Palet';
     kaCmdHistory: Result := 'CmdHs';
     kaFolderTree: Result := 'Tree';

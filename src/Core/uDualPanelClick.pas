@@ -107,10 +107,11 @@ function ClassifyPanelClickZone(ALocalRow: Integer; const ABounds: TRectI;
 function HitPanelListIndex(const AListBounds: TRectI; AMode: TPanelColumnMode;
   AScrollOffset, ALocalCol, ALocalRow, ARowCount: Integer;
   out AIndex: Integer): Boolean;
-/// <summary>A click inside the list area that lands on no item (the empty
-/// space after the last one) in a list with ARowCount > 0 items.</summary>
-function HitPanelListEmptyArea(const AListBounds: TRectI; AMode: TPanelColumnMode;
-  AScrollOffset, ALocalCol, ALocalRow, ARowCount: Integer): Boolean;
+/// <summary>True only for a row hit. Empty space can move the cursor
+/// without opening an item. AIndex = -1 leaves the cursor in place.</summary>
+function ResolvePanelListClick(const AListBounds: TRectI; AMode: TPanelColumnMode;
+  AScrollOffset, ALocalCol, ALocalRow, ARowCount: Integer;
+  AEmptyClickToLast: Boolean; out AIndex: Integer): Boolean;
 /// <summary>Inverse of HitPanelListIndex: the cell where list item AIndex
 /// starts, or False when it is scrolled out of view.</summary>
 function PanelListIndexCell(const AListBounds: TRectI; AMode: TPanelColumnMode;
@@ -213,16 +214,16 @@ begin
     AIndex := -1;
 end;
 
-function HitPanelListEmptyArea(const AListBounds: TRectI; AMode: TPanelColumnMode;
-  AScrollOffset, ALocalCol, ALocalRow, ARowCount: Integer): Boolean;
-var
-  Idx: Integer;
+function ResolvePanelListClick(const AListBounds: TRectI; AMode: TPanelColumnMode;
+  AScrollOffset, ALocalCol, ALocalRow, ARowCount: Integer;
+  AEmptyClickToLast: Boolean; out AIndex: Integer): Boolean;
 begin
-  Result := (ARowCount > 0) and
+  Result := HitPanelListIndex(AListBounds, AMode, AScrollOffset, ALocalCol,
+    ALocalRow, ARowCount, AIndex);
+  if not Result and AEmptyClickToLast and (ARowCount > 0) and
     (ALocalRow >= AListBounds.Top) and (ALocalRow <= AListBounds.Bottom) and
-    (ALocalCol >= AListBounds.Left) and (ALocalCol <= AListBounds.Right) and
-    not HitPanelListIndex(AListBounds, AMode, AScrollOffset, ALocalCol, ALocalRow,
-      ARowCount, Idx);
+    (ALocalCol >= AListBounds.Left) and (ALocalCol <= AListBounds.Right) then
+    AIndex := ARowCount - 1;
 end;
 
 function PanelListIndexCell(const AListBounds: TRectI; AMode: TPanelColumnMode;

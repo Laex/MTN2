@@ -15,7 +15,8 @@
         "Keyboard",
         "Editor",
         "Console",
-        "Notices"
+        "Notices",
+        "Descriptions"
       ],
       "selected": 0,
       "col": 1,
@@ -209,7 +210,7 @@
       "col": 1,
       "row": 9,
       "width": 58,
-      "height": 6,
+      "height": 7,
       "tab": 1
     },
     {
@@ -260,6 +261,18 @@
       "tab": 1
     },
     {
+      "type": "checkbox",
+      "id": "empty_click_to_last",
+      "hint": "When off, clicking empty space activates the panel without moving the cursor.",
+      "text": "Empty space click moves cursor to last item",
+      "checked": true,
+      "col": 3,
+      "row": 14,
+      "width": 53,
+      "height": 1,
+      "tab": 1
+    },
+    {
       "type": "label",
       "text": "Menu, mouse, selection and archives",
       "id": "grp_mouse",
@@ -267,7 +280,7 @@
       "col": 1,
       "row": 3,
       "width": 58,
-      "height": 8,
+      "height": 13,
       "tab": 2
     },
     {
@@ -283,13 +296,35 @@
       "tab": 2
     },
     {
+      "type": "label",
+      "id": "lbl_menu_highlight",
+      "text": "Menu letters",
+      "col": 3,
+      "row": 5,
+      "width": 12,
+      "height": 1,
+      "tab": 2
+    },
+    {
+      "type": "dropdown",
+      "id": "menu_highlight",
+      "hint": "Controls highlighting. The letters still work in an open menu even when hidden.",
+      "items": ["Always", "Only when the menu is active", "Never"],
+      "selected": 1,
+      "col": 16,
+      "row": 5,
+      "width": 40,
+      "height": 1,
+      "tab": 2
+    },
+    {
       "type": "checkbox",
       "id": "file_drag",
       "hint": "Files can be dragged with the mouse, between panels and to other programs.",
       "text": "Dr&ag files with the mouse",
       "checked": true,
       "col": 3,
-      "row": 5,
+      "row": 6,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -300,7 +335,7 @@
       "hint": "Select all marks folders too, not only files.",
       "text": "Select all also &folders",
       "col": 3,
-      "row": 6,
+      "row": 7,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -311,7 +346,7 @@
       "hint": "Space marks the file under the cursor and moves down.",
       "text": "Space se&lects files, then moves down",
       "col": 3,
-      "row": 7,
+      "row": 8,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -322,7 +357,7 @@
       "hint": "Shift+F1 puts the archive in the same panel instead of the other one.",
       "text": "Pack to the sam&e panel (Shift+F1)",
       "col": 3,
-      "row": 8,
+      "row": 9,
       "width": 53,
       "height": 1,
       "tab": 2
@@ -332,7 +367,7 @@
       "id": "lbl_create_name",
       "text": "Initial name",
       "col": 3,
-      "row": 9,
+      "row": 10,
       "width": 12,
       "height": 1,
       "tab": 2
@@ -344,7 +379,7 @@
       "items": ["Last name from history", "Empty field", "Name under cursor", "New folder / new.txt"],
       "selected": 0,
       "col": 16,
-      "row": 9,
+      "row": 10,
       "width": 40,
       "height": 1,
       "tab": 2
@@ -353,11 +388,10 @@
       "type": "label",
       "text": "Drives",
       "id": "grp_drives",
-      "group": true,
-      "col": 1,
+      "col": 3,
       "row": 11,
-      "width": 58,
-      "height": 5,
+      "width": 53,
+      "height": 1,
       "tab": 2
     },
     {
@@ -838,6 +872,80 @@
       "width": 53,
       "height": 1,
       "tab": 6
+    },
+    {
+      "type": "label",
+      "text": "File descriptions (Ctrl+Alt+Z)",
+      "id": "grp_file_desc",
+      "group": true,
+      "col": 1,
+      "row": 3,
+      "width": 58,
+      "height": 5,
+      "tab": 7
+    },
+    {
+      "type": "label",
+      "text": "File names in priority order, separated by commas",
+      "id": "lbl_file_desc",
+      "col": 3,
+      "row": 4,
+      "width": 54,
+      "height": 1,
+      "tab": 7
+    },
+    {
+      "type": "input",
+      "id": "description_files",
+      "hint": "Only files in Descript.ion format. If none exists, the first name is used.",
+      "value": "",
+      "col": 3,
+      "row": 5,
+      "width": 54,
+      "height": 1,
+      "tab": 7
+    },
+    {
+      "type": "label",
+      "text": "Folder description (Ctrl+L)",
+      "id": "grp_folder_desc",
+      "group": true,
+      "col": 1,
+      "row": 8,
+      "width": 58,
+      "height": 5,
+      "tab": 7
+    },
+    {
+      "type": "label",
+      "text": "Names or masks in priority order, separated by commas",
+      "id": "lbl_folder_desc",
+      "col": 3,
+      "row": 9,
+      "width": 54,
+      "height": 1,
+      "tab": 7
+    },
+    {
+      "type": "input",
+      "id": "folder_masks",
+      "hint": "The first match opens in the info panel. Tab to focus it, F3 to view, F4 to edit.",
+      "value": "",
+      "col": 3,
+      "row": 10,
+      "width": 54,
+      "height": 1,
+      "tab": 7
+    },
+    {
+      "type": "label",
+      "id": "desc_defaults",
+      "text": "Empty fields restore the defaults.",
+      "col": 3,
+      "row": 14,
+      "width": 54,
+      "height": 1,
+      "tab": 7
     },
     {
       "type": "separator",

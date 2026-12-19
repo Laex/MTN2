@@ -194,6 +194,7 @@ type
 implementation
 
 uses
+  uDescriptIon,
   System.Math, uDialogResources, uColorCoding, uColorPickerControl, uConsoleSettings,
   uShellProfileOptions, uColumnSets, uMaskGroups, uDialogTabs, uKeyChord, uToast;
 
@@ -435,6 +436,7 @@ begin
   DialogSetCheckbox(Result, 'show_key_bar', ACur.ShowKeyBar);
   DialogSetCheckbox(Result, 'show_status_line', ACur.ShowStatusLine);
   DialogSetCheckbox(Result, 'alt_menu', ACur.AltOpensMenu);
+  DialogSetDropDownSelected(Result, 'menu_highlight', Ord(ACur.MenuHighlight));
   DialogSetCheckbox(Result, 'confirm_exit', ACur.ConfirmExit);
   DialogSetCheckbox(Result, 'file_drag', ACur.FileDrag);
   DialogSetDropDownSelected(Result, 'create_name', Ord(ACur.CreateNameMode));
@@ -446,6 +448,9 @@ begin
   DialogSetCheckbox(Result, 'vim_keys', ACur.VimKeys);
   DialogSetCheckbox(Result, 'shell_open_registered', ACur.ShellOpenRegistered);
   DialogSetCheckbox(Result, 'keep_panel_focus', ACur.KeepPanelFocus);
+  DialogSetCheckbox(Result, 'empty_click_to_last', ACur.EmptyClickToLast);
+  DialogSetInputValue(Result, 'description_files', ACur.DescriptionFiles);
+  DialogSetInputValue(Result, 'folder_masks', ACur.FolderMasks);
   DialogSetCheckbox(Result, 'ctrl_enter_keep_focus', ACur.CtrlEnterKeepFocus);
   DialogSetCheckbox(Result, 'sticky_quick_search', ACur.StickyQuickSearch);
   DialogSetCheckbox(Result, 'quick_search_keep_empty', ACur.QuickSearchKeepEmpty);
@@ -1091,6 +1096,9 @@ begin
   Disp.ShowKeyBar := FDialog.GetCheckbox('show_key_bar');
   Disp.ShowStatusLine := FDialog.GetCheckbox('show_status_line');
   Disp.AltOpensMenu := FDialog.GetCheckbox('alt_menu');
+  I := FDialog.GetListSelectedIndex('menu_highlight');
+  if (I >= Ord(Low(TMenuHighlight))) and (I <= Ord(High(TMenuHighlight))) then
+    Disp.MenuHighlight := TMenuHighlight(I);
   Disp.ConfirmExit := FDialog.GetCheckbox('confirm_exit');
   Disp.FileDrag := FDialog.GetCheckbox('file_drag');
   I := FDialog.GetListSelectedIndex('create_name');
@@ -1104,6 +1112,9 @@ begin
   Disp.VimKeys := FDialog.GetCheckbox('vim_keys');
   Disp.ShellOpenRegistered := FDialog.GetCheckbox('shell_open_registered');
   Disp.KeepPanelFocus := FDialog.GetCheckbox('keep_panel_focus');
+  Disp.EmptyClickToLast := FDialog.GetCheckbox('empty_click_to_last');
+  Disp.DescriptionFiles := DescriptionList(FDialog.GetInputValue('description_files'), False);
+  Disp.FolderMasks := DescriptionList(FDialog.GetInputValue('folder_masks'), True);
   Disp.CtrlEnterKeepFocus := FDialog.GetCheckbox('ctrl_enter_keep_focus');
   Disp.StickyQuickSearch := FDialog.GetCheckbox('sticky_quick_search');
   Disp.QuickSearchKeepEmpty := FDialog.GetCheckbox('quick_search_keep_empty');

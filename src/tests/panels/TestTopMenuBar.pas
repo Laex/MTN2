@@ -1,4 +1,4 @@
-unit TestTopMenuBar;
+﻿unit TestTopMenuBar;
 
 { Tests for StringToTopMenuAction (uTopMenuBar.pas), which is RTTI-driven
   (GetEnumValue + an exact-case GetEnumName round-trip). This test exercises
@@ -22,6 +22,8 @@ type
     [Test] procedure TestCurrentItemFollowsTheOpenSubmenu;
     [Test] procedure TestItemLettersActOnlyInTheOpenSubmenu;
     [Test] procedure TestMenuLettersAreUniquePerDropdown;
+    [Test] procedure MenuHighlightFollowsActivation;
+    [Test] procedure MenuLettersWorkAcrossEnglishAndRussianLayouts;
     [Test] procedure TestHomeEndPageKeysMoveInsideTheMenu;
     [Test] procedure TestReleaseOutsideAnItemRunsNothing;
     [Test] procedure TestAnItemRunsOnReleaseNotOnPress;
@@ -31,6 +33,8 @@ type
     [Test] procedure SubmenuLayoutColorsAndScrollMarks;
     [Test] procedure PluginMenuInsertAndGroupGates;
     [Test] procedure PluginAndMenuJsonItemBuilders;
+    [Test] procedure NestedMenuKeysReturnToParentAndRunLeaves;
+    [Test] procedure NestedMenuMouseTracksTheDrawnRows;
     [Test] procedure NarrowBarDropsTheOuterSpaces;
   end;
 
@@ -43,7 +47,7 @@ uses
   uThemeTypes,
   uThemeDrawing,
   uDualPanelTypes,
-  uDualPanelOverlays,
+  uDualPanelOverlays, uDisplaySettings, uStrings,
   uThemeRegistry,
   uTopMenuBar;
 
@@ -409,6 +413,230 @@ begin
       end;
     Assert.AreEqual(1, Hot, 'one highlighted cell in the item row');
     Assert.AreEqual('C', string(Grid[2][HotX].CharValue), 'it is the letter in the "(&C)" marker');
+  finally
+    C.Free;
+  end;
+end;
+
+procedure TTestTopMenuBar.MenuHighlightFollowsActivation;
+var
+  C: TTopMenuController;
+  Grid: TTerminalGrid;
+  Saved, Mode: TMenuHighlight;
+
+  function HasAccent(ARow: Integer): Boolean;
+  var
+    X: Integer;
+  begin
+    for X := 0 to High(Grid[ARow]) do
+      if Grid[ARow][X].FgColor = cMenuHotKeyFg then
+        Exit(True);
+    Result := False;
+  end;
+
+begin
+  Saved := GMenuHighlight;
+  C := TTopMenuController.Create(CreateThemeByName('NDN'), nil, nil);
+  try
+    AllocTerminalGrid(Grid, 120, 35);
+    for Mode := Low(TMenuHighlight) to High(TMenuHighlight) do
+    begin
+      GMenuHighlight := Mode;
+      C.DrawTopBar(Grid, 120);
+      Assert.IsTrue(HasAccent(0) = (Mode = mhAlways), 'idle bar');
+      C.ActivateMenu(1, False);
+      C.DrawTopBar(Grid, 120);
+      Assert.IsTrue(HasAccent(0) = (Mode <> mhNever), 'active bar');
+      C.ActivateMenu(1, True);
+      C.DrawSubmenu(Grid, 120);
+      Assert.IsTrue(HasAccent(2) = (Mode <> mhNever), 'open dropdown');
+      C.DeactivateMenu;
+      C.DrawTopBar(Grid, 120);
+      Assert.IsTrue(HasAccent(0) = (Mode = mhAlways), 'after closing');
+    end;
+  finally
+    C.Free;
+    GMenuHighlight := Saved;
+  end;
+end;
+
+procedure TTestTopMenuBar.MenuLettersWorkAcrossEnglishAndRussianLayouts;
+var
+  C: TTopMenuController;
+  SavedLocale, MenuJson: string;
+  Saved, Mode: TMenuHighlight;
+
+  procedure Press(Ch: Char);
+  var
+    Key: Word;
+  begin
+    Key := 0;
+    Assert.IsTrue(C.HandleInput(Key, [], Ch));
+  end;
+
+  procedure OpenCategory(Ch: Char; const Title: string);
+  begin
+    C.ActivateMenu(1, False);
+    Press(Ch);
+    Assert.IsTrue(C.SubmenuOpen, 'category key ' + Ch);
+    Assert.AreEqual(Title, C.CategoryTitle(C.CategoryIndex));
+  end;
+
+  procedure CopyItem(CategoryKey, ItemKey: Char; const Title: string);
+  begin
+    GExecutedCount := 0;
+    OpenCategory(CategoryKey, Title);
+    Press(ItemKey);
+    Assert.AreEqual(1, GExecutedCount, 'item key ' + ItemKey);
+    Assert.IsTrue(GExecutedAction = tmaFileCopy, 'Copy wins over the Commands category');
+  end;
+
+begin
+  MenuJson := TFile.ReadAllText('../../config/menu.json', TEncoding.UTF8);
+  SavedLocale := CurrentLocale;
+  Saved := GMenuHighlight;
+  C := MakeController;
+  try
+    for Mode := Low(TMenuHighlight) to High(TMenuHighlight) do
+    begin
+      GMenuHighlight := Mode;
+      SetLocale('en');
+      Assert.IsTrue(C.LoadMenuFromJson(MenuJson));
+      CopyItem('f', 'c', 'Files');
+      CopyItem('а', 'с', 'Files');
+      SetLocale('ru');
+      Assert.IsTrue(C.LoadMenuFromJson(MenuJson));
+      C.SetPluginMenuItems(nil);
+      CopyItem('ф', 'к', 'Файлы');
+      CopyItem('a', 'r', 'Файлы');
+      OpenCategory('п', 'Правка');
+      OpenCategory('g', 'Правка');
+      OpenCategory('г', 'Плагины');
+      OpenCategory('u', 'Плагины');
+    end;
+  finally
+    C.Free;
+    GMenuHighlight := Saved;
+    SetLocale(SavedLocale);
+  end;
+end;
+
+procedure TTestTopMenuBar.NestedMenuKeysReturnToParentAndRunLeaves;
+const
+  MenuJson = '{"categories":[{"title":"Test","items":[' +
+    '{"caption":"Tools","hotChar":"T","items":[' +
+    '{"caption":"Local","hotChar":"L","items":[' +
+    '{"caption":"Copy","hotChar":"C","action":"tmaFileCopy"}]},' +
+    '{"caption":"Move","action":"tmaFileMove"}]}]}]}';
+var
+  C: TTopMenuController;
+  Item: TSubmenuItem;
+  Listed: string;
+
+  procedure Press(Key: Word; Ch: Char = #0);
+  begin
+    Assert.IsTrue(C.HandleInput(Key, [], Ch));
+  end;
+
+begin
+  C := MakeController;
+  try
+    Assert.IsTrue(C.LoadMenuFromJson(MenuJson));
+    C.ActivateMenu(0, True);
+    Listed := '';
+    C.ListItems(procedure(Title: string; Leaf: TSubmenuItem)
+      begin
+        Listed := Listed + Title + '/' + Leaf.Caption + '|';
+      end);
+    Assert.AreEqual('Test / Tools / Local/Copy|Test / Tools/Move|', Listed);
+    Press(0, 't');
+    Press(vkRight);
+    Assert.IsTrue(C.CurrentItem(Item) and (Item.Action = tmaFileCopy));
+    Press(vkEscape);
+    Assert.IsTrue(C.CurrentItem(Item) and (Item.Caption = 'Local'));
+    Press(vkLeft);
+    Assert.IsTrue(C.CurrentItem(Item) and (Item.Caption = 'Tools'));
+    Assert.AreEqual(0, GExecutedCount);
+    Press(vkReturn);
+    Press(0, 'l');
+    Press(0, 'c');
+    Assert.AreEqual(1, GExecutedCount);
+    Assert.IsTrue((GExecutedAction = tmaFileCopy) and not C.Active);
+  finally
+    C.Free;
+  end;
+end;
+
+procedure TTestTopMenuBar.NestedMenuMouseTracksTheDrawnRows;
+const
+  W = 52;
+  H = 9;
+var
+  C: TTopMenuController;
+  Grid: TTerminalGrid;
+  Commands: TArray<TPluginMenuItemDesc>;
+  I, X, Y, ParentX, ParentY, Ran: Integer;
+
+  procedure Locate(const Caption: string);
+  var
+    Row, Col: Integer;
+    Text: string;
+  begin
+    ClearTerminalGrid(Grid, TAlphaColors.White, TAlphaColors.Black, ' ');
+    C.DrawTopBar(Grid, W);
+    C.DrawSubmenu(Grid, W);
+    for Row := 1 to H - 2 do
+    begin
+      Text := '';
+      for Col := 0 to W - 1 do
+        Text := Text + Grid[Row][Col].CharValue;
+      X := Pos(Caption, Text) - 1;
+      Y := Row;
+      if X >= 0 then
+        Exit;
+    end;
+    Assert.Fail('Missing menu caption: ' + Caption);
+  end;
+
+begin
+  C := TTopMenuController.Create(CreateThemeByName('NDN'), nil, nil);
+  try
+    AllocTerminalGrid(Grid, W, H);
+    Assert.IsTrue(C.LoadMenuFromJson('{"categories":[{"title":"Wide category on the left","items":[]},' +
+      '{"title":"Options","items":[]}]}'));
+    Ran := 0;
+    SetLength(Commands, 12);
+    for I := 0 to High(Commands) do
+    begin
+      Commands[I].PluginId := 'demo';
+      Commands[I].PluginTitle := 'Tools';
+      Commands[I].Caption := 'Entry' + IntToStr(I);
+      Commands[I].Priority := I;
+    end;
+    Commands[11].OnClick := procedure begin Inc(Ran); end;
+    C.SetPluginMenuItems(Commands);
+    C.OpenPluginsMenu;
+    Locate('Tools');
+    ParentX := X;
+    ParentY := Y;
+    Assert.IsTrue(C.HandleMouseMove(X, Y));
+    Locate('Entry0');
+    Assert.IsTrue(X < ParentX, 'open left when the right edge is close');
+    Assert.IsFalse(C.HandleMouseMove(ParentX, ParentY));
+    Assert.IsTrue(C.HandleMouseWheel(-120));
+    Assert.AreEqual(3, C.SubmenuIndex);
+    Assert.IsTrue(C.HandleClick(ParentX, ParentY));
+    Assert.IsTrue(C.HandleMouseUp(ParentX, ParentY));
+    Assert.AreEqual(0, Ran);
+    Locate('Entry0');
+    for I := 1 to 4 do
+      Assert.IsTrue(C.HandleMouseWheel(-120));
+    Locate('Entry11');
+    Assert.IsTrue(C.HandleClick(X, Y));
+    Assert.AreEqual(0, Ran, 'press selects');
+    Assert.IsTrue(C.HandleMouseUp(X, Y));
+    Assert.AreEqual(1, Ran, 'release executes');
+    Assert.IsFalse(C.Active);
   finally
     C.Free;
   end;

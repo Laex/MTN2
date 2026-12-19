@@ -114,9 +114,11 @@ Im Repository liegen zwei Beispiel-`keymap.json`, [`keymap.far.json` und `keymap
 - **Far:** Esc in den Panels leert die Befehlszeile und öffnet die Konsole nicht (sie bleibt auf Strg+O).
 - **MC:** Alt+. zeigt versteckte Dateien, Strg+\ öffnet die Ordnerliste, Alt+Enter fügt den Dateinamen in die Befehlszeile ein, Alt+A und Alt+Umschalt+A fügen den Ordnerpfad des aktiven und des anderen Panels ein, die Eigenschaften wandern auf Strg+Umschalt+P.
 
+**F11** schaltet den Vollbildmodus um. Unter **Optionen → Tastenbelegung → Global (jedes Fenster) → Plugin-Menü öffnen** lässt sich eine Taste zuweisen. Standardmäßig ist keine belegt.
+
 ### Reservierte Tasten
 
-Noch nicht belegt und für geplante Funktionen reserviert: **Shift+F3** (Archivbefehle), **F11** (das Plugin-Menü), **Ctrl+Alt+Ins** (Netzwerk-UNC-Pfade), **Ctrl+.** (Makroaufzeichnung). Eine automatische Prüfung verhindert, dass die eingebaute Tastenbelegung sie belegt.
+Noch nicht belegt und für geplante Funktionen reserviert: **Shift+F3** (Archivbefehle), **Ctrl+Alt+Ins** (Netzwerk-UNC-Pfade), **Ctrl+.** (Makroaufzeichnung). Eine automatische Prüfung verhindert, dass die eingebaute Tastenbelegung sie belegt.
 
 ---
 
@@ -168,7 +170,7 @@ Eine Landkarte des Programms nach Aufgaben: was man drückt und wo man mehr lies
 
 ### Nach eigenem Geschmack einrichten
 
-- **Optionen → Farbschema...** – Farben und Rahmen; **Optionen → Tastenbelegung...** – jede Taste; **Optionen → Plugins...** – Erweiterungen. Siehe [Einstellungen](#einstellungen) und [Tastenbelegung](#tastenbelegung).
+- **Optionen → Farbschema...** – Farben und Rahmen; **Optionen → Tastenbelegung...** – jede Taste; **Plugins → Plugins verwalten...** – Erweiterungen. Siehe [Einstellungen](#einstellungen) und [Tastenbelegung](#tastenbelegung).
 - **Optionen → Einstellungen exportieren...** – alles in einer Zip-Datei, zum Mitnehmen auf einen anderen Rechner. Siehe [Einstellungsdateien](#einstellungsdateien).
 
 Häufige Aufgaben Schritt für Schritt: siehe [Rezepte](#rezepte).
@@ -792,6 +794,7 @@ Ein Wert wird hinzugefügt, wenn der Dialog bestätigt wird.
 ## Hauptmenü (F9)
 
 **F9** oder **Alt** öffnet das Menü.
+- Unter **Plugins** ist ein einzelner Befehl direkt erreichbar. Mehrere Befehle stehen im Untermenü des Plugins. Nicht verfügbare Befehle sind grau. **Rechts** oder **Enter** öffnet das Untermenü, **Links** oder **Esc** geht eine Ebene zurück. Das Mausrad scrollt durch die Liste.
 - Pfeile bewegen, **Enter** führt aus, **Esc** schließt.
 - Der hervorgehobene (Akzent-)Buchstabe eines Eintrags führt ihn sofort aus – in jeder Tastaturbelegung: bei offenem Untermenü wird der Buchstabe unter dessen Einträgen gesucht, sonst unter den Kategorien.
 - Die Tasten der Einträge stehen rechts neben den Einträgen. Im aktuellen Modus nicht verfügbare Einträge sind grau.
@@ -1008,8 +1011,13 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
 <!--interface-->- **Oberfläche...** – die Oberflächensprache, Hinweise, die Sichtbarkeit der Fensterzeilen, Ziehen, das Menü bei Alt, den automatischen Einzug und einige weitere Kontrollfelder; alles wirkt ohne Neustart.
 
 **Was festgelegt wird**
+- **Verhalten → Menükürzel** hebt Buchstaben immer, nur bei aktivem Menü (Standard) oder nie hervor. Nach F9 öffnen die Buchstaben auch ohne Hervorhebung ein Menü oder wählen einen Befehl. Alt+Buchstabe startet die Schnellsuche im Panel.
+- **Beschreibungen** enthält zwei Listen für lokale Ordner. Kommas trennen die Einträge. Der erste Treffer zählt. Leere Felder stellen die Standardwerte wieder her.
+  - **Ctrl+Alt+Z** und die Statuszeile verwenden `descript.ion, files.bbs`. Nur Dateinamen im Format Descript.ion angeben. Fehlen alle Dateien, wird beim Speichern die erste angelegt.
+  - **Ctrl+L** zeigt die erste passende Datei im gegenüberliegenden Ordner aus `file_id.diz, read.me, readme.txt, readme.md, read*.*`. Masken erlauben `*` und `?`. Das Mausrad scrollt. Nach Tab zum Infopanel scrollen auch die Pfeiltasten und Bild auf/ab. F3 öffnet die Datei zum Lesen, F4 zum Bearbeiten.
 - Die **Oberflächensprache** (English / Русский / Deutsch / 简体中文) und Popup-Hinweise.
 - Die **Titelleiste, Menüleiste, F-Tastenleiste und Statuszeile.** Eine ausgeblendete Zeile geht an die Panels.
+- Ein Klick auf die freie Fläche hinter dem letzten Eintrag setzt den Cursor standardmäßig auf diesen Eintrag. Ist diese Option auf der Registerkarte **Panels** ausgeschaltet, aktiviert der Klick das Panel und der Cursor bleibt an seiner Position.
 - **Dateien mit der Maus ziehen** (abschaltbar), das **Menü bei einzelnem Alt** (abschaltbar), den Cursor im inaktiven Panel und den **automatischen Einzug im Editor bei Enter** (abschaltbar).
 
 **Ausgeblendete Fensterzeilen**
@@ -1058,7 +1066,7 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
   - `size>1G age>90d -R` – groß, alt und beschreibbar: alle drei Bedingungen müssen zutreffen (Kandidaten zum Aufräumen).
   - Ein Ordner hat keine Größe, daher trifft eine Gruppe mit Größenterm nie auf Ordner zu; Bedingungen nur mit Attributen oder Alter gelten auch für Ordner. Die Gruppen werden von oben nach unten geprüft, die erste passende gewinnt: die engere Gruppe (`*.log` + `size>100M`) gehört über die allgemeine (`*.log`).
 - **Tastenbelegung...** – Tasten ansehen und ändern.
-<!--plugins-->- **Plugins...** – installierte Plugins. Standardmäßig sind alle Plugins eingeschaltet.
+<!--plugins-->- **Plugins → Plugins verwalten...** – installierte Plugins. Standardmäßig sind alle Plugins eingeschaltet.
 
 **Bedienung**
 - **Leertaste** auf einer Zeile schaltet das Plugin aus oder ein (`[x]` ist ein, `[ ]` ist aus); die Wahl gilt mit **OK** und bleibt zwischen den Starts erhalten, **Abbrechen** verwirft sie.
@@ -1253,9 +1261,11 @@ Im Repository liegen zwei Beispiel-`keymap.json`, [`keymap.far.json` und `keymap
 - **Far:** Esc in den Panels leert die Befehlszeile und öffnet die Konsole nicht (sie bleibt auf Strg+O).
 - **MC:** Alt+. zeigt versteckte Dateien, Strg+\ öffnet die Ordnerliste, Alt+Enter fügt den Dateinamen in die Befehlszeile ein, Alt+A und Alt+Umschalt+A fügen den Ordnerpfad des aktiven und des anderen Panels ein, die Eigenschaften wandern auf Strg+Umschalt+P.
 
+**F11** schaltet den Vollbildmodus um. Unter **Optionen → Tastenbelegung → Global (jedes Fenster) → Plugin-Menü öffnen** lässt sich eine Taste zuweisen. Standardmäßig ist keine belegt.
+
 ### Reservierte Tasten
 
-Noch nicht belegt und für geplante Funktionen reserviert: **Shift+F3** (Archivbefehle), **F11** (das Plugin-Menü), **Ctrl+Alt+Ins** (Netzwerk-UNC-Pfade), **Ctrl+.** (Makroaufzeichnung). Eine automatische Prüfung verhindert, dass die eingebaute Tastenbelegung sie belegt.
+Noch nicht belegt und für geplante Funktionen reserviert: **Shift+F3** (Archivbefehle), **Ctrl+Alt+Ins** (Netzwerk-UNC-Pfade), **Ctrl+.** (Makroaufzeichnung). Eine automatische Prüfung verhindert, dass die eingebaute Tastenbelegung sie belegt.
 
 ---
 

@@ -44,7 +44,7 @@ Eine Landkarte des Programms nach Aufgaben: was man drückt und wo man mehr lies
 
 ### Nach eigenem Geschmack einrichten
 
-- **Optionen → Farbschema...** – Farben und Rahmen; **Optionen → Tastenbelegung...** – jede Taste; **Optionen → Plugins...** – Erweiterungen. Siehe [Einstellungen](settings.md) und [Tastenbelegung](keymap.md).
+- **Optionen → Farbschema...** – Farben und Rahmen; **Optionen → Tastenbelegung...** – jede Taste; **Plugins → Plugins verwalten...** – Erweiterungen. Siehe [Einstellungen](settings.md) und [Tastenbelegung](keymap.md).
 - **Optionen → Einstellungen exportieren...** – alles in einer Zip-Datei, zum Mitnehmen auf einen anderen Rechner. Siehe [Einstellungsdateien](configfiles.md).
 
 Häufige Aufgaben Schritt für Schritt: siehe [Rezepte](recipes.md).

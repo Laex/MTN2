@@ -229,10 +229,10 @@ end;
 
 procedure TestInterfaceDialog;
 const
-  cChecks: array[0..14] of string = ('show_title_bar', 'show_menu_bar', 'show_key_bar',
+  cChecks: array[0..15] of string = ('show_title_bar', 'show_menu_bar', 'show_key_bar',
     'show_status_line', 'notifications', 'key_hints', 'alt_menu', 'file_drag',
     'select_folders', 'pack_same_panel', 'editor_autoindent', 'exact_sizes', 'dir_slash',
-    'confirm_exit', 'ctrl_enter_keep_focus');
+    'confirm_exit', 'ctrl_enter_keep_focus', 'empty_click_to_last');
 var
   LDecl: TDialogDeclaration;
   I, K: Integer;
@@ -246,6 +246,20 @@ begin
     Assert.IsTrue(I >= 0, cChecks[K] + ' checkbox not found');
     Assert.IsTrue(LDecl.Controls[I].Kind = dckCheckbox, cChecks[K] + ' is not checkbox');
   end;
+  I := FindControlById(LDecl, 'tabs');
+  Assert.IsTrue((I >= 0) and (Length(LDecl.Controls[I].Items) >= 8));
+  Assert.AreEqual('Descriptions', LDecl.Controls[I].Items[7]);
+  I := FindControlById(LDecl, 'menu_highlight');
+  Assert.IsTrue((I >= 0) and (LDecl.Controls[I].Kind = dckDropDown));
+  Assert.AreEqual(3, LDecl.Controls[I].TabPage);
+  Assert.AreEqual<Integer>(3, Length(LDecl.Controls[I].Items));
+  Assert.AreEqual(1, LDecl.Controls[I].SelectedIndex);
+  I := FindControlById(LDecl, 'description_files');
+  Assert.IsTrue((I >= 0) and (LDecl.Controls[I].Kind = dckInput));
+  Assert.AreEqual(8, LDecl.Controls[I].TabPage);
+  I := FindControlById(LDecl, 'folder_masks');
+  Assert.IsTrue((I >= 0) and (LDecl.Controls[I].Kind = dckInput));
+  Assert.AreEqual(8, LDecl.Controls[I].TabPage);
   I := FindControlById(LDecl, 'reset_hints');
   Assert.IsTrue(I >= 0, 'reset hints button not found');
   Assert.IsTrue(LDecl.Controls[I].Kind = dckButton, 'reset_hints is not a button');

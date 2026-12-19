@@ -40,7 +40,7 @@ type
 implementation
 
 uses
-  System.SysUtils, uDialogTypes, uDialogResources, uDialogTabs, uSettingsPages, uDialogJson, uDialogJsonSerialize,
+  System.SysUtils, System.StrUtils, uDialogTypes, uDialogResources, uDialogTabs, uSettingsPages, uDialogJson, uDialogJsonSerialize,
   System.UITypes, uTerminalTypes, uThemeTypes, uDialogHost, uThemeRegistry;
 
 function Merge(out APages: TSettingsPages): TDialogDeclaration;
@@ -68,15 +68,15 @@ var
   Strip: Integer;
 begin
   Decl := Merge(Pages);
-  Assert.AreEqual<Integer>(10, Length(Pages.Captions),
-    'Font, Text, Display, Window, Panels, Behavior, Keyboard, Editor, Console, Notices');
+  Assert.AreEqual<Integer>(11, Length(Pages.Captions),
+    'Font, Text, Display, Window, Panels, Behavior, Keyboard, Editor, Console, Notices, Descriptions');
   Assert.AreEqual('Font', Pages.Captions[0], 'first');
-  Assert.AreEqual('Notices', Pages.Captions[9], 'last');
-  Assert.AreEqual<Integer>(10, Pages.Pages[9], 'pages count on');
+  Assert.AreEqual('Descriptions', Pages.Captions[10], 'last');
+  Assert.AreEqual<Integer>(11, Pages.Pages[10], 'pages count on');
   Strip := DialogTabStripIndex(Decl.Controls);
   Assert.IsTrue(Strip >= 0, 'strip');
   Assert.IsTrue(Decl.Controls[Strip].Vertical, 'vertical strip');
-  Assert.AreEqual<Integer>(10, Length(Decl.Controls[Strip].Items), 'strip captions');
+  Assert.AreEqual<Integer>(11, Length(Decl.Controls[Strip].Items), 'strip captions');
   Assert.AreEqual<Integer>(4, Decl.Controls[IndexOfId(Decl, 'show_title_bar')].TabPage,
     'the Window page of Interface comes after the three of Display');
 end;
@@ -331,7 +331,7 @@ begin
   SavedFocus := GHintsOnFocus;
   SavedHover := GHintsOnHover;
   Decl := Merge(Pages);
-  Decl.Controls[DialogTabStripIndex(Decl.Controls)].SelectedIndex := Length(Pages.Captions) - 1;
+  Decl.Controls[DialogTabStripIndex(Decl.Controls)].SelectedIndex := IndexStr('Notices', Pages.Captions);
   Host := TDialogHost.Create(CreateThemeByName('NDN'));
   try
     Host.Open(Decl, NoopCommand);
@@ -393,9 +393,9 @@ var
 begin
   Decl := Merge(Pages);
   Assert.IsTrue(SettingsSectionsMatching(Decl, Pages, '', Found), 'matches');
-  Assert.AreEqual<Integer>(10, Length(Found.Captions), 'all sections');
+  Assert.AreEqual<Integer>(11, Length(Found.Captions), 'all sections');
   Assert.IsTrue(SettingsSectionsMatching(Decl, Pages, '  ', Found), 'blanks are no query');
-  Assert.AreEqual<Integer>(10, Length(Found.Captions), 'all sections for blanks');
+  Assert.AreEqual<Integer>(11, Length(Found.Captions), 'all sections for blanks');
 end;
 
 procedure TTestSettingsPages.TestQueryMatchesSectionCaption;
@@ -588,16 +588,16 @@ var
 begin
   Host := OpenOnScreen(14, Decl, Grid);
   try
-    Assert.IsTrue(Pos(' Notices', ScreenText(Grid)) = 0, 'last section starts out of view');
+    Assert.IsTrue(Pos(' Descriptions', ScreenText(Grid)) = 0, 'last section starts out of view');
     // A field of the last section brings its section into the list.
-    Host.FocusControlById('hints_focus');
+    Host.FocusControlById('folder_masks');
     Host.Draw(Grid, 80, 14);
-    Assert.IsTrue(Pos(' Notices', ScreenText(Grid)) > 0, 'selected section listed');
+    Assert.IsTrue(Pos(' Descriptions', ScreenText(Grid)) > 0, 'selected section listed');
     // A click picks the section drawn on the clicked row: the one above the last.
     Strip := BoundsOf(Host, Decl, cSettingsStripId);
     Assert.IsTrue(Host.HandleClick(Strip.Left + 1, Strip.Bottom - 1, []), 'click taken');
     Host.Draw(Grid, 80, 14);
-    Assert.IsTrue(IsShown(BoundsOf(Host, Decl, 'scrollback')), 'Console section shown');
+    Assert.IsTrue(IsShown(BoundsOf(Host, Decl, 'notifications')), 'Notices section shown');
   finally
     Host.Free;
   end;

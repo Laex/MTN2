@@ -33,9 +33,13 @@ const
   cDisplayMaxZoom = 3.0;
   cEditorTabDefault = 8;
 
+type
+  TMenuHighlight = (mhAlways, mhActive, mhNever);
+
 var
   /// <summary>A bare press of Alt opens the menu bar when it is released.</summary>
   GAltOpensMenu: Boolean = True;
+  GMenuHighlight: TMenuHighlight = mhActive;
   /// <summary>Quitting (F10, Exit, the window close button) asks first.</summary>
   GConfirmExit: Boolean = False;
   /// <summary>Enter in the editor starts the new line with the indent of the line it
@@ -116,6 +120,7 @@ type
     /// <summary>Pressing and releasing Alt on its own opens the menu bar
     /// (uDisplaySettings.GAltOpensMenu).</summary>
     AltOpensMenu: Boolean;
+    MenuHighlight: TMenuHighlight;
     /// <summary>uDisplaySettings.GConfirmExit.</summary>
     ConfirmExit: Boolean;
     /// <summary>uDisplaySettings.GEditorAutoIndent.</summary>
@@ -196,6 +201,8 @@ type
     /// <summary>Typing on a file panel leaves the focus there; the command line
     /// takes it only on Ctrl+Down or a click.</summary>
     KeepPanelFocus: Boolean;
+    EmptyClickToLast: Boolean;
+    DescriptionFiles, FolderMasks: string;
     /// <summary>Ctrl+Enter (and the full path variant) puts the item into the
     /// command line while the focus stays on the file panel.</summary>
     CtrlEnterKeepFocus: Boolean;
@@ -278,6 +285,7 @@ function DisplayMarkedRowItems: TArray<string>;
 implementation
 
 uses
+  uDescriptIon,
   System.Math, System.Classes, System.IOUtils, System.Generics.Collections,
   uPlatformFonts, uStrings, uScreenSaver;
 
@@ -455,6 +463,7 @@ begin
   Result.FileDrag := True;
   Result.CreateNameMode := cnHistory;
   Result.AltOpensMenu := True;
+  Result.MenuHighlight := mhActive;
   Result.ConfirmExit := False;
   Result.EditorAutoIndent := True;
   Result.EditorAutoWrap := False;
@@ -493,6 +502,9 @@ begin
   Result.VimKeys := False;
   Result.ShellOpenRegistered := False;
   Result.KeepPanelFocus := False;
+  Result.EmptyClickToLast := True;
+  Result.DescriptionFiles := cDescriptionFiles;
+  Result.FolderMasks := cFolderMasks;
   Result.CtrlEnterKeepFocus := False;
   Result.StickyQuickSearch := False;
   Result.QuickSearchKeepEmpty := False;

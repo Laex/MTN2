@@ -331,7 +331,7 @@ function ShouldOfferTopMenu(AWorkspaceKind: TWorkspaceKind;
 
 type
   /// <summary>What the host does with a key before an open top menu sees it.</summary>
-  TTopMenuKeyKind = (tmkSkip, tmkClose, tmkOpen, tmkPalette, tmkForward);
+  TTopMenuKeyKind = (tmkSkip, tmkClose, tmkOpen, tmkPlugins, tmkPalette, tmkForward);
 
   TTopMenuKeyOffer = record
     Kind: TTopMenuKeyKind;
@@ -1278,6 +1278,12 @@ begin
   if AMenuActive and (AChordAction = kaTopMenu) then
   begin
     Result.Kind := tmkClose;
+    Exit;
+  end;
+  if (not AMenuActive and (AGlobalAct = kaPluginsMenu)) or
+     (AMenuActive and (AChordAction = kaPluginsMenu)) then
+  begin
+    Result.Kind := tmkPlugins;
     Exit;
   end;
   if not AMenuActive and (AGlobalAct = kaTopMenu) then

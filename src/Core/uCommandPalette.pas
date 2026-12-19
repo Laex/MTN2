@@ -290,7 +290,7 @@ begin
     kcPanels:
       Result := True;
     kcGlobal:
-      Result := not (AAction in [kaTopMenu, kaToggleFullscreen, kaReloadKeymap]);
+      Result := not (AAction in [kaTopMenu, kaPluginsMenu, kaToggleFullscreen, kaReloadKeymap]);
   else
     Result := False;
   end;

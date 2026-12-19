@@ -24,9 +24,13 @@ If the theme of the saved session is not found, the program says so and uses the
 - **Marked files:** “Text color” – only the letters change colour, as in Far; “Row background” – a background band across the whole row as well.
 <!--interface-->- **User interface...** – the interface language, notifications, the visibility of the window rows, dragging, the menu on Alt, auto-indent and a few more boxes; everything applies without a restart.
 
-Both items open one **Settings** window. The sections (Font, Text, Display, Window, Panels, Behavior, Keyboard, Editor, Console, Notices) are listed on the left; Up and Down switch them. Typing while the list has focus narrows it to the sections whose name, field captions or field descriptions contain the text, Backspace removes the last letter. Under the fields a short description of the field in focus or under the mouse pointer is shown; both sources can be switched off in the Notices section.
+Both items open one **Settings** window. The sections (Font, Text, Display, Window, Panels, Behavior, Keyboard, Editor, Console, Notices, Descriptions) are listed on the left; Up and Down switch them. Typing while the list has focus narrows it to the sections whose name, field captions or field descriptions contain the text, Backspace removes the last letter. Under the fields a short description of the field in focus or under the mouse pointer is shown; both sources can be switched off in the Notices section.
 
 **What it sets**
+- **Behavior → Menu letters** highlights letters always, only when the menu is active (default), or never. F9 activates the menu. A letter selects a category or a command in the open list, even without highlighting. Alt+letter in a file panel starts quick search.
+- **Descriptions** has two lists for local folders. Separate names with commas. The first matching entry wins. Clearing a field restores its defaults.
+  - **Ctrl+Alt+Z** and the status line use `descript.ion, files.bbs`. Only enter names of files in Descript.ion format (one name and description per line). If none exists, saving creates the first file.
+  - **Ctrl+L** shows the opposite folder's first match for `file_id.diz, read.me, readme.txt, readme.md, read*.*`. The masks accept `*` and `?`. Scroll with the mouse wheel or focus the information panel with Tab and use the arrow keys, Page Up or Page Down. F3 opens the file for viewing, F4 for editing.
 - The **interface language** (English / Русский / Deutsch / 简体中文) and pop-up notifications.
 - The **window title bar, menu bar, F-key bar and status line.** A hidden row goes to the panels.
 - **Dragging files with the mouse** (can be switched off), the **menu on a single Alt press** (can be switched off), the cursor in the inactive panel, **vertical lines between columns** (Full and custom modes; Brief always has them, off by default) the **editor auto-indent on Enter** (can be switched off) and **filtering the panel while quick searching** (Alt+letter: besides moving the cursor, the files whose names do not begin with the typed text are hidden; the search box stays open after Alt is released and Esc or Enter removes the filter; the option **fuzzy filter** also keeps names that contain the typed letters in order, not necessarily next to each other; the option **keep the filter in other folders** carries it into a folder opened with Enter or a click, and then only Esc removes it; off by default).
@@ -77,7 +81,7 @@ Both items open one **Settings** window. The sections (Font, Text, Display, Wind
   - `size>1G age>90d -R` – big, old and writable: all three must hold (candidates for cleanup).
   - A folder has no size, so a group with a size term never matches folders; a condition with only attributes or age works for folders too. Groups are checked top to bottom and the first match wins, so put the narrow group (`*.log` + `size>100M`) above the general one (`*.log`).
 - **Keymap...** – view and change keys.
-<!--plugins-->- **Plugins...** – installed plugins. Every plugin is on by default.
+<!--plugins-->- **Plugins → Manage plugins...** – installed plugins. Every plugin is on by default.
 
 **Controls**
 - **Space** on a row switches the plugin off or on (`[x]` is on, `[ ]` is off); the choice applies on **OK** and is kept between runs, **Cancel** drops it.

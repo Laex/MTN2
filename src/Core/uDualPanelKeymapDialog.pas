@@ -298,7 +298,8 @@ const
     'Find in output',
     'Next match',
     'Previous match',
-    'Panel to the console folder'
+    'Panel to the console folder',
+    'Open Plugins menu'
   );
 
   /// <summary>Order of the groups in the list.</summary>

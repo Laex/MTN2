@@ -1,7 +1,7 @@
 library DescribePlugin;
 
 { Native MTN2 plugin: Files > Describe (Ctrl+Alt+Z) stores a one-line description
-  of the selected items, or of the item under the cursor, in the Descript.ion
+  of the selected items, or of the item under the cursor, in the description
   file of the folder (the Far and Total Commander format). The panels read the
   same file for the status line. Local folders only. }
 
@@ -18,7 +18,7 @@ const
   cDescriptionFieldWidth = 56;
 
 var
-  GDir: string;
+  GDir, GDescriptionFiles: string;
   GNames: TArray<string>;
 
 function StripSlash(const AName: string): string;
@@ -51,11 +51,11 @@ begin
     Text := Trim(Text);
     Ok := True;
     for Name in GNames do
-      Ok := StoreDescription(GDir, Name, Text) and Ok;
+      Ok := StoreDescription(GDir, Name, Text, GDescriptionFiles) and Ok;
     if Assigned(GHostApi.PanelRefresh) then
       GHostApi.PanelRefresh;
     if not Ok then
-      Notice(Tr('msg.failed', 'Cannot write Descript.ion here'), 1);
+      Notice(Tr('msg.failed', 'Cannot write the description file here'), 1);
   except
     // Never let an exception cross into the host.
   end;
@@ -109,16 +109,25 @@ end;
 procedure CmdRun(AUserData: Pointer); cdecl;
 var
   Prompt, Value: string;
+  Info: TJSONValue;
   Map: TDictionary<string, string>;
 begin
   try
     if not CollectNames then
       Exit;
+    GDescriptionFiles := cDescriptionFiles;
+    Info := TJSONObject.ParseJSONValue(HostText(GHostApi.PanelInfo));
+    try
+      if (Info is TJSONObject) and Info.TryGetValue<string>('descriptionFiles', Value) then
+        GDescriptionFiles := DescriptionList(Value, False);
+    finally
+      Info.Free;
+    end;
     Value := '';
     if Length(GNames) = 1 then
     begin
       Prompt := GNames[0].Replace(#13#10, ' ').Replace(#13, ' ').Replace(#10, ' ');
-      Map := LoadDescriptions(GDir);
+      Map := LoadDescriptions(GDir, GDescriptionFiles);
       try
         if not Map.TryGetValue(GNames[0], Value) then
           Value := '';

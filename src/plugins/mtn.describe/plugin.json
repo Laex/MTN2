@@ -11,8 +11,8 @@
     {"id": "describe.run", "parent": "Files", "caption": {"en": "Describe...", "ru": "Описание..."}, "priority": 55, "when": {"panel": "disk"}}
   ],
   "description": {
-    "en": "Stores a description of the selected files in Descript.ion next to them (the Far and Total Commander format). The panels show the description of the file under the cursor in the status line.",
-    "ru": "Сохраняет описание выбранных файлов в Descript.ion рядом с ними (формат Far и Total Commander). Панели показывают описание файла под курсором в строке состояния."
+    "en": "Stores a description of the selected files in the first matching description file in their folder (the Far and Total Commander format). The panels show the description of the file under the cursor in the status line.",
+    "ru": "Сохраняет описание выбранных файлов в первом подходящем файле описаний в той же папке (формат Far и Total Commander). Панели показывают описание файла под курсором в строке состояния."
   },
   "author": "MTN2",
   "help": "help.md"

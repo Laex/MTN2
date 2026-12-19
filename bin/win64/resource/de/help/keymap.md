@@ -66,9 +66,11 @@ Im Repository liegen zwei Beispiel-`keymap.json`, [`keymap.far.json` und `keymap
 - **Far:** Esc in den Panels leert die Befehlszeile und öffnet die Konsole nicht (sie bleibt auf Strg+O).
 - **MC:** Alt+. zeigt versteckte Dateien, Strg+\ öffnet die Ordnerliste, Alt+Enter fügt den Dateinamen in die Befehlszeile ein, Alt+A und Alt+Umschalt+A fügen den Ordnerpfad des aktiven und des anderen Panels ein, die Eigenschaften wandern auf Strg+Umschalt+P.
 
+**F11** schaltet den Vollbildmodus um. Unter **Optionen → Tastenbelegung → Global (jedes Fenster) → Plugin-Menü öffnen** lässt sich eine Taste zuweisen. Standardmäßig ist keine belegt.
+
 ### Reservierte Tasten
 
-Noch nicht belegt und für geplante Funktionen reserviert: **Shift+F3** (Archivbefehle), **F11** (das Plugin-Menü), **Ctrl+Alt+Ins** (Netzwerk-UNC-Pfade), **Ctrl+.** (Makroaufzeichnung). Eine automatische Prüfung verhindert, dass die eingebaute Tastenbelegung sie belegt.
+Noch nicht belegt und für geplante Funktionen reserviert: **Shift+F3** (Archivbefehle), **Ctrl+Alt+Ins** (Netzwerk-UNC-Pfade), **Ctrl+.** (Makroaufzeichnung). Eine automatische Prüfung verhindert, dass die eingebaute Tastenbelegung sie belegt.
 
 ---
 

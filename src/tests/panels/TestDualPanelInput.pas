@@ -1535,6 +1535,10 @@ begin
   Assert.IsTrue(Offer.Kind = tmkClose, 'F9 closes an open menu');
   Offer := ClassifyTopMenuKey(True, False, True, False, kaTopMenu, kaTopMenu, [], vkF9, #0);
   Assert.IsTrue(Offer.Kind = tmkOpen, 'F9 opens a closed menu');
+  Offer := ClassifyTopMenuKey(True, False, True, False, kaNone, kaPluginsMenu, [], vkF6, #0);
+  Assert.IsTrue(Offer.Kind = tmkPlugins, 'global shortcut opens Plugins');
+  Offer := ClassifyTopMenuKey(True, False, True, True, kaPluginsMenu, kaNone, [], vkF6, #0);
+  Assert.IsTrue(Offer.Kind = tmkPlugins, 'the shortcut also works in the menu bar');
   Offer := ClassifyTopMenuKey(True, False, True, False, kaNone, kaCommandPalette, [ssShift], vkF9, #0);
   Assert.IsTrue(Offer.Kind = tmkPalette, 'Shift+F9 opens the palette');
 

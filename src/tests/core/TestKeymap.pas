@@ -11,6 +11,7 @@ type
   public
     [Test] procedure Run;
     [Test] procedure TestContexts;
+    [Test] procedure PluginsMenuBindingSurvivesReload;
     [Test] procedure NoChordIsBoundTwiceInOneContext;
     [Test] procedure OverridesHoldOnlyWhatChanged;
     [Test] procedure ReservedChordsStayFree;
@@ -454,6 +455,22 @@ begin
     'Ctrl+Alt+Ins is reserved');
   Assert.IsTrue(MatchActionIn(Profile, [kcPanels, kcGlobal], 190 {vkOemPeriod}, [ssCtrl]) = kaNone,
     'Ctrl+. is reserved');
+end;
+
+procedure TTestKeymap.PluginsMenuBindingSurvivesReload;
+var
+  Profile, Loaded: TKeymapProfile;
+  Overrides: string;
+begin
+  Profile := LoadDefaultKeymapProfile;
+  Assert.AreEqual<Integer>(0, Length(Profile.Bindings[kaPluginsMenu]));
+  AddBinding(Profile, kaPluginsMenu, KeyBinding(vkF6, True, True, True));
+  Overrides := KeymapOverridesToJson(Profile);
+  Assert.IsTrue(Overrides.Contains('"PluginsMenu"'));
+  Loaded := LoadDefaultKeymapProfile;
+  Assert.IsTrue(MergeKeymapJson(Overrides, Loaded));
+  Assert.IsTrue(MatchActionIn(Loaded, [kcGlobal], vkF6, [ssShift, ssCtrl, ssAlt]) = kaPluginsMenu);
+  Assert.IsTrue(MatchActionIn(Loaded, [kcGlobal], vkF11, []) = kaToggleFullscreen);
 end;
 
 { TTestKeymap }

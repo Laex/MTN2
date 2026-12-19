@@ -13,15 +13,16 @@ type
     [Test] procedure PluginsMenuSitsBeforeOptions;
     [Test] procedure MacrosParentGetsItsOwnMenuAfterPlugins;
     [Test] procedure DisabledPluginItemCannotBeRun;
+    [Test] procedure DisabledGroupIsSkippedAndSingleCommandRunsDirectly;
     [Test] procedure OnlyTheGreyedRegistryItemIsDisabled;
     [Test] procedure PluginGroupsFollowThePluginListOrder;
-    [Test] procedure ItemsAreGroupedByPluginWithNamedLines;
+    [Test] procedure MultipleCommandsOpenInPriorityOrder;
     [Test] procedure PluginWithoutNameIsShownById;
     [Test] procedure UnknownParentNameLandsInThePluginsMenu;
     [Test] procedure FilesParentAddsItemsToTheBuiltInMenu;
     [Test] procedure GoParentAddsItemsToTheGoMenu;
     [Test] procedure PluginsMenuIsTranslated;
-    [Test] procedure HiddenItemsKeepThePluginLine;
+    [Test] procedure HiddenItemsLeaveNoEmptyGroups;
     [Test] procedure ItemsFollowThePanelsWhenTheMenuOpens;
     [Test] procedure BuiltInItemsLeftOutTakeTheirEmptyGroupLine;
   end;
@@ -29,7 +30,7 @@ type
 implementation
 
 uses
-  System.SysUtils,
+  System.SysUtils, System.UITypes,
   uStrings, uTopMenuBar, uMenuRegistry, uPluginContext;
 
 const
@@ -93,7 +94,7 @@ begin
     Assert.IsTrue(C.LoadMenuFromJson(cMenuJson));
     C.SetPluginMenuItems(nil);
     Assert.AreEqual('Commands|Plugins|Options|Right|', Titles(C));
-    Assert.AreEqual('Plugins...|', Items(C, 1), 'the plugin manager stays reachable');
+    Assert.AreEqual('Manage plugins...|', Items(C, 1), 'the plugin manager stays reachable');
   finally
     C.Free;
   end;
@@ -125,7 +126,7 @@ begin
     C.SetPluginMenuItems([Desc('a', 'Plugins', 'A1', 10), Desc('m', 'Macros', 'M2', 20),
       Desc('m', 'Macros', 'M1', 10)]);
     Assert.AreEqual('Commands|Plugins|Macros|Options|Right|', Titles(C));
-    Assert.AreEqual('Plugins...|-|A1|', Items(C, 1), 'macro items stay out of the Plugins menu');
+    Assert.AreEqual('Manage plugins...|-|A1|', Items(C, 1), 'macro items stay out of the Plugins menu');
     Assert.AreEqual('M1|M2|', Items(C, 2), 'the Macros menu has no plugin group lines');
     C.SetPluginMenuItems([Desc('m', 'Macros', 'M1', 10), Desc('m', 'Macros', 'X', 100)]);
     Assert.AreEqual('M1|-|X|', Items(C, 2), 'a line sets the menu commands apart from the macros');
@@ -248,7 +249,60 @@ begin
   end;
 end;
 
-procedure TTestPluginMenu.ItemsAreGroupedByPluginWithNamedLines;
+procedure Press(C: TTopMenuController; Key: Word);
+var
+  Ch: Char;
+begin
+  Ch := #0;
+  Assert.IsTrue(C.HandleInput(Key, [], Ch));
+end;
+
+procedure CheckCurrent(C: TTopMenuController; const Caption: string);
+var
+  Item: TSubmenuItem;
+begin
+  Assert.IsTrue(C.CurrentItem(Item), 'a menu item is selected');
+  Assert.AreEqual(Caption, Item.Caption);
+end;
+
+procedure TTestPluginMenu.DisabledGroupIsSkippedAndSingleCommandRunsDirectly;
+var
+  C: TTopMenuController;
+  A, B, Single: TPluginMenuItemDesc;
+  Ran: Integer;
+begin
+  SetLocale('en');
+  C := TTopMenuController.Create(nil, nil, nil);
+  try
+    Assert.IsTrue(C.LoadMenuFromJson(cMenuJson));
+    A := Desc('a', 'Plugins', 'First', 1);
+    A.Disabled := True;
+    B := Desc('a', 'Plugins', 'Second', 2);
+    B.ContextBlocked := True;
+    Single := Desc('b', 'Plugins', 'Run', 1);
+    Ran := 0;
+    Single.OnClick := procedure begin Inc(Ran); end;
+    C.SetPluginMenuItems([A, B, Single]);
+    C.OpenPluginsMenu;
+    Assert.AreEqual('Manage plugins...|-|Plugin a|Run|', Items(C, 1));
+    Press(C, vkDown);
+    CheckCurrent(C, 'Run');
+    Press(C, vkReturn);
+    Assert.AreEqual(1, Ran);
+    Assert.IsFalse(C.Active);
+    Single.ContextBlocked := True;
+    C.SetPluginMenuItems([Single]);
+    C.OpenPluginsMenu;
+    Assert.AreEqual('Manage plugins...|-|Plugin b|', Items(C, 1));
+    Press(C, vkDown);
+    CheckCurrent(C, 'Manage plugins...');
+    Assert.AreEqual(1, Ran);
+  finally
+    C.Free;
+  end;
+end;
+
+procedure TTestPluginMenu.MultipleCommandsOpenInPriorityOrder;
 var
   C: TTopMenuController;
 begin
@@ -259,12 +313,23 @@ begin
     C.SetPluginMenuItems([
       Desc('a', 'Plugins', 'A2', 20), Desc('b', 'Plugins', 'B1', 5),
       Desc('a', 'Plugins', 'A1', 10), Desc('c', 'Plugins', 'C1', 1)]);
-    Assert.AreEqual('Plugins...|-|A1|A2|-|B1|-|C1|', Items(C, 1),
-      'groups follow registration order, priority orders a group');
-    Assert.AreEqual('Plugin a', C.CategorySeparatorTitle(1, 1), 'a line names the plugin that follows');
-    Assert.AreEqual('Plugin b', C.CategorySeparatorTitle(1, 4));
-    Assert.AreEqual('Plugin c', C.CategorySeparatorTitle(1, 6));
-    Assert.AreEqual('', C.CategorySeparatorTitle(1, 2), 'a command row has no line title');
+    Assert.AreEqual('Manage plugins...|-|Plugin a|B1|C1|', Items(C, 1));
+    C.OpenPluginsMenu;
+    Assert.AreEqual(1, C.CategoryIndex);
+    Press(C, vkDown);
+    CheckCurrent(C, 'Plugin a');
+    Press(C, vkRight);
+    CheckCurrent(C, 'A1');
+    Press(C, vkDown);
+    CheckCurrent(C, 'A2');
+    Press(C, vkLeft);
+    CheckCurrent(C, 'Plugin a');
+    Press(C, vkReturn);
+    CheckCurrent(C, 'A1');
+    Press(C, vkEscape);
+    CheckCurrent(C, 'Plugin a');
+    Press(C, vkDown);
+    CheckCurrent(C, 'B1');
   finally
     C.Free;
   end;
@@ -281,8 +346,8 @@ begin
     Assert.IsTrue(C.LoadMenuFromJson(cMenuJson));
     D := Desc('some.id', 'Plugins', 'X', 1);
     D.PluginTitle := '';
-    C.SetPluginMenuItems([D]);
-    Assert.AreEqual('some.id', C.CategorySeparatorTitle(1, 1));
+    C.SetPluginMenuItems([D, Desc('some.id', 'Plugins', 'Y', 2)]);
+    Assert.AreEqual('some.id', C.CategoryItemCaption(1, 2));
   finally
     C.Free;
   end;
@@ -298,7 +363,7 @@ begin
     Assert.IsTrue(C.LoadMenuFromJson(cMenuJson));
     C.SetPluginMenuItems([Desc('a', 'Elsewhere', 'A1', 10)]);
     Assert.AreEqual('', Items(C, 0), 'nothing lands in a category that is not a parent');
-    Assert.AreEqual('Plugins...|-|A1|', Items(C, 1));
+    Assert.AreEqual('Manage plugins...|-|A1|', Items(C, 1));
   finally
     C.Free;
   end;
@@ -314,7 +379,7 @@ begin
     Assert.IsTrue(C.LoadMenuFromJson(cFilesMenuJson));
     C.SetPluginMenuItems([Desc('a', 'Files', 'A1', 10), Desc('b', 'Plugins', 'B1', 10)]);
     Assert.AreEqual('Copy|-|A1|', Items(C, 0), 'set apart by a line, after the built-in items');
-    Assert.AreEqual('Plugins...|-|B1|', Items(C, 1), 'the other plugin item stays in Plugins');
+    Assert.AreEqual('Manage plugins...|-|B1|', Items(C, 1), 'the other plugin item stays in Plugins');
     C.SetPluginMenuItems([Desc('a', 'Files', 'A1', 10)]);
     Assert.AreEqual('Copy|-|A1|', Items(C, 0), 'repeated registration does not add rows');
     C.SetPluginMenuItems(nil);
@@ -356,14 +421,14 @@ begin
     Assert.IsTrue(C.LoadMenuFromJson(cMenuJson));
     C.SetPluginMenuItems([Desc('a', 'Plugins', 'A1', 10)]);
     Assert.AreEqual('Плагины', C.CategoryTitle(1));
-    Assert.AreEqual('Плагины...', C.CategoryItemCaption(1, 0));
+    Assert.AreEqual('Управление плагинами...', C.CategoryItemCaption(1, 0));
   finally
     C.Free;
     SetLocale('en');
   end;
 end;
 
-procedure TTestPluginMenu.HiddenItemsKeepThePluginLine;
+procedure TTestPluginMenu.HiddenItemsLeaveNoEmptyGroups;
 var
   C: TTopMenuController;
   D: TPluginMenuItemDesc;
@@ -375,13 +440,11 @@ begin
     D := Desc('a', 'Plugins', 'A1', 10);
     D.Hidden := True;
     C.SetPluginMenuItems([D, Desc('a', 'Plugins', 'A2', 20), Desc('b', 'Plugins', 'B1', 10)]);
-    Assert.AreEqual('Plugins...|-|A2|-|B1|', Items(C, 1), 'a hidden item is left out');
+    Assert.AreEqual('Manage plugins...|-|A2|B1|', Items(C, 1), 'a hidden item is left out');
     D := Desc('b', 'Plugins', 'B1', 10);
     D.Hidden := True;
     C.SetPluginMenuItems([Desc('a', 'Plugins', 'A1', 10), D]);
-    Assert.AreEqual('Plugins...|-|A1|-|', Items(C, 1),
-      'a plugin with every item hidden keeps the line with its name');
-    Assert.AreEqual('Plugin b', C.CategorySeparatorTitle(1, 3));
+    Assert.AreEqual('Manage plugins...|-|A1|', Items(C, 1));
     D := Desc('a', 'Files', 'F1', 10);
     D.Hidden := True;
     C.SetPluginMenuItems([D]);
@@ -415,16 +478,23 @@ begin
       Ctx.Uri := 'svc:///';
       MenuRegistry.RegisterMenuItem('t.ctx', 'Plugins', 'svc_start', 'Start', procedure begin end);
       MenuRegistry.RegisterMenuItem('t.ctx', 'Plugins', 'always', 'Always', procedure begin end, 200);
-      Assert.AreEqual('Plugins...|-|Start|Always|', Items(C, 1));
+      Assert.AreEqual('Manage plugins...|-|t.ctx|', Items(C, 1));
 
       Ctx.Uri := 'file:///C:/';
-      C.ActivateMenu(1, True);
-      Assert.AreEqual('Plugins...|-|Always|', Items(C, 1), 'opening the menu hides the item outside svc://');
+      C.OpenPluginsMenu;
+      Press(C, vkDown);
+      Press(C, vkReturn);
+      CheckCurrent(C, 'Always');
+      Assert.AreEqual(1, C.SubmenuIndex, 'unavailable Start keeps its position');
+      Press(C, vkUp);
+      CheckCurrent(C, 'Always');
       C.DeactivateMenu;
 
       Ctx.Uri := 'svc:///';
-      C.ActivateMenu(1, True);
-      Assert.AreEqual('Plugins...|-|Start|Always|', Items(C, 1), 'and shows it again in svc://');
+      C.OpenPluginsMenu;
+      Press(C, vkDown);
+      Press(C, vkReturn);
+      CheckCurrent(C, 'Start');
       C.DeactivateMenu;
     finally
       SetPluginContextProvider(nil);

@@ -75,6 +75,7 @@ type
     FileDrag: Boolean;
     CreateNameMode: TCreateNameMode;
     AltOpensMenu: Boolean;
+    MenuHighlight: TMenuHighlight;
     ConfirmExit: Boolean;
     EditorAutoIndent: Boolean;
     EditorAutoWrap: Boolean;
@@ -147,6 +148,8 @@ type
     ShellOpenRegistered: Boolean;
     /// <summary>Typing on a file panel keeps the focus there (see TDisplaySettings).</summary>
     KeepPanelFocus: Boolean;
+    EmptyClickToLast: Boolean;
+    DescriptionFiles, FolderMasks: string;
     /// <summary>Ctrl+Enter keeps the focus on the panel (see TDisplaySettings).</summary>
     CtrlEnterKeepFocus: Boolean;
     /// <summary>Alt quick search stays open after Alt is released (see TDisplaySettings).</summary>
@@ -170,11 +173,23 @@ function SessionIsUsable(const ASession: TMtnSession): Boolean;
 implementation
 
 uses
+  uDescriptIon,
   System.Classes, System.Generics.Collections, System.IOUtils, System.JSON,
   System.Math, uFeatureTips, uConfigLocation, uConsoleSettings, uScreenSaver, uVfsUtils;
 
 const
   cCreateNameIds: array[TCreateNameMode] of string = ('history', 'empty', 'cursor', 'standard');
+  cMenuHighlightIds: array[TMenuHighlight] of string = ('always', 'active', 'never');
+
+function MenuHighlightFromId(const AId: string): TMenuHighlight;
+var
+  Mode: TMenuHighlight;
+begin
+  for Mode := Low(TMenuHighlight) to High(TMenuHighlight) do
+    if SameText(AId, cMenuHighlightIds[Mode]) then
+      Exit(Mode);
+  Result := mhActive;
+end;
 
 function CreateNameModeFromId(const AId: string): TCreateNameMode;
 var
@@ -698,6 +713,7 @@ begin
       Root.AddPair('fileDrag', TJSONBool.Create(ASession.FileDrag));
       Root.AddPair('createNameMode', cCreateNameIds[ASession.CreateNameMode]);
       Root.AddPair('altOpensMenu', TJSONBool.Create(ASession.AltOpensMenu));
+      Root.AddPair('menuHighlight', cMenuHighlightIds[ASession.MenuHighlight]);
       Root.AddPair('confirmExit', TJSONBool.Create(ASession.ConfirmExit));
       Root.AddPair('editorAutoIndent', TJSONBool.Create(ASession.EditorAutoIndent));
       Root.AddPair('editorAutoWrap', TJSONBool.Create(ASession.EditorAutoWrap));
@@ -747,6 +763,9 @@ begin
       Root.AddPair('vimKeys', TJSONBool.Create(ASession.VimKeys));
       Root.AddPair('shellOpenRegistered', TJSONBool.Create(ASession.ShellOpenRegistered));
       Root.AddPair('keepPanelFocus', TJSONBool.Create(ASession.KeepPanelFocus));
+      Root.AddPair('emptyClickToLast', TJSONBool.Create(ASession.EmptyClickToLast));
+      Root.AddPair('descriptionFiles', ASession.DescriptionFiles);
+      Root.AddPair('folderMasks', ASession.FolderMasks);
       Root.AddPair('ctrlEnterKeepFocus', TJSONBool.Create(ASession.CtrlEnterKeepFocus));
       Root.AddPair('stickyQuickSearch', TJSONBool.Create(ASession.StickyQuickSearch));
       Root.AddPair('quickSearchKeepEmpty', TJSONBool.Create(ASession.QuickSearchKeepEmpty));
@@ -814,6 +833,7 @@ begin
   ASession.FileDrag := True;
   ASession.CreateNameMode := cnHistory;
   ASession.AltOpensMenu := True;
+  ASession.MenuHighlight := mhActive;
   ASession.ConfirmExit := False;
   ASession.EditorAutoIndent := True;
   ASession.EditorAutoWrap := False;
@@ -863,6 +883,9 @@ begin
   ASession.VimKeys := False;
   ASession.ShellOpenRegistered := False;
   ASession.KeepPanelFocus := False;
+  ASession.EmptyClickToLast := True;
+  ASession.DescriptionFiles := cDescriptionFiles;
+  ASession.FolderMasks := cFolderMasks;
   ASession.CtrlEnterKeepFocus := False;
   ASession.StickyQuickSearch := False;
   ASession.QuickSearchKeepEmpty := False;
@@ -954,6 +977,7 @@ begin
       ASession.FileDrag := JsonBool(Root, 'fileDrag', True);
       ASession.CreateNameMode := CreateNameModeFromId(JsonStr(Root, 'createNameMode', ''));
       ASession.AltOpensMenu := JsonBool(Root, 'altOpensMenu', True);
+      ASession.MenuHighlight := MenuHighlightFromId(JsonStr(Root, 'menuHighlight', ''));
       ASession.ConfirmExit := JsonBool(Root, 'confirmExit', False);
       ASession.EditorAutoIndent := JsonBool(Root, 'editorAutoIndent', True);
       ASession.EditorAutoWrap := JsonBool(Root, 'editorAutoWrap', False);
@@ -1003,6 +1027,9 @@ begin
       ASession.VimKeys := JsonBool(Root, 'vimKeys', False);
       ASession.ShellOpenRegistered := JsonBool(Root, 'shellOpenRegistered', False);
       ASession.KeepPanelFocus := JsonBool(Root, 'keepPanelFocus', False);
+      ASession.EmptyClickToLast := JsonBool(Root, 'emptyClickToLast', True);
+      ASession.DescriptionFiles := DescriptionList(JsonStr(Root, 'descriptionFiles', ''), False);
+      ASession.FolderMasks := DescriptionList(JsonStr(Root, 'folderMasks', ''), True);
       ASession.CtrlEnterKeepFocus := JsonBool(Root, 'ctrlEnterKeepFocus', False);
       ASession.StickyQuickSearch := JsonBool(Root, 'stickyQuickSearch', False);
       ASession.QuickSearchKeepEmpty := JsonBool(Root, 'quickSearchKeepEmpty', False);

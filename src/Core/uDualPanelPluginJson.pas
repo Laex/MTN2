@@ -28,7 +28,7 @@ function PluginPanelSide(ASide: Integer; AActive: TPanelSide): TPanelSide;
 /// <summary>active/left/right object. A cursor on the parent row or off the
 /// list is omitted; selected is always present.</summary>
 function BuildPluginPanelInfoJson(AActiveLeft: Boolean;
-  const ALeft, ARight: TPluginPanelSideInfo): string;
+  const ALeft, ARight: TPluginPanelSideInfo; const ADescriptionFiles: string = ''): string;
 
 /// <summary>One panel's rows. The cursor value is an index into the returned
 /// rows, so the parent row is not an index.</summary>
@@ -74,7 +74,7 @@ begin
 end;
 
 function BuildPluginPanelInfoJson(AActiveLeft: Boolean;
-  const ALeft, ARight: TPluginPanelSideInfo): string;
+  const ALeft, ARight: TPluginPanelSideInfo; const ADescriptionFiles: string): string;
 var
   Root: TJSONObject;
 begin
@@ -84,6 +84,8 @@ begin
       Root.AddPair('active', 'left')
     else
       Root.AddPair('active', 'right');
+    if ADescriptionFiles <> '' then
+      Root.AddPair('descriptionFiles', ADescriptionFiles);
     WritePluginPanelSide(Root, 'left', ALeft);
     WritePluginPanelSide(Root, 'right', ARight);
     Result := Root.ToJSON;

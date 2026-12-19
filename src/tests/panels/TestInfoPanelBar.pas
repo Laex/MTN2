@@ -15,6 +15,7 @@ type
   TTestInfoPanelBar = class
   public
     [Test] procedure TestBarText;
+    [Test] procedure DescriptionLeavesRoomForPreview;
     [Test] procedure TestPercentOfTotal;
     [Test] procedure TestDriveUsedCells;
     [Test] procedure TestMemoryLoadLine;
@@ -29,6 +30,22 @@ uses
 const
   cFull = #$2588;
   cEmpty = #$2592;
+
+procedure TTestInfoPanelBar.DescriptionLeavesRoomForPreview;
+var
+  Grid: TTerminalGrid;
+  Y, X: Integer;
+  Line: string;
+begin
+  AllocTerminalGrid(Grid, 50, 20);
+  Y := DrawPanelInfoContent(Grid, nil, TRectI.Make(0, 0, 49, 19),
+    TAlphaColors.Silver, TAlphaColors.Navy, 'C:', 0, 0, 0, 'read.1st');
+  Assert.IsTrue((Y > 0) and (Y < 18));
+  Line := '';
+  for X := 0 to 49 do
+    Line := Line + Grid[Y][X].CharValue;
+  Assert.IsTrue(Line.Contains('read.1st'));
+end;
 
 procedure TTestInfoPanelBar.TestBarText;
 begin
