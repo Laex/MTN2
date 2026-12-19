@@ -95,7 +95,7 @@ begin
     Assert.IsTrue(StoreDescription(Dir, 'a.txt', ''), 'an empty description removes the entry');
     Assert.AreEqual('<none>', DescriptionOf(Dir, 'a.txt'));
     Assert.IsTrue(StoreDescription(Dir, 'my file.txt', ''), 'remove the last one');
-    Assert.IsFalse(TFile.Exists(TPath.Combine(Dir, 'Descript.ion')),
+    Assert.IsFalse(TFile.Exists(DescriptionsFilePath(Dir)),
       'the file goes when nothing is left');
   finally
     TDirectory.Delete(Dir, True);
@@ -206,7 +206,9 @@ begin
   try
     // A new file is UTF-8 with a BOM.
     Assert.IsTrue(StoreDescription(Dir, 'u.txt', 'caf' + #$00E9));
-    Path := TPath.Combine(Dir, 'Descript.ion');
+    Path := DescriptionsFilePath(Dir);
+    Assert.AreEqual('descript.ion', TPath.GetFileName(Path),
+      'a new file uses the default name');
     Bytes := TFile.ReadAllBytes(Path);
     Assert.IsTrue((Length(Bytes) > 3) and (Bytes[0] = $EF) and (Bytes[1] = $BB) and (Bytes[2] = $BF),
       'a new file starts with the UTF-8 BOM');
