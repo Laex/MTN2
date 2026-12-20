@@ -40,6 +40,7 @@ type
     [Test] procedure TestKeepConfirmIfDialogStayed;
     [Test] procedure TestOverwriteAskOffersCompare;
     [Test] procedure TestOverwritePathFitsAvailableRows;
+    [Test] procedure TestOverwritePathWrapsAtDirectoryBoundaries;
   end;
 
 implementation
@@ -1062,6 +1063,28 @@ begin
   Assert.IsTrue(Found, 'the overwrite prompt has a compare button');
 end;
 
+procedure TTestDualPanelJobDialogs.TestOverwritePathWrapsAtDirectoryBoundaries;
+  procedure CheckRows(const First, Second: string);
+  var
+    D: TDialogDeclaration;
+    C: TDialogControl;
+    Lines: array[1..2] of string;
+  begin
+    D := BuildOverwriteAskDialog(First + Second, 'new', 'existing', 80, 25);
+    Assert.AreEqual(16, D.Height);
+    for C in D.Controls do
+      if (C.Kind = dckLabel) and (C.Row in [1, 2]) then
+        Lines[C.Row] := Lines[C.Row] + C.Text;
+    Assert.AreEqual(First, Lines[1]);
+    Assert.AreEqual(Second, Lines[2]);
+  end;
+begin
+  CheckRows('C:\' + StringOfChar('a', 42) + '\Project files\', 'report final.txt');
+  CheckRows('sftp://host/' + StringOfChar('b', 42) + '/', 'monthly reports/data.csv');
+  CheckRows('C:\' + StringOfChar('c', 61), 'cccc\report.txt');
+  CheckRows('C:\' + StringOfChar('d', 59) + '\', #$D83D#$DE00 + 'report.txt');
+end;
+
 procedure TTestDualPanelJobDialogs.TestOverwritePathFitsAvailableRows;
   procedure CheckPath(const Path, Name: string; Width, Height, Rows: Integer;
     Shortened: Boolean);
@@ -1110,6 +1133,8 @@ begin
   CheckPath(Dir + Name, Name, 80, 25, 2, False);
   CheckPath(Dir + Name, Name, 80, 17, 1, True);
   CheckPath('sftp://host/' + StringOfChar('b', 200) + '/' + Name, Name, 80, 18, 2, True);
+  Name := StringOfChar('x', 84) + '.txt';
+  CheckPath(Dir + Name, Name, 80, 18, 2, True);
   Name := StringOfChar('x', 60) + '.txt';
   CheckPath(Dir + Name, Name, 80, 17, 1, True);
   Name := StringOfChar(#$4E2D, 33) + '.txt';

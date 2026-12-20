@@ -994,7 +994,32 @@ begin
   DialogSetCheckbox(Result, 'opt_reverse', AReverse);
 end;
 
-// Work backwards to keep the name together whenever it fits on one row.
+// Keep a component intact if it can fit on a fresh line.
+function PathRowEnd(const S: string; AStart, AWidth: Integer): Integer;
+var
+  Chunk: string;
+  Sep, Next, Limit: Integer;
+begin
+  Chunk := Copy(S, AStart, AWidth + 1);
+  Result := AStart + TextFitChars(Chunk, AWidth) - 1;
+  if (Result >= Length(S)) or CharInSet(S[Result + 1], ['\', '/']) then
+    Exit;
+  Sep := LastDelimiter('\/', Copy(S, AStart, Result - AStart + 1));
+  if Sep = 0 then
+    Exit;
+  Next := AStart + Sep;
+  Limit := Next;
+  while (Limit <= Length(S)) and not CharInSet(S[Limit], ['\', '/']) do
+  begin
+    Dec(AWidth, CharDisplayWidth(S[Limit]));
+    if AWidth < 0 then
+      Exit;
+    Inc(Limit);
+  end;
+  Result := Next - 1;
+end;
+
+// Reserve the end of the path when the dialog cannot grow any taller.
 function PathRowStart(const S: string; AEnd, AWidth: Integer): Integer;
 begin
   Result := AEnd + 1;
@@ -1016,6 +1041,7 @@ var
   Starts: TArray<Integer>;
   Box: TDialogControl;
   Prefix: string;
+  CompactRow: Integer;
 
   procedure AddPart(const Text: string; Marked: Boolean);
   var
@@ -1048,35 +1074,59 @@ begin
   W := Max(4, Box.BoxW - Max(0, D.Width + 2 - AreaW));
   SetLength(Starts, 1 + Max(0, AreaH - 2 - D.Height));
   N := 0;
-  Last := Length(Path);
+  FileAt := LastDelimiter('\/', Path) + 1;
+  Last := 0;
   repeat
-    Starts[N] := PathRowStart(Path, Last, W);
-    Last := Starts[N] - 1;
+    Starts[N] := Last + 1;
+    Last := PathRowEnd(Path, Starts[N], W);
     Inc(N);
-  until (Last = 0) or (N = Length(Starts));
+  until (Last = Length(Path)) or (N = Length(Starts));
+
+  CompactRow := -1;
+  if Last < Length(Path) then
+  begin
+    CompactRow := N - 1;
+    Last := Length(Path);
+    while CompactRow > 0 do
+    begin
+      First := PathRowStart(Path, Last, W);
+      if First <= FileAt then
+        Break;
+      Starts[CompactRow] := First;
+      Last := Starts[CompactRow] - 1;
+      Dec(CompactRow);
+    end;
+  end;
 
   Inc(D.Height, N - 1);
   for I := 0 to High(D.Controls) do
     if D.Controls[I].Row > Box.Row then
       Inc(D.Controls[I].Row, N - 1);
-  FileAt := LastDelimiter('\/', Path) + 1;
-  Last := Length(Path);
   for I := 0 to N - 1 do
   begin
     First := Starts[I];
-    Row := Box.Row + N - 1 - I;
+    if I < N - 1 then
+      Last := Starts[I + 1] - 1
+    else
+      Last := Length(Path);
+    Row := Box.Row + I;
     Col := Box.Col;
     Prefix := '';
-    if (I = N - 1) and (First > 1) and (First <> FileAt) then
+    if I = CompactRow then
     begin
-      // Reserve space for the name before choosing how much of the root to keep.
+      // Keep the name in full before allocating space to the directory prefix.
       Head := W - 1 - TextDisplayWidth(Copy(Path, FileAt, Last - FileAt + 1));
-      Prefix := Copy(Path, 1, TextFitChars(Path, Max(0, Min(W div 3, Head)))) + #$2026;
-      First := PathRowStart(Path, Last, W - TextDisplayWidth(Prefix));
+      if Head < 0 then
+        First := PathRowStart(Path, Last, W)
+      else
+      begin
+        Prefix := Copy(Path, First, W);
+        Prefix := Copy(Prefix, 1, TextFitChars(Prefix, Min(W div 3, Head))) + #$2026;
+        First := PathRowStart(Path, Last, W - TextDisplayWidth(Prefix));
+      end;
     end;
     AddPart(Prefix + Copy(Path, First, Min(Last + 1, FileAt) - First), False);
     AddPart(Copy(Path, Max(First, FileAt), Last - Max(First, FileAt) + 1), True);
-    Last := First - 1;
   end;
 end;
 

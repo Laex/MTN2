@@ -6,15 +6,23 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.0.9 – 2026-12-20
+
+### Fixed
+
+- The overwrite dialog fills path lines from left to right and wraps at folder separators. It splits a folder or file name only if the name is wider than a full line ([#138](https://github.com/Laex/MTN2/issues/138)).
+
 ## Dev v0.6.0.8 – 2026-12-20
 
 ### New
 
-- Copy, move and delete dialogs show average speed, elapsed time and estimated time remaining. Time fields stay blank until valid values are available. Moves and deletions use items per second when byte counts are unavailable.
+- Copy, move and delete dialogs show average speed, elapsed time and estimated time remaining. Labels and units stay aligned as the values change.
+- Speed units adjust automatically from B/s to GB/s. Moves without data transfer and deletions to the Recycle Bin show items per second.
+- Times use HH:MM:SS, with hours continuing past 24. The remaining time appears once enough data is available. The dialog hides the estimate during file counting, pauses and cancellation.
 
 ### Fixed
 
-- The overwrite dialog wraps the destination path and highlights the file name. When space is limited, it shortens the path in the middle.
+- The overwrite dialog highlights the file name and grows taller to fit the destination path across multiple lines. If screen space runs out, the dialog shortens the middle of the path to keep the file name in view ([#138](https://github.com/Laex/MTN2/issues/138)).
 - Both file panels and the status bar refresh disk free space after files are copied, moved or deleted.
 - When access is denied inside a folder, **Admin** retries the folder copy or move with administrator rights instead of cancelling the job.
 
