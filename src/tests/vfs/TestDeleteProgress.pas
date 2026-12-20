@@ -88,7 +88,7 @@ end;
 
 type
   TProgressSample = record
-    Done, Total: Int64;
+    Done, Total, DeletedBytes: Int64;
     Name, Path: string;
   end;
 
@@ -131,6 +131,7 @@ begin
         if ATotal < 0 then
           Exit;
         Sample.Done := ADone;
+        Sample.DeletedBytes := AItemDone;
         Sample.Total := ATotal;
         Sample.Name := AName;
         Sample.Path := AItemSrcPath;
@@ -245,6 +246,7 @@ begin
   Ok := RunDelete(Path, vdmPermanent, Samples, Err);
   Assert.IsTrue(Ok, 'delete reports success');
   Assert.IsTrue(Length(Samples) > 0, 'progress callback fired');
+  Assert.AreEqual(Int64(300), Samples[High(Samples)].DeletedBytes);
 
   Monotonic := True;
   for I := 1 to High(Samples) do
@@ -277,6 +279,8 @@ begin
   Ok := RunDelete(FilePath, vdmPermanent, Samples, Err);
   Assert.IsTrue(Ok, 'delete reports success');
   Assert.IsTrue(not TFile.Exists(FilePath), 'the file is gone');
+  Assert.IsTrue(Length(Samples) > 0);
+  Assert.AreEqual(Int64(1), Samples[High(Samples)].DeletedBytes);
   if Length(Samples) > 0 then
     Assert.IsTrue((Samples[High(Samples)].Done = 1) and (Samples[High(Samples)].Total = 1),
       'a single file reports 1 of 1, not some other placeholder total');

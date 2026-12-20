@@ -126,6 +126,11 @@ type
     /// <summary>Seconds since Scanning began; ticks while nothing else
     /// reports, so the dialog shows the job is alive.</summary>
     ScanElapsedSec: Integer;
+    ElapsedMs: Int64;
+    TotalsReady: Boolean;
+    DeletedItemsBase: Int64;
+    DeletedBytesBase: Int64;
+    Recycling: Boolean;
     CurrentDstPath: string;
     Message: string;
     Bounds: TRectI;

@@ -154,6 +154,7 @@ type
     Skipped: string;
     Bytes: string;
     TotalBar: string;
+    Timing: string;
   end;
 
 function BuildJobProgressSnapshot(const AJob: TPanelJobState;
@@ -167,7 +168,7 @@ function ResolveUnpackSource(const AURI: string; out ASourceURI, AName: string):
 implementation
 
 uses
-  System.IOUtils, uDialogTypes, uDialogResources, uStrings, uVfsRegistry;
+  System.IOUtils, uDialogTypes, uDialogResources, uStrings, uVfsRegistry, uCharWidth;
 
 function ResolveUnpackSource(const AURI: string; out ASourceURI, AName: string): Boolean;
 var
@@ -506,6 +507,114 @@ begin
     Result := '';
 end;
 
+const
+  // Four hour digits and two pairs of minutes and seconds fit ten cells.
+  MaxJobSeconds = 10000 * 3600 - 1;
+
+function JobDuration(ASeconds: Int64): string;
+begin
+  if (ASeconds <= 0) or (ASeconds > MaxJobSeconds) then
+    Exit('');
+  Result := Format('%.2d:%.2d:%.2d', [ASeconds div 3600,
+    ASeconds div 60 mod 60, ASeconds mod 60]);
+end;
+
+function JobByteRate(ARate: Double): string;
+var
+  UnitText: string;
+begin
+  if ARate < 1024 then
+    Exit(FormatFloat('0.##', ARate) + ' ' + T('ui.job.rateB', 'B/s'));
+  ARate := ARate / 1024;
+  if ARate < 1024 then
+    UnitText := T('ui.job.rateKB', 'KB/s')
+  else
+  begin
+    ARate := ARate / 1024;
+    if ARate < 1024 then
+      UnitText := T('ui.job.rateMB', 'MB/s')
+    else
+    begin
+      ARate := ARate / 1024;
+      UnitText := T('ui.job.rateGB', 'GB/s');
+    end;
+  end;
+  Result := FormatFloat('0.##', ARate) + ' ' + UnitText;
+end;
+
+function JobTiming(const AJob: TPanelJobState): string;
+const
+  RateWidth = 19;
+  ClockWidth = 10;
+var
+  Rate, Elapsed, Remaining: string;
+  Sep: Integer;
+  Done, Total, Seconds, LeftSec: Double;
+  Known, CountMoves: Boolean;
+begin
+  if not (AJob.Kind in [pjkCopy, pjkMove, pjkDelete]) then
+    Exit('');
+  Rate := '-';
+  Elapsed := JobDuration(AJob.ElapsedMs div 1000);
+  Remaining := '';
+  Seconds := AJob.ElapsedMs / 1000;
+  if (Seconds >= 1) and not AJob.Scanning and not AJob.Paused then
+  begin
+    Known := AJob.TotalsReady or (Length(AJob.Sources) = 1);
+    // A rename reports one step per source, regardless of its byte size.
+    CountMoves := (AJob.Kind = pjkMove) and (AJob.ProgressTotal <= 1) and
+      (AJob.ProgressDone <= 1) and (AJob.BytesDoneBase <= AJob.Index) and
+      (not AJob.TotalsReady or (AJob.BytesTotal > Length(AJob.Sources)));
+    if CountMoves or (AJob.Kind = pjkDelete) then
+    begin
+      if CountMoves or AJob.Recycling then
+      begin
+        // Shell work units describe a fraction of one selected item.
+        Done := AJob.Index;
+        Total := Length(AJob.Sources);
+        if AJob.ProgressTotal > 0 then
+          Done := Done + EnsureRange(AJob.ProgressDone / AJob.ProgressTotal, 0.0, 1.0);
+        Known := True;
+      end
+      else
+      begin
+        Done := AJob.DeletedItemsBase + AJob.ProgressDone;
+        Total := Max(Int64(AJob.FilesTotal), AJob.DeletedItemsBase + AJob.ProgressTotal);
+      end;
+      if not CountMoves and not AJob.Recycling and
+         (AJob.DeletedBytesBase + AJob.FileProgressDone > 0) then
+        Rate := JobByteRate((AJob.DeletedBytesBase + AJob.FileProgressDone) / Seconds)
+      else if Done > 0 then
+        Rate := FormatFloat('0.##', Done / Seconds) + ' ' + T('ui.job.rateItems', 'items/s');
+    end
+    else
+    begin
+      Done := AJob.BytesDoneBase + AJob.ProgressDone;
+      Total := AJob.BytesTotal;
+      if Done > 0 then
+        Rate := JobByteRate(Done / Seconds);
+    end;
+    if Known and (Elapsed <> '') and (Done > 0) and (Total > Done) and
+       (AJob.ProgressDone >= 0) and (AJob.ProgressTotal >= 0) and
+       ((AJob.ProgressTotal = 0) or (AJob.ProgressDone <= AJob.ProgressTotal)) and
+       not AJob.Stopping and not JobCancelRequested(AJob.Cancel) then
+    begin
+      LeftSec := (Total - Done) / Done * Seconds;
+      if (LeftSec > 0) and (LeftSec <= MaxJobSeconds) then
+        Remaining := JobDuration(Ceil(LeftSec));
+    end;
+  end;
+  // Align the unit and reserve display cells for translated labels.
+  Sep := Pos(' ', Rate);
+  if Sep = 0 then
+    Sep := Length(Rate) + 1;
+  Rate := StringOfChar(' ', Max(0, 9 - Sep)) + Rate;
+  Rate := Rate + StringOfChar(' ', Max(0, RateWidth - TextDisplayWidth(Rate)));
+  Result := T('ui.job.timing', 'Speed %s    Elapsed %s    Remaining %s',
+    [Rate, Elapsed.PadRight(ClockWidth),
+     Remaining.PadRight(ClockWidth)]);
+end;
+
 function BuildJobProgressSnapshot(const AJob: TPanelJobState;
   AInnerW: Integer): TJobProgressSnapshot;
 var
@@ -578,6 +687,7 @@ begin
     BytesTot := BytesNow;
   Result.Bytes := JobProgressCountLine(T('ui.job.bytesLabel', 'Bytes:'), BytesNow, BytesTot, InnerW);
   Result.TotalBar := FormatJobProgressBar(InnerW, JobProgressPercent(AJob));
+  Result.Timing := JobTiming(AJob);
 end;
 
 function JobEllipsizeLeft(const AText: string; AMaxLen: Integer): string;

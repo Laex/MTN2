@@ -28,6 +28,7 @@ type
     [Test] procedure TestSkipAllSuppressesFurtherPrompts;
     [Test] procedure TestRetrySucceedsAfterObstructionCleared;
     [Test] procedure TestCancelEndsJobWithoutRollback;
+    [Test] procedure TestAdminRestartsFolderMoveAfterChildError;
   end;
 
 implementation
@@ -72,7 +73,8 @@ type
 
 function RunJobCopy(const ASources: TArray<string>; const ADestDirURI: string;
   const AHandler: TIOErrorAskHandler; out APromptCount: Integer;
-  out ALastHeadline, ALastPath, ALastErrorLine: string): Boolean;
+  out ALastHeadline, ALastPath, ALastErrorLine: string;
+  AKind: TPanelJobKind = pjkCopy): Boolean;
 var
   Jobs: TPanelJobController;
   Done: Boolean;
@@ -110,7 +112,7 @@ begin
     procedure(const AOriginSrc: string; const AKeep: TArray<string>) begin end,
     nil);
   try
-    Jobs.BeginJob(ASources, ADestDirURI, pjkCopy);
+    Jobs.BeginJob(ASources, ADestDirURI, AKind);
     Jobs.ApplyCopyMoveOptions(ADestDirURI, jomOverwrite, False);
     Jobs.ConfirmJob;
 
@@ -357,6 +359,39 @@ end;
 procedure TTestIOErrorAskDialog.TestCancelEndsJobWithoutRollback;
 begin
   TestIOErrorAskDialog.TestCancelEndsJobWithoutRollback;
+end;
+
+procedure TTestIOErrorAskDialog.TestAdminRestartsFolderMoveAfterChildError;
+var
+  Src, Dest, Merged, Locked, Headline, Path, ErrLine: string;
+  Hold: TFileStream;
+  Prompts: Integer;
+  Ok: Boolean;
+begin
+  MakeThreeFileFixture('admin', Src, Dest, Locked);
+  // A nonempty destination forces a merge even on the same volume.
+  Merged := TPath.Combine(Dest, TPath.GetFileName(Src));
+  TDirectory.CreateDirectory(Merged);
+  WriteTextFile(TPath.Combine(Merged, 'keep.txt'), 'keep');
+  Hold := LockExclusive(Locked);
+  try
+    Ok := RunJobCopy([PathToFileUri(Src)], PathToFileUri(Dest),
+      procedure(AJobs: TPanelJobController; const AHeadline, APath, AErrorLine: string)
+      begin
+        // Stand in for the helper with a provider that can read the file.
+        FreeAndNil(Hold);
+        AJobs.SetElevatedVfs(CreateDefaultVfs);
+        AJobs.ResolveIOErrorAsk(jioElevate);
+      end, Prompts, Headline, Path, ErrLine, pjkMove);
+    Assert.AreEqual(1, Prompts);
+    Assert.AreEqual(Locked, Path);
+    Assert.IsTrue(Ok);
+    Assert.IsFalse(TDirectory.Exists(Src));
+    Assert.AreEqual('locked-content', ReadTextFile(TPath.Combine(Merged, 'b_locked.bin')));
+    Assert.AreEqual('keep', ReadTextFile(TPath.Combine(Merged, 'keep.txt')));
+  finally
+    Hold.Free;
+  end;
 end;
 
 initialization

@@ -460,6 +460,7 @@ begin
   Assert.IsTrue(I >= 0, 'bytes label');
   I := FindControlById(LDecl, 'total_bar');
   Assert.IsTrue(I >= 0, 'total_bar label');
+  Assert.IsTrue(FindControlById(LDecl, 'timing') >= 0, 'transfer timing');
   I := FindControlById(LDecl, 'background');
   Assert.IsTrue(I >= 0, 'background button');
   Assert.IsTrue(LDecl.Controls[I].Kind = dckButton, 'background is a button');
@@ -475,6 +476,7 @@ begin
   Assert.IsTrue(I >= 0, 'delete src');
   I := FindControlById(LDecl, 'file_bar');
   Assert.IsTrue(I >= 0, 'delete file_bar');
+  Assert.IsTrue(FindControlById(LDecl, 'timing') >= 0, 'delete timing');
   I := FindControlById(LDecl, 'background');
   Assert.IsTrue(I >= 0, 'delete background');
   Writeln('  jobprogressdelete.json: path + bar + Background/Cancel');

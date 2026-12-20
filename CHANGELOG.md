@@ -6,6 +6,18 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.0.8 – 2026-12-20
+
+### New
+
+- Copy, move and delete dialogs show average speed, elapsed time and estimated time remaining. Time fields stay blank until valid values are available. Moves and deletions use items per second when byte counts are unavailable.
+
+### Fixed
+
+- The overwrite dialog wraps the destination path and highlights the file name. When space is limited, it shortens the path in the middle.
+- Both file panels and the status bar refresh disk free space after files are copied, moved or deleted.
+- When access is denied inside a folder, **Admin** retries the folder copy or move with administrator rights instead of cancelling the job.
+
 ## Dev v0.6.0.6 – 2026-12-19
 
 ### New

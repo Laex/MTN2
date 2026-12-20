@@ -113,7 +113,8 @@ function BuildReplaceAskDialog(const AFind, AReplacement: string; ALineNo: Integ
 function BuildReplaceDialog(const AFind, AReplace: string; AMatchCase: Boolean = False;
   AWholeWord: Boolean = False; ARegex: Boolean = False;
   AReverse: Boolean = False): TDialogDeclaration;
-function BuildOverwriteAskDialog(const APath, ANewLine, AExistingLine: string): TDialogDeclaration;
+function BuildOverwriteAskDialog(const APath, ANewLine, AExistingLine: string;
+  AAreaW: Integer = 80; AAreaH: Integer = 25): TDialogDeclaration;
 function BuildDeleteErrorDialog(const AHeadline, APath, AQuestion, AErrorLine: string;
   AOfferPermanent: Boolean; AOfferElevate: Boolean = False): TDialogDeclaration;
 function BuildIOErrorDialog(const AHeadline, APath, AErrorLine: string;
@@ -306,7 +307,7 @@ uses
   uDialogResources, uFileAttrTypes, uDialogLocaleLayout, uDisplaySettings,
   uConsoleSettings, uStrings, uUpdater, uThemeDrawing, uPluginColumns,
   uTextEncoding, uSearchEngines, uInputLine, uColorPickerControl, uDatePickerControl,
-  uTerminalTypes, uPanelColumns;
+  uTerminalTypes, uPanelColumns, uCharWidth;
 
 // A list resource always draws a row, so an empty source becomes one
 // placeholder row. DialogSetListItems then clamps the index onto the last
@@ -993,11 +994,99 @@ begin
   DialogSetCheckbox(Result, 'opt_reverse', AReverse);
 end;
 
-function BuildOverwriteAskDialog(const APath, ANewLine, AExistingLine: string): TDialogDeclaration;
+// Work backwards to keep the name together whenever it fits on one row.
+function PathRowStart(const S: string; AEnd, AWidth: Integer): Integer;
+begin
+  Result := AEnd + 1;
+  while Result > 1 do
+  begin
+    Dec(AWidth, CharDisplayWidth(S[Result - 1]));
+    if AWidth < 0 then
+      Break;
+    Dec(Result);
+  end;
+  if InsideUtf16Pair(S, Result - 1) then
+    Inc(Result);
+end;
+
+procedure LayoutOverwritePath(var D: TDialogDeclaration; const Path: string;
+  AreaW, AreaH: Integer);
+var
+  P, W, I, N, Last, First, FileAt, Col, Row, Head: Integer;
+  Starts: TArray<Integer>;
+  Box: TDialogControl;
+  Prefix: string;
+
+  procedure AddPart(const Text: string; Marked: Boolean);
+  var
+    C: TDialogControl;
+  begin
+    if Text = '' then
+      Exit;
+    C := WithControlBox(MakeLabel(Text), Col, Row, TextDisplayWidth(Text), 1);
+    C.Marked := Marked;
+    if (Row = Box.Row) and (Col = Box.Col) then
+    begin
+      C.Id := Box.Id;
+      D.Controls[P] := C;
+    end
+    else
+    begin
+      SetLength(D.Controls, Length(D.Controls) + 1);
+      D.Controls[High(D.Controls)] := C;
+    end;
+    Inc(Col, C.BoxW);
+  end;
+
+begin
+  P := 0;
+  while (P < Length(D.Controls)) and (D.Controls[P].Id <> 'path') do
+    Inc(P);
+  if P = Length(D.Controls) then
+    Exit;
+  Box := D.Controls[P];
+  W := Max(4, Box.BoxW - Max(0, D.Width + 2 - AreaW));
+  SetLength(Starts, 1 + Max(0, AreaH - 2 - D.Height));
+  N := 0;
+  Last := Length(Path);
+  repeat
+    Starts[N] := PathRowStart(Path, Last, W);
+    Last := Starts[N] - 1;
+    Inc(N);
+  until (Last = 0) or (N = Length(Starts));
+
+  Inc(D.Height, N - 1);
+  for I := 0 to High(D.Controls) do
+    if D.Controls[I].Row > Box.Row then
+      Inc(D.Controls[I].Row, N - 1);
+  FileAt := LastDelimiter('\/', Path) + 1;
+  Last := Length(Path);
+  for I := 0 to N - 1 do
+  begin
+    First := Starts[I];
+    Row := Box.Row + N - 1 - I;
+    Col := Box.Col;
+    Prefix := '';
+    if (I = N - 1) and (First > 1) and (First <> FileAt) then
+    begin
+      // Reserve space for the name before choosing how much of the root to keep.
+      Head := W - 1 - TextDisplayWidth(Copy(Path, FileAt, Last - FileAt + 1));
+      Prefix := Copy(Path, 1, TextFitChars(Path, Max(0, Min(W div 3, Head)))) + #$2026;
+      First := PathRowStart(Path, Last, W - TextDisplayWidth(Prefix));
+    end;
+    AddPart(Prefix + Copy(Path, First, Min(Last + 1, FileAt) - First), False);
+    AddPart(Copy(Path, Max(First, FileAt), Last - Max(First, FileAt) + 1), True);
+    Last := First - 1;
+  end;
+end;
+
+function BuildOverwriteAskDialog(const APath, ANewLine, AExistingLine: string;
+  AAreaW, AAreaH: Integer): TDialogDeclaration;
 begin
   RequireDialogResource(cResDialogOverwriteAsk, Result);
   Result.IsWarning := True;
   DialogSetLabelText(Result, 'path', APath);
+  LayoutOverwritePath(Result, APath, AAreaW, AAreaH);
   DialogSetLabelText(Result, 'new_line', ANewLine);
   DialogSetLabelText(Result, 'existing_line', AExistingLine);
   DialogSetCheckbox(Result, 'remember', False);

@@ -12,6 +12,12 @@ type
     [Test] procedure TestPredicates;
     [Test] procedure TestConfirmCommand;
     [Test] procedure TestProgressFields;
+    [Test] procedure TransferTimingUsesWholeJob;
+    [Test] procedure TimingColumnsStayFixed;
+    [Test] procedure RenameTimingCountsSelectedItems;
+    [Test] procedure TimingWaitsForProgressAndTotals;
+    [Test] procedure InvalidDurationsLeaveClockColumnsBlank;
+    [Test] procedure DeleteTimingUsesItemsAndShellFractions;
     [Test] procedure TestParallel;
     [Test] procedure TestItemUrisIgnorePanelDirs;
     [Test] procedure TestDeletePreparing;
@@ -138,7 +144,15 @@ begin
   try
     S := FileJob('file:///C:/src/a.txt', 'file:///D:/dst/');
     S.Presentation := jpForeground;
+    S.ElapsedMs := 2000;
+    S.BytesDoneBase := 0;
+    S.ProgressDone := 2048;
+    S.BytesTotal := 8192;
     Snap := BuildJobProgressSnapshot(S, 72);
+    Assert.AreNotEqual('KB/s', T('ui.job.rateKB', 'KB/s'));
+    Assert.AreEqual(T('ui.job.timing', '', [('       1 ' + T('ui.job.rateKB', 'KB/s')).PadRight(19),
+      '00:00:02  ', '00:00:06  ']), Snap.Timing);
+    Assert.IsTrue(Length(Snap.Timing) <= 72);
     Assert.AreNotEqual('Copy', Snap.Title, 'copy title follows the language');
     Assert.AreEqual(T('ui.job.titleCopy', 'Copy'), Snap.Title, 'copy title is the pack text');
     Assert.AreNotEqual('Copying the file', Snap.Verb, 'copy verb follows the language');
@@ -739,6 +753,179 @@ begin
   Assert.IsTrue(QueueActionFromIndex(3) = qaClose, '3 -> close');
   Assert.IsTrue(QueueActionFromIndex(-1) = qaNone, 'negative -> none');
   Assert.IsTrue(QueueActionFromIndex(9) = qaNone, 'out of range -> none');
+end;
+
+procedure TTestDualPanelJobRules.TimingColumnsStayFixed;
+var
+  S: TPanelJobState;
+  Initial, Slow, Fast, LongRun: string;
+begin
+  SetLocale('en');
+  S := Default(TPanelJobState);
+  S.Kind := pjkCopy;
+  S.Sources := ['a'];
+  S.BytesTotal := Int64(1) shl 40;
+  Initial := BuildJobProgressSnapshot(S, 72).Timing;
+  S.ElapsedMs := 1000;
+  S.ProgressDone := 1;
+  Slow := BuildJobProgressSnapshot(S, 72).Timing;
+  S.ProgressDone := 123456789;
+  Fast := BuildJobProgressSnapshot(S, 72).Timing;
+  S.ElapsedMs := 360000000;
+  LongRun := BuildJobProgressSnapshot(S, 72).Timing;
+  Assert.IsTrue(Pos('Elapsed', Initial) > 0);
+  Assert.IsTrue(Pos('Remaining', Initial) > 0);
+  Assert.AreEqual(Pos('Elapsed', Initial), Pos('Elapsed', Slow));
+  Assert.AreEqual(Pos('Elapsed', Slow), Pos('Elapsed', Fast));
+  Assert.AreEqual(Pos('Remaining', Initial), Pos('Remaining', Fast));
+  Assert.AreEqual(Pos('Remaining', Fast), Pos('Remaining', LongRun));
+  Assert.IsTrue(Pos('B/s', Slow) > 0);
+  Assert.AreEqual(Pos('B/s', Slow), Pos('MB/s', Fast));
+  Assert.IsTrue(Length(LongRun) <= 72);
+end;
+
+procedure TTestDualPanelJobRules.TransferTimingUsesWholeJob;
+var
+  S: TPanelJobState;
+  Line: string;
+begin
+  SetLocale('en');
+  S := FileJob('file:///C:/a', 'file:///D:/');
+  S.ElapsedMs := 2000;
+  S.BytesDoneBase := 1024;
+  S.ProgressDone := 1024;
+  S.BytesTotal := 8192;
+  Line := BuildJobProgressSnapshot(S, 72).Timing;
+  Assert.IsTrue(Pos('1 KB/s', Line) > 0, Line);
+  Assert.IsTrue(Pos('00:00:02', Line) > 0, Line);
+  Assert.IsTrue(Pos('00:00:06', Line) > 0, Line);
+  S.Kind := pjkMove;
+  S.BytesDoneBase := 0;
+  S.ProgressDone := 2048 * 1024;
+  Assert.IsTrue(Pos('1 MB/s', BuildJobProgressSnapshot(S, 72).Timing) > 0);
+  S.ProgressDone := Int64(2) shl 30;
+  Assert.IsTrue(Pos('1 GB/s', BuildJobProgressSnapshot(S, 72).Timing) > 0);
+  S.ElapsedMs := 90061000;
+  S.ProgressDone := 90061;
+  Line := BuildJobProgressSnapshot(S, 72).Timing;
+  Assert.IsTrue(Pos('25:01:01', Line) > 0, Line);
+  Assert.IsTrue(Pos('1 B/s', Line) > 0, Line);
+end;
+
+procedure TTestDualPanelJobRules.RenameTimingCountsSelectedItems;
+var
+  S: TPanelJobState;
+  Line: string;
+begin
+  SetLocale('en');
+  S := Default(TPanelJobState);
+  S.Kind := pjkMove;
+  S.Sources := ['a', 'b', 'c', 'd'];
+  S.Index := 2;
+  S.BytesDoneBase := 2;
+  S.BytesTotal := 1000000;
+  S.ProgressTotal := 1;
+  S.TotalsReady := True;
+  S.ElapsedMs := 2000;
+  Line := BuildJobProgressSnapshot(S, 72).Timing;
+  Assert.IsTrue(Pos('1 items/s', Line) > 0, Line);
+  Assert.IsTrue(Pos('00:00:02', Line) > 0, Line);
+  Assert.IsTrue(Line.TrimRight.EndsWith('00:00:02'), Line);
+end;
+
+procedure TTestDualPanelJobRules.TimingWaitsForProgressAndTotals;
+var
+  S: TPanelJobState;
+
+  procedure CheckBlankEstimate;
+  var
+    Line: string;
+  begin
+    Line := BuildJobProgressSnapshot(S, 72).Timing;
+    Assert.IsTrue(Line.TrimRight.EndsWith('Remaining'), Line);
+    Assert.IsTrue(Pos('00:00:03', Line) > 0, Line);
+  end;
+
+begin
+  SetLocale('en');
+  S := Default(TPanelJobState);
+  S.Kind := pjkCopy;
+  S.Sources := ['a', 'b'];
+  S.ElapsedMs := 3000;
+  S.BytesTotal := 100;
+  CheckBlankEstimate;
+  S.ProgressDone := 40;
+  CheckBlankEstimate;
+  S.TotalsReady := True;
+  Assert.IsTrue(Pos('00:00:05', BuildJobProgressSnapshot(S, 72).Timing) > 0);
+  S.Paused := True;
+  CheckBlankEstimate;
+  S.Paused := False;
+  S.Scanning := True;
+  CheckBlankEstimate;
+  S.Scanning := False;
+  S.ProgressTotal := 30;
+  CheckBlankEstimate;
+  S.ProgressTotal := 100;
+  S.Stopping := True;
+  CheckBlankEstimate;
+end;
+
+procedure TTestDualPanelJobRules.InvalidDurationsLeaveClockColumnsBlank;
+var
+  S: TPanelJobState;
+  Line: string;
+  Ms: Int64;
+begin
+  SetLocale('en');
+  S := Default(TPanelJobState);
+  S.Kind := pjkCopy;
+  S.Sources := ['a'];
+  S.ProgressDone := 1;
+  S.BytesTotal := 2;
+  for Ms in TArray<Int64>.Create(-1, 0, 999, Int64(36000000) * 1000, High(Int64)) do
+  begin
+    S.ElapsedMs := Ms;
+    Line := BuildJobProgressSnapshot(S, 72).Timing;
+    Assert.IsTrue(Pos(':', Line) = 0, Line);
+    Assert.IsTrue(Length(Line) <= 72);
+  end;
+  S.ElapsedMs := 1000;
+  S.BytesTotal := 36000000;
+  Line := BuildJobProgressSnapshot(S, 72).Timing;
+  Assert.IsTrue(Line.EndsWith('9999:59:59'), Line);
+  Inc(S.BytesTotal);
+  Line := BuildJobProgressSnapshot(S, 72).Timing;
+  Assert.IsTrue(Line.TrimRight.EndsWith('Remaining'), Line);
+  Assert.IsTrue(Pos('00:00:01', Line) > 0, Line);
+end;
+
+procedure TTestDualPanelJobRules.DeleteTimingUsesItemsAndShellFractions;
+var
+  S: TPanelJobState;
+  Line: string;
+begin
+  SetLocale('en');
+  S := Default(TPanelJobState);
+  S.Kind := pjkDelete;
+  S.Sources := ['a', 'b'];
+  S.ElapsedMs := 5000;
+  S.DeletedItemsBase := 7;
+  S.ProgressDone := 3;
+  S.ProgressTotal := 23;
+  S.TotalsReady := True;
+  Line := BuildJobProgressSnapshot(S, 72).Timing;
+  Assert.IsTrue(Pos('2 items/s', Line) > 0, Line);
+  Assert.IsTrue(Pos('00:00:10', Line) > 0, Line);
+  S.DeletedBytesBase := 4096;
+  S.FileProgressDone := 1024;
+  Assert.IsTrue(Pos('1 KB/s', BuildJobProgressSnapshot(S, 72).Timing) > 0);
+  S.Recycling := True;
+  S.ProgressDone := 50;
+  S.ProgressTotal := 100;
+  Line := BuildJobProgressSnapshot(S, 72).Timing;
+  Assert.IsTrue(Pos('00:00:15', Line) > 0, Line);
+  Assert.IsTrue(Length(Line) <= 72);
 end;
 
 initialization

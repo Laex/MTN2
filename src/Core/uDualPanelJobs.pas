@@ -82,6 +82,7 @@ type
     FLastProgressInvalidateTick: UInt64;
     FProgressInvalidateQueued: Boolean;
     FScanStartTick: UInt64;
+    FJobStartTick: UInt64;
     FScanTickQueued: Boolean;
     FProgressInvalidateDirty: Boolean;
     /// <summary>Full source path of the file the last progress report was
@@ -106,7 +107,7 @@ type
     FWorkerRemembered: Integer;
     FWorkerErrSkipAll: Boolean;
     /// <summary>Set when the administrator button answered a question asked
-    /// from inside a folder delete; the item is redone through the helper when
+    /// during a folder walk; the item is redone through the helper when
     /// the worker reports back.</summary>
     FWorkerElevate: Boolean;
     function MakeConflictResolver: TVfsConflictResolver;
@@ -624,8 +625,6 @@ begin
   end;
   FConflictWait := AWait;
   PromptIOErrorAsk(AError.URI, '', FJob.Index, False, False, AError);
-  // The administrator helper redoes whole items, not one file of a tree.
-  FJob.AskOfferElevate := False;
   if FJob.Phase <> pjpIOErrorAsk then
   begin
     // No dialog to answer the question: stop instead of waiting forever.
@@ -643,6 +642,12 @@ begin
   FJob.Phase := pjpRunning;
   case AAction of
     jioRetry: Wait.Signal(vcaRetry, '');
+    jioElevate:
+      begin
+        // Stop the walk without cancelling the job token shared with the helper.
+        FWorkerElevate := True;
+        Wait.Signal(vcaCancel, '');
+      end;
     jioSkip: Wait.Signal(vcaSkip, '');
     jioSkipAll:
       begin
@@ -1348,8 +1353,16 @@ begin
   end
   else
   begin
-    FJob.FileProgressDone := ADone;
-    FJob.FileProgressTotal := ATotal;
+    if FJob.Kind = pjkDelete then
+    begin
+      FJob.FileProgressDone := AItemDone;
+      FJob.FileProgressTotal := AItemTotal;
+    end
+    else
+    begin
+      FJob.FileProgressDone := ADone;
+      FJob.FileProgressTotal := ATotal;
+    end;
   end;
 
   Need := FJob.BytesDoneBase + FJob.ProgressTotal;
@@ -1364,6 +1377,14 @@ begin
   if Assigned(FJob.Cancel) and FJob.Cancel.IsCancellationRequested then
   begin
     FinishJob(False, TVfsError.Make(vecCancelled, 'Cancelled', ASrcURI));
+    Exit;
+  end;
+  if FWorkerElevate then
+  begin
+    // The dialog names the failed child. Retry the enclosing transfer.
+    FWorkerElevate := False;
+    FUseElevated := True;
+    ExecuteTransfer(ASrcURI, ADstURI, AIndex, AOverwrite, AAppend);
     Exit;
   end;
   if (AError.Code = vecCancelled) then
@@ -1514,6 +1535,7 @@ var
   CountFolders, LinkAsItem: Boolean;
   Life: IJobLife;
   Token: TJobCancelToken;
+  EstimateToken: IJobCancelToken;
 begin
   Life := FLife;
   if Assigned(FOnBeforeExecute) then
@@ -1531,6 +1553,14 @@ begin
   FUseElevated := False;
   FJob.Phase := pjpRunning;
   FWatchTick := PlatformTickCount64;
+  FJobStartTick := FWatchTick;
+  FJob.ElapsedMs := 0;
+  FJob.TotalsReady := False;
+  FJob.DeletedItemsBase := 0;
+  FJob.DeletedBytesBase := 0;
+  FJob.Scanning := False;
+  if FJob.Kind in [pjkCopy, pjkMove, pjkDelete] then
+    ScanTick;
   FJob.Index := 0;
   FJob.BytesDoneBase := 0;
   FJob.FilesDone := 0;
@@ -1552,6 +1582,7 @@ begin
   if FJob.Kind in [pjkCopy, pjkMove, pjkPack, pjkUnpack, pjkDelete] then
   begin
     CapSources := Copy(FJob.Sources);
+    EstimateToken := FJob.Cancel;
     CountFolders := FJob.Kind = pjkDelete;
     LinkAsItem := (FJob.Kind in [pjkCopy, pjkMove]) and not FJob.FollowSymlinks;
     TThread.CreateAnonymousThread(
@@ -1574,8 +1605,10 @@ begin
         TThread.Queue(nil,
           procedure
           begin
-            if not Life.Alive or (FJob.Phase <> pjpRunning) then
+            if not Life.Alive or (FJob.Cancel <> EstimateToken) or
+               (FJob.Phase in [pjpNone, pjpError]) then
               Exit;
+            FJob.TotalsReady := FileCount > 0;
             if not CountFolders and (Total > FJob.BytesTotal) then
               FJob.BytesTotal := Total;
             if FileCount > FJob.FilesTotal then
@@ -1598,9 +1631,7 @@ begin
     end);
 end;
 
-// While the tree is being read the worker reports rarely or not at all (the
-// Shell reports nothing until it has read the whole tree), so a once-a-second
-// tick refreshes the elapsed time shown in the dialog.
+// Refresh the clock even when the worker is waiting for I/O.
 procedure TPanelJobController.ScanTick;
 var
   Life: IJobLife;
@@ -1615,11 +1646,13 @@ begin
       if not Life.Alive then
         Exit;
       FScanTickQueued := False;
-      if not FJob.Scanning or (FJob.Phase <> pjpRunning) then
+      if not Assigned(FJob.Cancel) or
+         not (FJob.Scanning or (FJob.Kind in [pjkCopy, pjkMove, pjkDelete])) then
         Exit;
-      FJob.ScanElapsedSec :=
-        Integer((PlatformTickCount64 - FScanStartTick) div 1000);
-      NotifyProgressUi;
+      if FJob.Scanning then
+        FJob.ScanElapsedSec := Integer((PlatformTickCount64 - FScanStartTick) div 1000);
+      if FJob.Phase = pjpRunning then
+        NotifyProgressUi;
       ScanTick;
     end, 1000);
 end;
@@ -1631,6 +1664,7 @@ var
   Life: IJobLife;
 begin
   Life := FLife;
+  FJob.ElapsedMs := PlatformTickCount64 - FJobStartTick;
   FJob.FilesSkipped := JobSkippedCount(FJob.Cancel);
   FProgressInvalidateDirty := True;
   if (PlatformTickCount64 - FLastProgressInvalidateTick) >= cMinInvalidateMs then
@@ -2400,6 +2434,7 @@ begin
   SrcURI := ASrcURI;
   Idx := AIndex;
   Cancel := FJob.Cancel;
+  FJob.Recycling := not APermanent;
   if APermanent then
     DelMode := vdmPermanent
   else
@@ -2452,6 +2487,11 @@ begin
         end;
         PromptDeleteAsk(SrcURI, AError, not APermanent);
         Exit;
+      end;
+      if not FJob.Recycling then
+      begin
+        Inc(FJob.DeletedItemsBase, Max(Int64(1), FJob.ProgressDone));
+        Inc(FJob.DeletedBytesBase, FJob.FileProgressDone);
       end;
       FJob.Index := Idx + 1;
       RunJobItem;

@@ -39,13 +39,14 @@ type
     [Test] procedure TestConsumeStopConfirm;
     [Test] procedure TestKeepConfirmIfDialogStayed;
     [Test] procedure TestOverwriteAskOffersCompare;
+    [Test] procedure TestOverwritePathFitsAvailableRows;
   end;
 
 implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils,
-  uDialogTypes, uDialogBuilders,
+  uDialogTypes, uDialogBuilders, uCharWidth,
   uDialogHost,
   uVfsTypes, uVfsRegistry,
   uDualPanelTypes,
@@ -1059,6 +1060,60 @@ begin
         'compare fits the width');
     end;
   Assert.IsTrue(Found, 'the overwrite prompt has a compare button');
+end;
+
+procedure TTestDualPanelJobDialogs.TestOverwritePathFitsAvailableRows;
+  procedure CheckPath(const Path, Name: string; Width, Height, Rows: Integer;
+    Shortened: Boolean);
+  var
+    D: TDialogDeclaration;
+    C: TDialogControl;
+    R, X: Integer;
+    Shown, Highlight: string;
+  begin
+    D := BuildOverwriteAskDialog(Path, 'new', 'existing', Width, Height);
+    Assert.AreEqual(14 + Rows, D.Height);
+    Shown := '';
+    Highlight := '';
+    for R := 1 to Rows do
+    begin
+      X := 1;
+      for C in D.Controls do
+        if (C.Row = R) and (C.Kind = dckLabel) then
+        begin
+          Assert.AreEqual(X, C.Col);
+          Inc(X, TextDisplayWidth(C.Text));
+          Assert.IsTrue((X <= 65) and (X <= Width - 7));
+          Shown := Shown + C.Text;
+          if C.Marked then
+            Highlight := Highlight + C.Text;
+        end;
+    end;
+    Assert.AreEqual(Name, Highlight);
+    if Shortened then
+    begin
+      Assert.IsTrue((Shown = Name) or (Pos(#$2026, Shown) > 0));
+      Assert.IsTrue(Shown.EndsWith(Name));
+    end
+    else
+      Assert.AreEqual(Path, Shown);
+    for C in D.Controls do
+      if C.Id = 'new_line' then
+        Assert.AreEqual(Rows + 2, C.Row);
+  end;
+var
+  Dir, Name: string;
+begin
+  Dir := 'C:\' + StringOfChar('a', 60) + '\';
+  Name := 'file name.txt';
+  CheckPath(Dir, '', 80, 25, 1, False);
+  CheckPath(Dir + Name, Name, 80, 25, 2, False);
+  CheckPath(Dir + Name, Name, 80, 17, 1, True);
+  CheckPath('sftp://host/' + StringOfChar('b', 200) + '/' + Name, Name, 80, 18, 2, True);
+  Name := StringOfChar('x', 60) + '.txt';
+  CheckPath(Dir + Name, Name, 80, 17, 1, True);
+  Name := StringOfChar(#$4E2D, 33) + '.txt';
+  CheckPath('C:\' + Name, Name, 60, 25, 2, False);
 end;
 
 procedure TTestDualPanelJobDialogs.TestOverwriteAskOffersCompare;

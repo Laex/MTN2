@@ -227,6 +227,7 @@ begin
   DialogSetLabelText(ADecl, 'skipped', ASnap.Skipped);
   DialogSetLabelText(ADecl, 'bytes', ASnap.Bytes);
   DialogSetLabelText(ADecl, 'total_bar', ASnap.TotalBar);
+  DialogSetLabelText(ADecl, 'timing', ASnap.Timing);
 end;
 
 procedure ApplyJobProgressToDecl(var ADecl: TDialogDeclaration;
@@ -257,6 +258,7 @@ begin
       ADialog.SetLabelText('skipped', Snap.Skipped);
       ADialog.SetLabelText('bytes', Snap.Bytes);
       ADialog.SetLabelText('total_bar', Snap.TotalBar);
+      ADialog.SetLabelText('timing', Snap.Timing);
     end;
   finally
     ADialog.EndUpdate;

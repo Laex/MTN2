@@ -165,7 +165,9 @@ type
   /// transferred (0/0 when no per-file breakdown is available, e.g. archive
   /// pack/unpack). AItemSrcPath/AItemDstPath: full paths of that file ('' when
   /// unavailable) - lets the UI show which file is in flight inside a tree,
-  /// not just the top-level source/destination.</summary>
+  /// not just the top-level source/destination. Permanent local deletion reports
+  /// item counts in ADone/ATotal and cumulative deleted bytes in AItemDone
+  /// for the selected tree, with AItemTotal zero.</summary>
   TVfsProgressCallback = reference to procedure(const ADone, ATotal: Int64;
     const ACurrentName: string; const AItemDone, AItemTotal: Int64;
     const AItemSrcPath, AItemDstPath: string);

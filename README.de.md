@@ -2,11 +2,8 @@
 
 [English](README.md) | [Русский](README.ru.md) | **Deutsch** | [中文](README.zh.md) | [Türkçe](README.tr.md)
 
-Zweipanel-Dateimanager im Geiste von **Necromancer's DOS Navigator** und **Far Manager** mit integrierter Konsole,
-Terminals, Datei-Viewer und Editor. Die Benutzeroberfläche ist textbasiert (TUI), wird jedoch in einem regulären GUI-Fenster gerendert:
-ein virtuelles Zeichenraster auf einem Delphi-FireMonkey-Canvas (Skia, mit Fallback auf Standard-Canvas über `--no-skia`)
-mit TrueType-Schriftarten, Unicode und 32-Bit-Farben. Chinesische, japanische und koreanische (CJK) Schriftzeichen
-nehmen zwei Spalten ein, genau wie in anderen modernen Terminals.
+Dateien und ein echtes Terminal in einem Fenster, komplett über die Tastatur. Ein Zweipanel-Dateimanager im Geiste von
+**Necromancer's DOS Navigator** und **Far Manager** mit integrierter Konsole, Terminal-Tabs, Datei-Viewer und Editor.
 
 [![CI](https://github.com/Laex/MTN2/actions/workflows/ci.yml/badge.svg)](https://github.com/Laex/MTN2/actions/workflows/ci.yml)
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
@@ -22,6 +19,11 @@ nehmen zwei Spalten ein, genau wie in anderen modernen Terminals.
 MTN2 ist für Menschen gedacht, die mit DOS Navigator und Far Manager aufgewachsen sind und von der Tastatur aus arbeiten:
 System- und Netzwerkadministratoren, Entwickler. Es ersetzt Far Manager nicht und konkurriert nicht mit Total Commander,
 sondern ist ein weiterer Zweipanel-Manager mit eigenen Gewohnheiten.
+
+Die Benutzeroberfläche ist textbasiert (TUI) und wird in einem regulären GUI-Fenster gerendert: ein virtuelles
+Zeichenraster auf einem Delphi-FireMonkey-Canvas (Skia, mit Fallback auf Standard-Canvas über `--no-skia`) mit
+TrueType-Schriftarten, Unicode und 32-Bit-Farben. Chinesische, japanische und koreanische (CJK) Schriftzeichen nehmen
+zwei Spalten ein, genau wie in anderen modernen Terminals.
 
 ## Warum MTN2
 

@@ -333,13 +333,8 @@ type
     /// input - this table can't desync because it has no state to desync.
     /// Built once in Create, after the overlay objects it closes over exist.</summary>
     FInputOverlays: TArray<TInputOverlayEntry>;
-    FFreeText: string;
-    FFreeRoot: string;
-    FFreeGen: Cardinal;
-    FSideFreeRoot: array[TPanelSide] of string;
-    FSideFreeLine: array[TPanelSide] of string;
-    FSideFreeUsed: array[TPanelSide] of Integer;
-    FSideFreeGen: array[TPanelSide] of Cardinal;
+    FStatusFree: TFreeSpaceCache;
+    FSideFree: array[TPanelSide] of TFreeSpaceCache;
     FLastClickCol: Integer;
     FLastClickRow: Integer;
     FLastClickTick: Cardinal;
@@ -901,9 +896,10 @@ type
     function DispatchDialogCommand(AKind: THostDialogKind;
       const AControlId, AValuesJson: string;
       const AFields: TDialogCommandFields): Boolean;
+    procedure InvalidateFreeSpace;
     procedure RequestFreeSpace(const APath: string);
     /// <summary>Free-space line of the NDN panel footer for ASide, requested in the
-    /// background when the panel's drive changes; '' until known or off a drive.
+    /// background after file operations or a drive change.
     /// AUsedPermille is the used share of the drive in thousandths (0 = unknown).</summary>
     function PanelFreeLine(ASide: TPanelSide; const AUri: string;
       out AUsedPermille: Integer): string;
@@ -2097,9 +2093,6 @@ begin
   FPluginListReturnRow := -1;
   FPluginInfoRow := -1;
   BindDialogControllers;
-  FFreeText := '';
-  FFreeRoot := '';
-  FFreeGen := 0;
   FLastClickCol := -1;
   FLastClickRow := -1;
   FLastClickTick := 0;
@@ -3337,7 +3330,8 @@ begin
   if not JobUiPrepareAsk(FDialog, FDialogKind, FJobProgressRes, FJobAskDeferred) then
     Exit;
   FDialogKind := hdkOverwriteAsk;
-  FDialog.Open(BuildOverwriteAskDialog(APath, ANewLine, AExistingLine), DialogCommand);
+  FDialog.Open(BuildOverwriteAskDialog(APath, ANewLine, AExistingLine,
+    Area.Width, Area.Height), DialogCommand);
 end;
 
 procedure TDualPanelWindow.HostOpenDeleteError(const APath, AHeadline, AQuestion,
@@ -5556,6 +5550,7 @@ var
   URI, P: string;
   Touched: Boolean;
 begin
+  InvalidateFreeSpace;
   Ws := ActiveWorkspace;
   for Side := Low(TPanelSide) to High(TPanelSide) do
   begin
@@ -8971,6 +8966,15 @@ begin
   NotifyChanged;
 end;
 
+procedure TDualPanelWindow.InvalidateFreeSpace;
+var
+  Side: TPanelSide;
+begin
+  FStatusFree.Invalidate;
+  for Side := Low(TPanelSide) to High(TPanelSide) do
+    FSideFree[Side].Invalidate;
+end;
+
 procedure TDualPanelWindow.RequestFreeSpace(const APath: string);
 var
   Life: ILifeFlag;
@@ -8979,29 +8983,20 @@ var
 begin
   Life := FLife;
   Root := LocalPathRootOf(APath);
-  if Root = '' then
-  begin
-    FFreeText := '';
-    FFreeRoot := '';
+  if Root <> '' then
+    Root := IncludeTrailingPathDelimiter(Root);
+  if not FStatusFree.BeginQuery(Root, Gen) then
     Exit;
-  end;
-  Root := IncludeTrailingPathDelimiter(Root);
-  if SameLocalPath(Root, FFreeRoot) then
-    Exit;
-  FFreeRoot := Root;
-  FFreeText := '';
   RootURI := PathToFileUri(Root);
-  Inc(FFreeGen);
-  Gen := FFreeGen;
   FVfs.GetFreeSpaceAsync(RootURI, nil,
     procedure(const AFree, ATotal: Int64; const AError: TVfsError)
     begin
-      if not Life.Alive or (Gen <> FFreeGen) then
+      if not Life.Alive or (Gen <> FStatusFree.Generation) then
         Exit;
       if (AError.Code = vecOk) and (ATotal > 0) then
-        FFreeText := T('status.free', 'Free %s', [FormatSizeShort(AFree)])
+        FStatusFree.Line := T('status.free', 'Free %s', [FormatSizeShort(AFree)])
       else
-        FFreeText := '';
+        FStatusFree.Line := '';
       NotifyChanged;
     end);
 end;
@@ -9014,33 +9009,21 @@ var
   Gen: Cardinal;
   Side: TPanelSide;
 begin
-  AUsedPermille := 0;
   Root := LocalPathRootOf(StatusPathLabel(AUri));
-  if Root = '' then
-  begin
-    FSideFreeRoot[ASide] := '';
-    FSideFreeLine[ASide] := '';
-    FSideFreeUsed[ASide] := 0;
-    Exit('');
-  end;
-  Root := IncludeTrailingPathDelimiter(Root);
-  if not SameLocalPath(Root, FSideFreeRoot[ASide]) then
+  if Root <> '' then
+    Root := IncludeTrailingPathDelimiter(Root);
+  if FSideFree[ASide].BeginQuery(Root, Gen) then
   begin
     Life := FLife;
     Side := ASide;
-    FSideFreeRoot[Side] := Root;
-    FSideFreeLine[Side] := '';
-    FSideFreeUsed[Side] := 0;
     RootURI := PathToFileUri(Root);
     Drive := ExcludeTrailingPathDelimiter(Root);
-    Inc(FSideFreeGen[Side]);
-    Gen := FSideFreeGen[Side];
     FVfs.GetFreeSpaceAsync(RootURI, nil,
       procedure(const AFree, ATotal: Int64; const AError: TVfsError)
       var
         Size: string;
       begin
-        if not Life.Alive or (Gen <> FSideFreeGen[Side]) then
+        if not Life.Alive or (Gen <> FSideFree[Side].Generation) then
           Exit;
         if (AError.Code = vecOk) and (ATotal > 0) then
         begin
@@ -9049,20 +9032,20 @@ begin
           else
             Size := FormatSizeShort(AFree);
           Size := Size + Format(' (%d%%)', [Round(Min(Max(AFree, 0), ATotal) / ATotal * 100)]);
-          FSideFreeLine[Side] := T('status.free_on_drive','%s free on drive %s',
+          FSideFree[Side].Line := T('status.free_on_drive','%s free on drive %s',
             [Size, Drive]);
-          FSideFreeUsed[Side] := Round(Min(Max(ATotal - AFree, 0), ATotal) / ATotal * 1000);
+          FSideFree[Side].UsedPermille := Round(Min(Max(ATotal - AFree, 0), ATotal) / ATotal * 1000);
         end
         else
         begin
-          FSideFreeLine[Side] := '';
-          FSideFreeUsed[Side] := 0;
+          FSideFree[Side].Line := '';
+          FSideFree[Side].UsedPermille := 0;
         end;
         NotifyChanged;
       end);
   end;
-  AUsedPermille := FSideFreeUsed[ASide];
-  Result := FSideFreeLine[ASide];
+  AUsedPermille := FSideFree[ASide].UsedPermille;
+  Result := FSideFree[ASide].Line;
 end;
 
 procedure TDualPanelWindow.ResolveRelativeCommandAsync(const AText, ABaseDir,
@@ -11681,6 +11664,7 @@ procedure TDualPanelWindow.RefreshActive;
 var
   Ws: TDualPanelWorkspaceTab;
 begin
+  InvalidateFreeSpace;
   Ws := ActiveWorkspace;
   LoadSide(Ws.State.ActiveSide);
   if Ws.Kind = wkPanels then
@@ -15148,7 +15132,7 @@ begin
       Snap.ItemText := Snap.ItemText + ' - ' + TruncateStatusItem(Desc, 40);
   end;
   RequestFreeSpace(Path);
-  Snap.FreeText := FFreeText;
+  Snap.FreeText := FStatusFree.Line;
   Snap.Path := TruncateStatusPath(Path);
 
   Snap.PairNumber := Tab.Pair.Number;

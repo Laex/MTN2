@@ -2,7 +2,7 @@
 
 [English](README.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [中文](README.zh.md) | **Türkçe**
 
-**Necromancer's DOS Navigator** ve **Far Manager**'dan esinlenen, yerleşik konsol, terminaller, dosya görüntüleyici ve düzenleyici içeren çift panelli bir dosya yöneticisi. Kullanıcı arayüzü metin tabanlıdır (TUI), ancak standart bir GUI penceresi içinde çizilir: TrueType yazı tipleri, Unicode ve 32 bit renk desteğiyle Delphi FireMonkey tuvali üzerinde sanal bir karakter ızgarası (`--no-skia` ile standart tuvale geri dönüş destekli Skia tabanlı çizim). Çince, Japonca ve Korece (CJK) karakterler standart terminal davranışına uygun olarak iki sütun kaplar.
+Dosyalar ve gerçek bir terminal tek pencerede, her şey klavyeden. **Necromancer's DOS Navigator** ve **Far Manager**'dan esinlenen, yerleşik konsol, terminal sekmeleri, dosya görüntüleyici ve düzenleyici içeren çift panelli bir dosya yöneticisi.
 
 [![CI](https://github.com/Laex/MTN2/actions/workflows/ci.yml/badge.svg)](https://github.com/Laex/MTN2/actions/workflows/ci.yml)
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
@@ -16,6 +16,8 @@
 [Habr'daki makale (Rusça)](https://habr.com/ru/articles/1087174/)
 
 MTN2, DOS Navigator ve Far Manager ile büyümüş ve klavyeden çalışan kişiler için yapılmıştır: sistem ve ağ mühendisleri, geliştiriciler, yöneticiler. Far Manager'ın yerini almaz ve Total Commander ile rekabet etmez; kendi alışkanlıklarına sahip bir başka iki panelli yöneticidir.
+
+Kullanıcı arayüzü metin tabanlıdır (TUI) ve standart bir GUI penceresi içinde çizilir: TrueType yazı tipleri, Unicode ve 32 bit renk desteğiyle Delphi FireMonkey tuvali üzerinde sanal bir karakter ızgarası (`--no-skia` ile standart tuvale geri dönüş destekli Skia tabanlı çizim). Çince, Japonca ve Korece (CJK) karakterler standart terminal davranışına uygun olarak iki sütun kaplar.
 
 ## Neden MTN2
 

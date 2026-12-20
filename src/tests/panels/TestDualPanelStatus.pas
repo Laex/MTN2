@@ -10,6 +10,8 @@ type
   TTestDualPanelStatus = class
   public
     [Test] procedure TestPosAndTruncate;
+    [Test] procedure FreeSpaceRefreshesOnceOnTheSameDrive;
+    [Test] procedure LeavingDriveDiscardsPendingFreeSpace;
     [Test] procedure TestExactSelectionSizeInStatus;
     [Test] procedure TestChromeAndDefault;
     [Test] procedure TestChromeContext;
@@ -51,6 +53,41 @@ type
     Ctx: TFunctionBarContext;
     function Get: TFunctionBarContext;
   end;
+
+procedure TTestDualPanelStatus.FreeSpaceRefreshesOnceOnTheSameDrive;
+var
+  Cache: TFreeSpaceCache;
+  First, Next: Cardinal;
+begin
+  Cache := Default(TFreeSpaceCache);
+  Assert.IsTrue(Cache.BeginQuery('C:\', First));
+  Cache.Line := '10 GB';
+  Cache.UsedPermille := 750;
+  Assert.IsFalse(Cache.BeginQuery('C:\', Next));
+  Cache.Invalidate;
+  Assert.IsTrue(First <> Cache.Generation);
+  Assert.IsTrue(Cache.BeginQuery('C:\', Next));
+  Assert.IsTrue(Next = Cache.Generation);
+  Assert.AreEqual('10 GB', Cache.Line);
+  Assert.AreEqual(750, Cache.UsedPermille);
+  Assert.IsFalse(Cache.BeginQuery('C:\', Next));
+end;
+
+procedure TTestDualPanelStatus.LeavingDriveDiscardsPendingFreeSpace;
+var
+  Cache: TFreeSpaceCache;
+  First, Next: Cardinal;
+begin
+  Cache := Default(TFreeSpaceCache);
+  Assert.IsTrue(Cache.BeginQuery('C:\', First));
+  Cache.Line := '10 GB';
+  Cache.UsedPermille := 750;
+  Assert.IsFalse(Cache.BeginQuery('', Next));
+  Assert.IsTrue(First <> Cache.Generation);
+  Assert.AreEqual('', Cache.Line);
+  Assert.AreEqual(0, Cache.UsedPermille);
+  Assert.IsTrue(Cache.BeginQuery('C:\', Next));
+end;
 
 function TChromeSpy.Get: TFunctionBarContext;
 begin

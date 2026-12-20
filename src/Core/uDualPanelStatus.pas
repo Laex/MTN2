@@ -11,6 +11,19 @@ uses
   uStatusSegments, uPluginChrome, uWindowChrome;
 
 type
+  TFreeSpaceCache = record
+  private
+    FRoot: string;
+    FDirty: Boolean;
+    FGeneration: Cardinal;
+  public
+    Line: string;
+    UsedPermille: Integer;
+    procedure Invalidate;
+    function BeginQuery(const ARoot: string; out AGeneration: Cardinal): Boolean;
+    property Generation: Cardinal read FGeneration;
+  end;
+
   TCompactPluginLayout = record
     StartCol: Integer;
     Runs: TStatusSpans;
@@ -127,6 +140,27 @@ implementation
 
 uses
   uVfsTypes, uStrings, uDisplaySettings, uCharWidth;
+
+procedure TFreeSpaceCache.Invalidate;
+begin
+  Inc(FGeneration);
+  FDirty := True;
+end;
+
+function TFreeSpaceCache.BeginQuery(const ARoot: string; out AGeneration: Cardinal): Boolean;
+begin
+  if not SameLocalPath(FRoot, ARoot) then
+  begin
+    FRoot := ARoot;
+    Line := '';
+    UsedPermille := 0;
+    Invalidate;
+  end;
+  // Keep the last reading visible while refreshing the same drive.
+  Result := FDirty and (ARoot <> '');
+  FDirty := False;
+  AGeneration := FGeneration;
+end;
 
 // Status line captions are translated where they are built, never as whole
 // segments: a segment can also be a path or a file name, and a file called

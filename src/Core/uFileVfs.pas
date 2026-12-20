@@ -1182,30 +1182,44 @@ begin
   end;
 end;
 
+type
+  TDeleteProgress = record
+    Done, Total, Bytes: Int64;
+  end;
+
 procedure DeleteTree(const APath: string; ACancel: IJobCancelToken;
-  AOnProgress: TVfsProgressCallback; var ADoneItems: Int64; ATotalItems: Int64;
+  AOnProgress: TVfsProgressCallback; var AProgress: TDeleteProgress; ASize: Int64;
   var AError: TVfsError; var ASkipped: Boolean); forward;
 
 // Removes one file or empty folder and counts it in the delete progress.
 procedure DeleteCountedNode(const APath: string; AIsDir: Boolean;
   ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback;
-  var ADoneItems: Int64; ATotalItems: Int64; var AFirstErr: TVfsError;
+  var AProgress: TDeleteProgress; ASize: Int64; var AFirstErr: TVfsError;
   var AHasError, ANodeSkipped: Boolean);
 begin
+  // The selected file has no parent directory listing to supply its size.
+  if (ASize < 0) and Assigned(AOnProgress) and not PlatformIsLinkNode(APath) then
+    try
+      ASize := TFile.GetSize(WinApiPath(APath));
+    except
+      ASize := 0;
+    end;
   if not DeleteNodeResolved(APath, AIsDir, ACancel, AFirstErr, ANodeSkipped) then
     AHasError := True
   else if not ANodeSkipped then
   begin
-    Inc(ADoneItems);
-    QueueProgress(AOnProgress, ADoneItems, ATotalItems,
-      SafeFileName(APath), 0, 0, APath, '');
+    Inc(AProgress.Done);
+    if ASize > 0 then
+      Inc(AProgress.Bytes, ASize);
+    QueueProgress(AOnProgress, AProgress.Done, AProgress.Total,
+      SafeFileName(APath), AProgress.Bytes, 0, APath, '');
   end;
 end;
 
 // Deletes everything inside the folder APath. The first failure is kept in
 // AFirstErr; a cancel or an access refusal stops the walk at once.
 procedure DeleteTreeChildren(const APath: string; ACancel: IJobCancelToken;
-  AOnProgress: TVfsProgressCallback; var ADoneItems: Int64; ATotalItems: Int64;
+  AOnProgress: TVfsProgressCallback; var AProgress: TDeleteProgress;
   var AFirstErr: TVfsError; var AHasError, ANodeSkipped: Boolean);
 var
   SR: TSearchRec;
@@ -1228,7 +1242,7 @@ begin
         ChildErr := TVfsError.Ok;
         ChildSkipped := False;
         DeleteTree(SafeCombinePath(APath, SR.Name), ACancel, AOnProgress,
-          ADoneItems, ATotalItems, ChildErr, ChildSkipped);
+          AProgress, SR.Size, ChildErr, ChildSkipped);
         if ChildSkipped then
           ANodeSkipped := True;
         if ChildErr.Code <> vecOk then
@@ -1259,7 +1273,7 @@ end;
 // ASkipped reports that something under APath was left in place after the job's
 // error resolver said skip; the folders above it then stay as well.
 procedure DeleteTree(const APath: string; ACancel: IJobCancelToken;
-  AOnProgress: TVfsProgressCallback; var ADoneItems: Int64; ATotalItems: Int64;
+  AOnProgress: TVfsProgressCallback; var AProgress: TDeleteProgress; ASize: Int64;
   var AError: TVfsError; var ASkipped: Boolean);
 var
   Path: string;
@@ -1283,15 +1297,15 @@ begin
   try
     if LocalPathIsDirectory(Path) and not PlatformIsLinkNode(Path) then
     begin
-      DeleteTreeChildren(Path, ACancel, AOnProgress, ADoneItems, ATotalItems,
+      DeleteTreeChildren(Path, ACancel, AOnProgress, AProgress,
         FirstErr, HasError, NodeSkipped);
       if not HasError and not NodeSkipped then
-        DeleteCountedNode(Path, True, ACancel, AOnProgress, ADoneItems,
-          ATotalItems, FirstErr, HasError, NodeSkipped);
+        DeleteCountedNode(Path, True, ACancel, AOnProgress, AProgress,
+          0, FirstErr, HasError, NodeSkipped);
     end
     else if LocalPathIsFile(Path) or PlatformIsLinkNode(Path) then
-      DeleteCountedNode(Path, False, ACancel, AOnProgress, ADoneItems,
-        ATotalItems, FirstErr, HasError, NodeSkipped)
+      DeleteCountedNode(Path, False, ACancel, AOnProgress, AProgress,
+        ASize, FirstErr, HasError, NodeSkipped)
     else
     begin
       FirstErr := TVfsError.Make(vecNotFound, 'Path not found', PathToFileUri(Path));
@@ -1520,7 +1534,7 @@ begin
       Path: string;
       Err: TVfsError;
       I: Integer;
-      DoneItems, TotalItems: Int64;
+      Progress: TDeleteProgress;
       TreeSkipped: Boolean;
     begin
       Err := TVfsError.Ok;
@@ -1540,11 +1554,11 @@ begin
             DeleteToRecycleBin(Path, Err, OnProgress, Cancel)
           else
           begin
-            DoneItems := 0;
-            TotalItems := EstimateTreeItemCount(Path, Cancel, OnProgress);
-            if TotalItems <= 0 then
-              TotalItems := 1;
-            DeleteTree(Path, Cancel, OnProgress, DoneItems, TotalItems, Err, TreeSkipped);
+            Progress := Default(TDeleteProgress);
+            Progress.Total := EstimateTreeItemCount(Path, Cancel, OnProgress);
+            if Progress.Total <= 0 then
+              Progress.Total := 1;
+            DeleteTree(Path, Cancel, OnProgress, Progress, -1, Err, TreeSkipped);
             if (Err.Code = vecOk) and not TreeSkipped then
             begin
               I := 0;

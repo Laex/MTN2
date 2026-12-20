@@ -3,7 +3,7 @@
   "version": "2.0",
   "title": "Copy",
   "width": 76,
-  "height": 16,
+  "height": 17,
   "children": [
     {
       "type": "label",
@@ -96,9 +96,18 @@
       "height": 1
     },
     {
+      "type": "label",
+      "id": "timing",
+      "text": "",
+      "col": 1,
+      "row": 10,
+      "width": 72,
+      "height": 1
+    },
+    {
       "type": "separator",
       "col": 0,
-      "row": 10,
+      "row": 11,
       "width": 74,
       "height": 1
     },
@@ -107,7 +116,7 @@
       "id": "background",
       "text": "&Background",
       "col": 22,
-      "row": 12,
+      "row": 13,
       "width": 14,
       "height": 1
     },
@@ -117,7 +126,7 @@
       "text": "Cancel",
       "cancel": true,
       "col": 38,
-      "row": 12,
+      "row": 13,
       "width": 14,
       "height": 1
     }
