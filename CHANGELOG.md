@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.0.10 – 2026-12-21
+
+### Fixed
+
+- Pressing Enter on an Alt+F7 search result in the search root places the cursor on the matching file or folder instead of `[..]`.
+
 ## Dev v0.6.0.9 – 2026-12-20
 
 ### Fixed

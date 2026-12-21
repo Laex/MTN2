@@ -19,6 +19,7 @@ type
     [Test] procedure TestReadableArchiveRowUriPlain;
     [Test] procedure TestNavigationEitherSideIsVirtualView;
     [Test] procedure TestDecideNavigatePendingSelect;
+    [Test] procedure TestFindHitKeepsCursorInSearchRoot;
     [Test] procedure TestBranchExitTargets;
     [Test] procedure TestShouldRememberWorkspaceOrigin;
     [Test] procedure TestApplyNavigateTabBackMarkers;
@@ -224,6 +225,24 @@ begin
     'file:///C:/Work', 'find://1'), 'find to');
   Assert.IsTrue(NavigationEitherSideIsVirtualView(
     'sftp://h/a', 'file:///C:/Work'), 'sftp from');
+end;
+
+procedure TTestDualPanelOperations.TestFindHitKeepsCursorInSearchRoot;
+const
+  Root = 'file:///C:/Work';
+  Results = 'find://session/1/';
+var
+  D: TNavigatePendingSelect;
+begin
+  D := DecideNavigatePendingSelect(Results, Root, '', '', '', '', Root,
+    True, False, 0, 5, 2, 'report.txt');
+  Assert.IsTrue(D.Kind = npskSelect);
+  Assert.AreEqual('report.txt', D.Name);
+
+  D := DecideNavigatePendingSelect(Results, Root, '', '', '', '', Root,
+    True, False, 0, 5, 2);
+  Assert.IsTrue(D.Kind = npskSelect);
+  Assert.AreEqual('', D.Name);
 end;
 
 procedure TestDecideNavigatePendingSelect;

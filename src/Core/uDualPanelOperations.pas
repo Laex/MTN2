@@ -65,7 +65,8 @@ function DecideNavigatePendingSelect(const AFromUri, AToCanon: string;
   const AWorkspaceBackUri, AWorkspaceBackTarget, AJunctionBackName,
   AWorkspaceLinkName, AFindSessionParent: string; AEitherSideVirtual: Boolean;
   AHasStoredViewPos: Boolean; AStoredViewPos: Integer;
-  AFromCursorIndex, AFromScrollOffset: Integer): TNavigatePendingSelect;
+  AFromCursorIndex, AFromScrollOffset: Integer;
+  const ASelectName: string = ''): TNavigatePendingSelect;
 /// <summary>Where a second Ctrl+B leaves a branch list. The parent row
 /// returns to ARootUri and selects AOriginName, the row that was current
 /// when the list opened, at AOriginViewPos. A file or folder row opens its
@@ -444,7 +445,8 @@ function DecideNavigatePendingSelect(const AFromUri, AToCanon: string;
   const AWorkspaceBackUri, AWorkspaceBackTarget, AJunctionBackName,
   AWorkspaceLinkName, AFindSessionParent: string; AEitherSideVirtual: Boolean;
   AHasStoredViewPos: Boolean; AStoredViewPos: Integer;
-  AFromCursorIndex, AFromScrollOffset: Integer): TNavigatePendingSelect;
+  AFromCursorIndex, AFromScrollOffset: Integer;
+  const ASelectName: string): TNavigatePendingSelect;
 var
   OldPath, NewPath, ParentPath: string;
 begin
@@ -455,6 +457,15 @@ begin
   Result.RememberDriveDir := False;
   Result.EnterViewKey := '';
   Result.EnterViewValue := 0;
+
+  // A search hit can point into the search root, just like the ".." row.
+  if ASelectName <> '' then
+  begin
+    Result.Kind := npskSelect;
+    Result.Name := ASelectName;
+    Result.RememberDriveDir := not AEitherSideVirtual;
+    Exit;
+  end;
 
   // Leaving a folder via "..": place cursor on that folder in the parent list.
   // Only THIS tab's workspace-enter marker, not a global dir-link lookup -

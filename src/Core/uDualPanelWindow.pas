@@ -643,7 +643,7 @@ type
     procedure HandleDirWatch(ASide: TPanelSide);
     procedure FlushDirWatchPending;
     procedure NavigateSideTo(ASide: TPanelSide; const AURI: string;
-      AAddToHistory: Boolean = True);
+      AAddToHistory: Boolean = True; const ASelectName: string = '');
     procedure NavigateActiveTo(const AURI: string);
     /// <summary>Apply a verified local destination without taking focus.</summary>
     procedure ApplyPairTarget(ASide: TPanelSide; const Target: string);
@@ -5759,7 +5759,7 @@ begin
 end;
 
 procedure TDualPanelWindow.NavigateSideTo(ASide: TPanelSide; const AURI: string;
-  AAddToHistory: Boolean);
+  AAddToHistory: Boolean; const ASelectName: string);
 var
   Ws: TDualPanelWorkspaceTab;
   Panel: TPanelState;
@@ -5785,7 +5785,7 @@ begin
     // The locked tab keeps its folder; the new place opens in a tab of its own.
     NewPanelTabOnSide(ASide);
     Ws.State.ActiveSide := ASide;
-    NavigateSideTo(ASide, Canon, AAddToHistory);
+    NavigateSideTo(ASide, Canon, AAddToHistory, ASelectName);
     Exit;
   end;
   NewIsArch := HasArchiveChain(Canon);
@@ -5793,6 +5793,8 @@ begin
     NavigationEitherSideIsVirtualView(Tab.CurrentURI, Canon);
   if SameVfsUri(Tab.CurrentURI, Canon) then
   begin
+    if ASelectName <> '' then
+      ArmPendingSelect(ASide, ASelectName, '', False);
     if (not NewIsArch) and (not IsFindUri(Canon)) then
       RememberPanelDriveDir(Panel.DriveDirs, FileUriToPath(Canon));
     SetActivePanel(Ws, Panel);
@@ -5818,7 +5820,7 @@ begin
   Pending := DecideNavigatePendingSelect(Tab.CurrentURI, Canon,
     Tab.WorkspaceBackUri, Tab.WorkspaceBackTarget, Tab.JunctionBackName,
     LinkName, FindParent, EitherSideIsVirtualView, HasStoredViewPos,
-    StoredViewPos, Tab.CursorIndex, Tab.ScrollOffset);
+    StoredViewPos, Tab.CursorIndex, Tab.ScrollOffset, ASelectName);
   if Pending.RememberDriveDir then
     RememberPanelDriveDir(Panel.DriveDirs, FileUriToPath(Tab.CurrentURI));
   case Pending.Kind of
@@ -6984,8 +6986,8 @@ begin
     Name := Copy(Name, LastDelimiter('/', Name) + 1, MaxInt);
     if Name = '' then
       Exit;
-    ArmPendingSelect(ActiveWorkspace.State.ActiveSide, Name, '', False);
-    NavigateActiveTo(ParentVfsUri(Trim(AFilePath)));
+    NavigateSideTo(ActiveWorkspace.State.ActiveSide, ParentVfsUri(Trim(AFilePath)),
+      True, Name);
     Exit;
   end;
   // A found directory arrives with no trailing separator from uFindVfs, but
@@ -6998,8 +7000,7 @@ begin
   Name := ExtractFileName(Path);
   if (Dir = '') or (Name = '') then
     Exit;
-  ArmPendingSelect(ActiveWorkspace.State.ActiveSide, Name, '', False);
-  NavigateActiveTo(PathToFileUri(Dir));
+  NavigateSideTo(ActiveWorkspace.State.ActiveSide, PathToFileUri(Dir), True, Name);
 end;
 
 procedure TDualPanelWindow.ActivateCurrent;
