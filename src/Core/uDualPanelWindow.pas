@@ -9623,7 +9623,18 @@ begin
     end;
   end;
   if Assigned(FSearchDlg) then
-    FSearchDlg.Open;
+  begin
+    var Names: TArray<string> := nil;
+    if (Ws.Kind = wkPanels) and (FileUriToPath(Uri) <> '') and
+       not HasArchiveChain(Uri) and not IsFindUri(Uri) then
+    begin
+      var Selected := ActiveTab(ActivePanel(Ws)).SelectedURIs;
+      SetLength(Names, Length(Selected));
+      for var I := 0 to High(Selected) do
+        Names[I] := PathLastSegment(FileUriToPath(Selected[I]));
+    end;
+    FSearchDlg.OpenForSelection(Names);
+  end;
 end;
 
 procedure TDualPanelWindow.DrawSearchUi;

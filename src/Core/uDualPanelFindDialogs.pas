@@ -31,6 +31,7 @@ type
     FOnNotify: TProc;
     FPickField: string;
     FSyncing: Boolean;
+    FSelection: TArray<string>;
     FHexMode: Boolean;
     FLastText: string;
     FLastHex: string;
@@ -50,6 +51,7 @@ type
       const AOnBlocked: TFindBlockedFn; const AOnPrepare: TFindPrepareProc;
       const AOnGetUri: TFindGetUriFn; const AOnNotify: TProc);
     destructor Destroy; override;
+    procedure OpenForSelection(const ANames: TArray<string>);
     procedure Open;
     /// <summary>Tracks the selected content mode, synchronizes its UTF-8
     /// representation and updates the available preset commands.</summary>
@@ -351,6 +353,13 @@ begin
   Open;
 end;
 
+procedure TSearchDialogController.OpenForSelection(const ANames: TArray<string>);
+begin
+  FSelection := ANames;
+  FSearch.SelectedNames := nil;
+  Open;
+end;
+
 procedure TSearchDialogController.Open;
 var
   Mask, Uri: string;
@@ -392,6 +401,8 @@ begin
       FSearch.CaseSensitive, FSearch.WholeWords, FSearch.SearchFolders,
       FSearch.UseRegex, FSearch.HexText, FSearch.Subdirs, FSearch.SearchArchives,
       PipelineCaption, FSearch.EncodingIdx, FSearch.Filters, FHexMode), FOnCommand);
+  FDialog.SetControlDisabled('search_selected', Length(FSelection) = 0);
+  FDialog.SetCheckbox('search_selected', Length(FSearch.SelectedNames) > 0);
   ShowPresets;
   NotifyDialogChanged;
   if Assigned(FOnNotify) then
@@ -537,6 +548,10 @@ begin
   FSearch.HexText := AFields.HexText;
   FSearch.HexMode := FHexMode;
   FSearch.Subdirs := AFields.Subdirs;
+  if AFields.SearchSelected then
+    FSearch.SelectedNames := FSelection
+  else
+    FSearch.SelectedNames := nil;
   FSearch.Filters := AFields.Filters;
 end;
 

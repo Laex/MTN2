@@ -23,6 +23,7 @@ type
     [Test] procedure BranchMarkSurvivesHitRemoval;
     [Test] procedure ResultLimitIsReportedOnlyWhenMoreMatchesExist;
     [Test] procedure ChosenEncodingDecidesWhatTextIsSearched;
+    [Test] procedure SearchLimitsRootToSelectedFilesAndFolders;
     [Test] procedure ArchivesAreSearchedOnlyWhenAsked;
     [Test] procedure EncryptedArchiveEntriesAreListedButNotRead;
     [Test] procedure ArchiveHitsNameTheArchiveAndTheEntry;
@@ -537,6 +538,35 @@ begin
     Zip.Close;
   finally
     Zip.Free;
+  end;
+end;
+
+procedure TTestFileFind.SearchLimitsRootToSelectedFilesAndFolders;
+var
+  Dir, Folder: string;
+  Opts: TFindOptions;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, TPath.GetGUIDFileName(False));
+  Folder := TPath.Combine(Dir, 'picked');
+  TDirectory.CreateDirectory(TPath.Combine(Folder, 'deep'));
+  try
+    TFile.WriteAllText(TPath.Combine(Dir, 'one.txt'), 'a');
+    TFile.WriteAllText(TPath.Combine(Dir, 'other.txt'), 'b');
+    TFile.WriteAllText(TPath.Combine(Folder, 'two.txt'), 'c');
+    TFile.WriteAllText(TPath.Combine(TPath.Combine(Folder, 'deep'), 'three.txt'), 'd');
+    MakeZip(TPath.Combine(Dir, 'pack.zip'));
+    Opts := DefaultFindOptions(Dir, '*.txt', False);
+    Opts.SearchArchives := True;
+    Opts.SelectedNames := ['one.txt', 'picked'];
+    Assert.AreEqual<Integer>(2, Length(RunFind(Opts)));
+    Opts.Subdirs := True;
+    Assert.AreEqual<Integer>(3, Length(RunFind(Opts)));
+    Opts.SelectedNames := ['pack.zip'];
+    Assert.AreEqual<Integer>(2, Length(RunFind(Opts)));
+    Opts.SelectedNames := ['missing'];
+    Assert.AreEqual<Integer>(0, Length(RunFind(Opts)));
+  finally
+    TDirectory.Delete(Dir, True);
   end;
 end;
 

@@ -92,7 +92,8 @@ end;
 
 function FindOptionsServable(const AOptions: TFindOptions): Boolean;
 begin
-  Result := (AOptions.HexBytes = '') and not AOptions.SearchArchives and
+  Result := (Length(AOptions.SelectedNames) = 0) and
+    (AOptions.HexBytes = '') and not AOptions.SearchArchives and
     (AOptions.RequireAttr = 0) and (AOptions.ForbidAttr = 0) and
     (Pos('@', AOptions.Mask) = 0) and
     IsLocalRoot(Trim(AOptions.RootPath));

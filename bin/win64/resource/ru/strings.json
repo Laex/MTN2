@@ -811,6 +811,7 @@
       "search_regex": "&Рег. выражение",
       "lbl_hex": "Hex-байты (например, 4D 5A):",
       "search_subdirs": "Искать во &вложенных папках",
+      "search_selected": "Искать только в вы&деленных",
       "search_archives": "Искать в ар&хивах",
       "pipeline": "Конве&йер: Авто",
       "lbl_encoding": "Кодировка:",

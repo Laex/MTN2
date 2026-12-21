@@ -803,6 +803,7 @@
       "search_regex": "&Regex",
       "lbl_hex": "Hex bytes (e.g. 4D 5A):",
       "search_subdirs": "Search in &subfolders",
+      "search_selected": "Search &only in selection",
       "search_archives": "Search in arch&ives",
       "pipeline": "Pipeli&ne: Auto",
       "lbl_encoding": "Code page:",

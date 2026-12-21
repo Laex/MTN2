@@ -322,7 +322,7 @@
       "id": "lbl_scope",
       "col": 1,
       "row": 10,
-      "width": 35,
+      "width": 16,
       "height": 1
     },
     {
@@ -330,9 +330,19 @@
       "id": "search_folders",
       "text": "Search for &folders",
       "checked": false,
+      "col": 18,
+      "row": 10,
+      "width": 24,
+      "height": 1
+    },
+    {
+      "type": "checkbox",
+      "id": "search_selected",
+      "text": "Search &only in selection",
+      "checked": false,
       "col": 1,
       "row": 11,
-      "width": 30,
+      "width": 37,
       "height": 1
     },
     {

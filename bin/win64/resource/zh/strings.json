@@ -812,6 +812,7 @@
       "search_regex": "正则(&R)",
       "lbl_hex": "十六进制字节（例如 4D 5A）：",
       "search_subdirs": "搜索子文件夹(&S)",
+      "search_selected": "仅在选中项中搜索(&O)",
       "search_archives": "搜索压缩包(&Z)",
       "pipeline": "管道(&N): 自动",
       "lbl_encoding": "代码页:",

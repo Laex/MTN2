@@ -811,6 +811,7 @@
       "search_regex": "&Regex",
       "lbl_hex": "Hex-Bytes (z. B. 4D 5A):",
       "search_subdirs": "In &Unterordnern suchen",
+      "search_selected": "Nur &in Auswahl suchen",
       "search_archives": "In Arc&hiven suchen",
       "pipeline": "Pipeli&ne: Auto",
       "lbl_encoding": "Codepage:",

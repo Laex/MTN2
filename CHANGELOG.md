@@ -6,6 +6,10 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### Added
+
+- File search can be limited to the files and folders selected in the active panel.
+
 ## Dev v0.6.0.10 – 2026-12-21
 
 ### Fixed

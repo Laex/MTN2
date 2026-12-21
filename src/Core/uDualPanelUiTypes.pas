@@ -219,7 +219,7 @@ type
     ExistingIdx, RetryIdx, PackTypeIdx, PackLevelIdx: Integer;
     PreserveTs, OnlyNewer, VerifyCopy, FollowSymlinks, UseExclude, DryRun, Remember,
       Subdirs, CaseSens, WholeWords, SearchFolders, UseRegex, SyncTwoWay,
-      SyncByContent, EncryptNames, SearchArchives: Boolean;
+      SyncByContent, EncryptNames, SearchArchives, SearchSelected: Boolean;
     /// <summary>Code page of the Find dialog: 0 detects it per file, n is
     /// item n - 1 of TextEncodingListItems.</summary>
     SearchEncodingIdx: Integer;
@@ -232,6 +232,7 @@ type
     Phase: TSearchPhase;
     Mask: string;
     ContainingText: string;
+    SelectedNames: TArray<string>;
     Subdirs: Boolean;
     CaseSensitive: Boolean;
     WholeWords: Boolean;
@@ -356,6 +357,7 @@ begin
   Result.ExcludeMask := ADialog.GetInputValue('job_exclude');
   Result.DryRun := ADialog.GetCheckbox('dry_run');
   Result.Remember := ADialog.GetCheckbox('remember');
+  Result.SearchSelected := ADialog.GetCheckbox('search_selected');
   Result.Subdirs := ADialog.GetCheckbox('search_subdirs');
   Result.CaseSens := ADialog.GetCheckbox('search_case');
   Result.WholeWords := ADialog.GetCheckbox('search_words');

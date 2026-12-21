@@ -23,6 +23,7 @@ type
 
   TFindOptions = record
     RootPath: string;
+    SelectedNames: TArray<string>; // Empty includes all root entries.
     Mask: string;              // one or several masks: *.pas;*.dfm
     ContainingText: string;    // empty = name/mask only
     Subdirs: Boolean;
@@ -84,6 +85,7 @@ type
   /// <summary>Dialog fields that feed a find walk before FindFilesAsync.</summary>
   TFindWalkCriteria = record
     Mask, RootPath, ContainingText, HexText: string;
+    SelectedNames: TArray<string>;
     Filters: TFindFilterText;
     Subdirs, CaseSensitive, WholeWords, SearchFolders, UseRegex,
       SearchArchives, HexMode, BuiltInOnly: Boolean;
@@ -225,6 +227,7 @@ function DefaultFindOptions(const ARootPath, AMask: string;
   ASubdirs: Boolean): TFindOptions;
 begin
   Result.RootPath := ARootPath;
+  Result.SelectedNames := nil;
   Result.Mask := AMask;
   Result.ContainingText := '';
   Result.Subdirs := ASubdirs;
@@ -296,6 +299,7 @@ begin
   AOpts.WholeWords := ACriteria.WholeWords;
   AOpts.SearchFolders := ACriteria.SearchFolders;
   AOpts.UseRegex := ACriteria.UseRegex;
+  AOpts.SelectedNames := ACriteria.SelectedNames;
   AOpts.SearchArchives := ACriteria.SearchArchives;
   AOpts.BuiltInOnly := ACriteria.BuiltInOnly;
   AOpts.Engine := ACriteria.Engine;
@@ -1277,6 +1281,7 @@ type
     FOnHits: TFindHitsCallback;
     FList: TList<TFindHit>;
     FStack: TStack<string>;
+    FSelected: TDictionary<string, Boolean>;
     FArchives: TArchiveRootResolver;
     FArchiveVfs: IVirtualFileSystem;
     FLimit: Integer;
@@ -1288,7 +1293,7 @@ type
     procedure ReportProgress(const ADir: string);
     function AddHit(const APath: string; const SR: TSearchRec; AIsDir: Boolean;
       ALine: Integer; const ASnippet: string): Boolean;
-    function VisitFolder(const AFull: string; const SR: TSearchRec): Boolean;
+    function VisitFolder(const AFull: string; const SR: TSearchRec; ASelected: Boolean): Boolean;
     function VisitFile(const AFull: string; const SR: TSearchRec): Boolean;
     procedure ScanDirectory(const ADir: string);
     procedure Walk;
@@ -1314,6 +1319,12 @@ begin
   FOnHits := AOnHits;
   FList := TList<TFindHit>.Create;
   FStack := TStack<string>.Create;
+  if Length(FOpts.SelectedNames) > 0 then
+  begin
+    FSelected := TDictionary<string, Boolean>.Create;
+    for var Name in FOpts.SelectedNames do
+      FSelected.AddOrSetValue(Name, True);
+  end;
   FArchives := TArchiveRootResolver.Create;
   FLimit := FOpts.MaxResults;
   if FLimit <= 0 then
@@ -1324,6 +1335,7 @@ destructor TFindWalk.Destroy;
 begin
   FNameMasks.Free;
   FArchives.Free;
+  FSelected.Free;
   FStack.Free;
   FList.Free;
   inherited;
@@ -1358,7 +1370,7 @@ begin
   Result := True;
 end;
 
-function TFindWalk.VisitFolder(const AFull: string; const SR: TSearchRec): Boolean;
+function TFindWalk.VisitFolder(const AFull: string; const SR: TSearchRec; ASelected: Boolean): Boolean;
 begin
   if FOpts.SearchFolders and FNameMasks.Matches(SR.Name) and
      not FindNeedsContent(FOpts) and
@@ -1366,7 +1378,7 @@ begin
      not AddHit(AFull, SR, True, 0, '') then
     Exit(False);
   // A link to an ancestor would make the walk endless.
-  if FOpts.Subdirs and not PlatformIsDirectoryLink(SR) then
+  if (ASelected or FOpts.Subdirs) and not PlatformIsDirectoryLink(SR) then
     FStack.Push(AFull);
   Result := True;
 end;
@@ -1399,17 +1411,19 @@ var
   SR: TSearchRec;
   Code: Integer;
   Full: string;
-  Go: Boolean;
+  Go, LimitToSelection: Boolean;
 begin
+  LimitToSelection := Assigned(FSelected) and (ADir = FOpts.RootPath);
   Code := FindFirst(SafeCombinePath(ADir, '*'), faAnyFile, SR);
   try
     while (Code = 0) and not JobCancelRequested(FCancel) do
     begin
-      if (SR.Name <> '.') and (SR.Name <> '..') then
+      if (SR.Name <> '.') and (SR.Name <> '..') and
+         (not LimitToSelection or FSelected.ContainsKey(SR.Name)) then
       begin
         Full := SafeCombinePath(ADir, SR.Name);
         if (SR.Attr and faDirectory) <> 0 then
-          Go := VisitFolder(Full, SR)
+          Go := VisitFolder(Full, SR, LimitToSelection)
         else
           Go := VisitFile(Full, SR);
         if not Go then

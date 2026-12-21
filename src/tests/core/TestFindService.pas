@@ -62,6 +62,9 @@ begin
   O.HexBytes := '4D 5A';
   Assert.IsFalse(FindOptionsServable(O), 'a byte pattern');
   O := Opts;
+  O.SelectedNames := ['one.txt'];
+  Assert.IsFalse(FindOptionsServable(O), 'selection is local to the panel');
+  O := Opts;
   O.SearchArchives := True;
   Assert.IsFalse(FindOptionsServable(O), 'inside archives');
   O := Opts;

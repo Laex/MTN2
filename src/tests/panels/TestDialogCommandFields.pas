@@ -17,6 +17,7 @@ type
   public
     [Test] procedure NilDialogYieldsDefaults;
     [Test] procedure SearchDialogFields;
+    [Test] procedure SelectionCaptionSurvivesButtonShadow;
     [Test] procedure SearchDialogOpensOnTheActiveContentMode;
     [Test] procedure HexInputUpdatesBothTextFieldsWhenBytesDecode;
     [Test] procedure CopyMoveDialogFields;
@@ -28,7 +29,7 @@ implementation
 
 uses
   System.SysUtils,
-  uDialogHost, uDialogBuilders, uDualPanelUiTypes, uFileFind;
+  uTerminalTypes, uDialogHost, uDialogBuilders, uDualPanelUiTypes, uFileFind;
 
 procedure TTestDialogCommandFields.NilDialogYieldsDefaults;
 var
@@ -40,6 +41,34 @@ begin
   Assert.AreEqual(0, Fields.ExistingIdx, 'existing default is 0 from Default record');
   Assert.IsFalse(Fields.PreserveTs, 'timestamps');
   Assert.IsFalse(Fields.SyncTwoWay, 'sync');
+end;
+
+procedure TTestDialogCommandFields.SelectionCaptionSurvivesButtonShadow;
+var
+  Host: TDialogHost;
+  Grid: TTerminalGrid;
+  Line, Caption: string;
+begin
+  Host := TDialogHost.Create(nil);
+  try
+    Host.Open(BuildSearchDialog('*.*', '', False, False, False, False,
+      '', True, False, '', 0, Default(TFindFilterText)), nil);
+    AllocTerminalGrid(Grid, 100, 30);
+    Host.Draw(Grid, 100, 30);
+    for var I := 0 to Host.ControlCount - 1 do
+      if Host.GetControl(I).Id = 'search_selected' then
+      begin
+        var R := Host.ControlBoundsAt(I);
+        Caption := Host.GetControl(I).Text.Replace('&', '');
+        for var X := R.Left to R.Right do
+          Line := Line + Grid[R.Top][X].CharValue;
+        Assert.IsTrue((Caption <> '') and Line.Contains(Caption), Line);
+        Exit;
+      end;
+    Assert.Fail('Missing selection checkbox');
+  finally
+    Host.Free;
+  end;
 end;
 
 procedure TTestDialogCommandFields.SearchDialogFields;
@@ -61,12 +90,15 @@ begin
     Filters.AttrArchive := fasSet;
     Host.Open(BuildSearchDialog('*.pas', 'todo', True, False, True, False,
       '74 6F 64 6F', True, False, '', 2, Filters), nil);
+    Assert.IsFalse(Host.GetCheckbox('search_selected'));
+    Host.SetCheckbox('search_selected', True);
     Fields := ReadDialogCommandFields(Host);
     Assert.AreEqual('*.pas', Fields.Mask, 'mask');
     Assert.AreEqual('todo', Fields.Containing, 'text');
     Assert.IsTrue(Fields.CaseSens, 'case');
     Assert.IsFalse(Fields.WholeWords, 'words');
     Assert.IsTrue(Fields.SearchFolders, 'folders');
+    Assert.IsTrue(Fields.SearchSelected, 'selection');
     Assert.IsFalse(Fields.UseRegex, 'regex');
     Assert.AreEqual('74 6F 64 6F', Fields.HexText, 'hex');
     Assert.IsTrue(Fields.Subdirs, 'subdirs');

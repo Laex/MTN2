@@ -154,6 +154,7 @@ type
     property Phase: TSearchPhase read FSearch.Phase write FSearch.Phase;
     property Mask: string read FSearch.Mask write FSearch.Mask;
     property ContainingText: string read FSearch.ContainingText write FSearch.ContainingText;
+    property SelectedNames: TArray<string> read FSearch.SelectedNames write FSearch.SelectedNames;
     property Subdirs: Boolean read FSearch.Subdirs write FSearch.Subdirs;
     property CaseSensitive: Boolean read FSearch.CaseSensitive write FSearch.CaseSensitive;
     property WholeWords: Boolean read FSearch.WholeWords write FSearch.WholeWords;
@@ -364,6 +365,7 @@ begin
   Result.ContainingText := ASearch.ContainingText;
   Result.HexText := ASearch.HexText;
   Result.Filters := ASearch.Filters;
+  Result.SelectedNames := ASearch.SelectedNames;
   Result.Subdirs := ASearch.Subdirs;
   Result.CaseSensitive := ASearch.CaseSensitive;
   Result.WholeWords := ASearch.WholeWords;
