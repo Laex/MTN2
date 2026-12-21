@@ -2,7 +2,7 @@
   "type": "dialog",
   "version": "2.0",
   "title": "Find file",
-  "width": 76,
+  "width": 78,
   "height": 22,
   "children": [
     {
@@ -16,23 +16,23 @@
       "selected": 0,
       "col": 1,
       "row": 1,
-      "width": 72,
+      "width": 74,
       "height": 1
     },
     {
       "type": "separator",
       "col": 0,
       "row": 2,
-      "width": 74,
+      "width": 76,
       "height": 1
     },
     {
       "type": "label",
-      "text": "A file mask or several file masks:",
+      "text": "File masks (;):",
       "id": "lbl_mask",
       "col": 1,
       "row": 3,
-      "width": 72,
+      "width": 17,
       "height": 1
     },
     {
@@ -40,9 +40,9 @@
       "id": "search_mask",
       "value": "*.*",
       "history": "findmask",
-      "col": 1,
-      "row": 4,
-      "width": 72,
+      "col": 19,
+      "row": 3,
+      "width": 56,
       "height": 1
     },
     {
@@ -50,8 +50,8 @@
       "text": "Containing text:",
       "id": "lbl_text",
       "col": 1,
-      "row": 5,
-      "width": 72,
+      "row": 4,
+      "width": 17,
       "height": 1,
       "tab": 0
     },
@@ -60,84 +60,9 @@
       "id": "search_text",
       "value": "",
       "history": "findtext",
-      "col": 1,
-      "row": 6,
-      "width": 72,
-      "height": 1,
-      "tab": 0
-    },
-    {
-      "type": "label",
-      "text": "Containing text:",
-      "id": "lbl_hex_text",
-      "col": 1,
-      "row": 5,
-      "width": 72,
-      "height": 1,
-      "tab": 1
-    },
-    {
-      "type": "input",
-      "id": "search_hex_text",
-      "value": "",
-      "history": "findtext",
-      "col": 1,
-      "row": 6,
-      "width": 72,
-      "height": 1,
-      "tab": 1
-    },
-    {
-      "type": "label",
-      "text": "Hex bytes (e.g. 4D 5A):",
-      "id": "lbl_hex",
-      "col": 1,
-      "row": 7,
-      "width": 72,
-      "height": 1,
-      "tab": 1
-    },
-    {
-      "type": "input",
-      "id": "search_hex",
-      "value": "",
-      "history": "findhex",
-      "col": 1,
-      "row": 8,
-      "width": 72,
-      "height": 1,
-      "tab": 1
-    },
-    {
-      "type": "checkbox",
-      "id": "search_case",
-      "text": "&Case sensitive",
-      "checked": false,
-      "col": 1,
-      "row": 7,
-      "width": 28,
-      "height": 1,
-      "tab": 0
-    },
-    {
-      "type": "checkbox",
-      "id": "search_words",
-      "text": "&Whole words",
-      "checked": false,
-      "col": 35,
-      "row": 7,
-      "width": 30,
-      "height": 1,
-      "tab": 0
-    },
-    {
-      "type": "checkbox",
-      "id": "search_regex",
-      "text": "&Regex",
-      "checked": false,
-      "col": 1,
-      "row": 8,
-      "width": 28,
+      "col": 19,
+      "row": 4,
+      "width": 56,
       "height": 1,
       "tab": 0
     },
@@ -146,8 +71,8 @@
       "text": "Code &page:",
       "id": "lbl_encoding",
       "col": 1,
-      "row": 9,
-      "width": 15,
+      "row": 5,
+      "width": 17,
       "height": 1,
       "tab": 0
     },
@@ -158,19 +83,61 @@
       "items": [
         "Auto-detect"
       ],
-      "col": 17,
-      "row": 9,
-      "width": 24,
+      "col": 19,
+      "row": 5,
+      "width": 56,
       "height": 1,
       "tab": 0
+    },
+    {
+      "type": "label",
+      "text": "Containing text:",
+      "id": "lbl_hex_text",
+      "col": 1,
+      "row": 4,
+      "width": 17,
+      "height": 1,
+      "tab": 1
+    },
+    {
+      "type": "input",
+      "id": "search_hex_text",
+      "value": "",
+      "history": "findtext",
+      "col": 19,
+      "row": 4,
+      "width": 56,
+      "height": 1,
+      "tab": 1
+    },
+    {
+      "type": "label",
+      "text": "Hex bytes:",
+      "id": "lbl_hex",
+      "col": 1,
+      "row": 5,
+      "width": 17,
+      "height": 1,
+      "tab": 1
+    },
+    {
+      "type": "input",
+      "id": "search_hex",
+      "value": "",
+      "history": "findhex",
+      "col": 19,
+      "row": 5,
+      "width": 56,
+      "height": 1,
+      "tab": 1
     },
     {
       "type": "label",
       "text": "Size from:",
       "id": "lbl_size",
       "col": 1,
-      "row": 5,
-      "width": 15,
+      "row": 4,
+      "width": 17,
       "height": 1,
       "tab": 2
     },
@@ -178,9 +145,9 @@
       "type": "input",
       "id": "filter_size_min",
       "value": "",
-      "col": 17,
-      "row": 5,
-      "width": 16,
+      "col": 19,
+      "row": 4,
+      "width": 24,
       "height": 1,
       "tab": 2
     },
@@ -188,9 +155,9 @@
       "type": "label",
       "text": "to:",
       "id": "lbl_size_to",
-      "col": 34,
-      "row": 5,
-      "width": 3,
+      "col": 45,
+      "row": 4,
+      "width": 5,
       "height": 1,
       "tab": 2
     },
@@ -198,9 +165,9 @@
       "type": "input",
       "id": "filter_size_max",
       "value": "",
-      "col": 38,
-      "row": 5,
-      "width": 16,
+      "col": 51,
+      "row": 4,
+      "width": 24,
       "height": 1,
       "tab": 2
     },
@@ -209,8 +176,8 @@
       "text": "Modified from:",
       "id": "lbl_date",
       "col": 1,
-      "row": 6,
-      "width": 15,
+      "row": 5,
+      "width": 17,
       "height": 1,
       "tab": 2
     },
@@ -218,9 +185,9 @@
       "type": "input",
       "id": "filter_date_from",
       "value": "",
-      "col": 17,
-      "row": 6,
-      "width": 16,
+      "col": 19,
+      "row": 5,
+      "width": 24,
       "height": 1,
       "tab": 2
     },
@@ -228,9 +195,9 @@
       "type": "label",
       "text": "to:",
       "id": "lbl_date_to",
-      "col": 34,
-      "row": 6,
-      "width": 3,
+      "col": 45,
+      "row": 5,
+      "width": 5,
       "height": 1,
       "tab": 2
     },
@@ -238,31 +205,84 @@
       "type": "input",
       "id": "filter_date_to",
       "value": "",
-      "col": 38,
+      "col": 51,
+      "row": 5,
+      "width": 24,
+      "height": 1,
+      "tab": 2
+    },
+    {
+      "type": "label",
+      "id": "lbl_options",
+      "text": "Options",
+      "group": true,
+      "col": 1,
       "row": 6,
-      "width": 16,
-      "height": 1,
-      "tab": 2
+      "width": 38,
+      "height": 7
     },
     {
-      "type": "label",
-      "text": "Size: 10K, 1.5M",
-      "id": "lbl_format",
-      "col": 1,
+      "type": "checkbox",
+      "id": "search_case",
+      "text": "&Case sensitive",
+      "checked": false,
+      "col": 3,
       "row": 7,
-      "width": 62,
+      "width": 34,
       "height": 1,
-      "tab": 2
+      "tab": 0
+    },
+    {
+      "type": "checkbox",
+      "id": "search_words",
+      "text": "&Whole words",
+      "checked": false,
+      "col": 3,
+      "row": 8,
+      "width": 34,
+      "height": 1,
+      "tab": 0
+    },
+    {
+      "type": "checkbox",
+      "id": "search_regex",
+      "text": "&Regex",
+      "checked": false,
+      "col": 3,
+      "row": 9,
+      "width": 34,
+      "height": 1,
+      "tab": 0
     },
     {
       "type": "label",
-      "text": "Attributes:",
-      "id": "lbl_attr",
-      "col": 1,
-      "row": 8,
-      "width": 15,
+      "id": "hex_encoding",
+      "text": "Text is converted to UTF-8.",
+      "col": 3,
+      "row": 7,
+      "width": 34,
       "height": 1,
-      "tab": 2
+      "tab": 1
+    },
+    {
+      "type": "label",
+      "id": "hex_wildcard",
+      "text": "?? matches any one byte.",
+      "col": 3,
+      "row": 8,
+      "width": 34,
+      "height": 1,
+      "tab": 1
+    },
+    {
+      "type": "label",
+      "id": "hex_example",
+      "text": "Example: 4D 5A ?? 00",
+      "col": 3,
+      "row": 9,
+      "width": 34,
+      "height": 1,
+      "tab": 1
     },
     {
       "type": "checkbox",
@@ -271,9 +291,9 @@
       "tristate": true,
       "unknown": true,
       "checked": false,
-      "col": 17,
-      "row": 8,
-      "width": 23,
+      "col": 3,
+      "row": 7,
+      "width": 20,
       "height": 1,
       "tab": 2
     },
@@ -284,9 +304,9 @@
       "tristate": true,
       "unknown": true,
       "checked": false,
-      "col": 43,
-      "row": 8,
-      "width": 25,
+      "col": 24,
+      "row": 7,
+      "width": 13,
       "height": 1,
       "tab": 2
     },
@@ -297,9 +317,9 @@
       "tristate": true,
       "unknown": true,
       "checked": false,
-      "col": 17,
-      "row": 9,
-      "width": 23,
+      "col": 3,
+      "row": 8,
+      "width": 20,
       "height": 1,
       "tab": 2
     },
@@ -310,39 +330,49 @@
       "tristate": true,
       "unknown": true,
       "checked": false,
-      "col": 43,
-      "row": 9,
-      "width": 25,
+      "col": 24,
+      "row": 8,
+      "width": 13,
       "height": 1,
       "tab": 2
     },
     {
       "type": "label",
+      "text": "10K, 1.5M  12/31/2026 [12:00]",
+      "id": "lbl_format",
+      "col": 3,
+      "row": 9,
+      "width": 34,
+      "height": 1,
+      "tab": 2
+    },
+    {
+      "type": "button",
+      "id": "pipeline",
+      "text": "Pipeli&ne: Auto",
+      "col": 3,
+      "row": 11,
+      "width": 33,
+      "height": 1
+    },
+    {
+      "type": "label",
       "text": "Search scope",
       "id": "lbl_scope",
-      "col": 1,
-      "row": 10,
-      "width": 16,
-      "height": 1
+      "col": 40,
+      "row": 6,
+      "width": 35,
+      "height": 7,
+      "group": true
     },
     {
       "type": "checkbox",
       "id": "search_folders",
       "text": "Search for &folders",
       "checked": false,
-      "col": 18,
-      "row": 10,
-      "width": 24,
-      "height": 1
-    },
-    {
-      "type": "checkbox",
-      "id": "search_selected",
-      "text": "Search &only in selection",
-      "checked": false,
-      "col": 1,
-      "row": 11,
-      "width": 37,
+      "col": 42,
+      "row": 7,
+      "width": 31,
       "height": 1
     },
     {
@@ -350,9 +380,9 @@
       "id": "search_subdirs",
       "text": "Search in &subfolders",
       "checked": true,
-      "col": 1,
-      "row": 12,
-      "width": 37,
+      "col": 42,
+      "row": 8,
+      "width": 31,
       "height": 1
     },
     {
@@ -360,45 +390,28 @@
       "id": "search_archives",
       "text": "Search in arch&ives",
       "checked": false,
-      "col": 40,
-      "row": 12,
-      "width": 30,
+      "col": 42,
+      "row": 9,
+      "width": 31,
       "height": 1
     },
     {
-      "type": "button",
-      "id": "pipeline",
-      "text": "Pipeli&ne: Auto",
-      "col": 43,
+      "type": "checkbox",
+      "id": "search_selected",
+      "text": "Search &only in selection",
+      "checked": false,
+      "col": 42,
       "row": 10,
-      "width": 29,
+      "width": 31,
       "height": 1
     },
     {
       "type": "label",
       "text": "Filter preset:",
       "id": "lbl_preset",
-      "col": 1,
+      "col": 3,
       "row": 13,
-      "width": 22,
-      "height": 1
-    },
-    {
-      "type": "label",
-      "text": "Preset name:",
-      "id": "lbl_preset_name",
-      "col": 25,
-      "row": 13,
-      "width": 16,
-      "height": 1
-    },
-    {
-      "type": "input",
-      "id": "preset_name",
-      "value": "",
-      "col": 42,
-      "row": 13,
-      "width": 29,
+      "width": 15,
       "height": 1
     },
     {
@@ -408,43 +421,61 @@
       "items": [
         "(no preset)"
       ],
-      "col": 1,
-      "row": 14,
-      "width": 21,
+      "col": 19,
+      "row": 13,
+      "width": 20,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "text": "Preset name:",
+      "id": "lbl_preset_name",
+      "col": 42,
+      "row": 13,
+      "width": 12,
+      "height": 1
+    },
+    {
+      "type": "input",
+      "id": "preset_name",
+      "value": "",
+      "col": 55,
+      "row": 13,
+      "width": 20,
       "height": 1
     },
     {
       "type": "button",
       "id": "preset_load",
       "text": "&Load",
-      "col": 28,
-      "row": 14,
-      "width": 13,
+      "col": 12,
+      "row": 15,
+      "width": 16,
       "height": 1
     },
     {
       "type": "button",
       "id": "preset_save",
       "text": "Sa&ve",
-      "col": 43,
-      "row": 14,
-      "width": 13,
+      "col": 30,
+      "row": 15,
+      "width": 16,
       "height": 1
     },
     {
       "type": "button",
       "id": "preset_del",
       "text": "D&elete",
-      "col": 58,
-      "row": 14,
-      "width": 13,
+      "col": 48,
+      "row": 15,
+      "width": 16,
       "height": 1
     },
     {
       "type": "separator",
       "col": 0,
       "row": 16,
-      "width": 74,
+      "width": 76,
       "height": 1
     },
     {
@@ -452,9 +483,9 @@
       "id": "ok",
       "text": "Find",
       "default": true,
-      "col": 12,
+      "col": 11,
       "row": 18,
-      "width": 12,
+      "width": 13,
       "height": 1
     },
     {
@@ -463,7 +494,7 @@
       "text": "Find in &background",
       "col": 26,
       "row": 18,
-      "width": 23,
+      "width": 25,
       "height": 1
     },
     {
@@ -471,9 +502,9 @@
       "id": "cancel",
       "text": "Cancel",
       "cancel": true,
-      "col": 51,
+      "col": 53,
       "row": 18,
-      "width": 14,
+      "width": 13,
       "height": 1
     }
   ]

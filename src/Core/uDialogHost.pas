@@ -224,7 +224,7 @@ type
     procedure DrawDropDownControl(const AGrid: TTerminalGrid; const R: TRectI;
       AIndex: Integer; const C: TDialogControl);
     procedure DrawButtonControl(const AGrid: TTerminalGrid; const R: TRectI;
-      AIndex: Integer; const C: TDialogControl);
+      AIndex: Integer; const C: TDialogControl; ALabelBg: TAlphaColor);
     /// <summary>An input field. A color, date or history field keeps its
     /// button in the last cell; a disabled field is grey text. The edit line
     /// is read from the live control: the copied record can drop it.</summary>
@@ -2547,24 +2547,27 @@ begin
     DrawDropArrow(AGrid, R.Left + R.Width - 1, R.Top, Colors);
 end;
 
+function DisabledControlFg(ABg: TAlphaColor): TAlphaColor;
+begin
+  Result := ContrastingGlyphFg(ABg, TAlphaColor($FF808080), TAlphaColor($FF909090));
+end;
+
 procedure TDialogHost.DrawButtonControl(const AGrid: TTerminalGrid; const R: TRectI;
-  AIndex: Integer; const C: TDialogControl);
+  AIndex: Integer; const C: TDialogControl; ALabelBg: TAlphaColor);
 var
   St: TThemeWidgetState;
   Face: TRectI;
+  Caption: string;
+  X: Integer;
+  Fg, Bg: TAlphaColor;
 begin
-  if C.Disabled then
-  begin
-    DrawDisabledField(AGrid, R, '[ ' + StripHotKeyMarker(C.Text) + ' ]', False);
-    Exit;
-  end;
   St := [];
   if AIndex = FFocusIndex then
     Include(St, twFocused);
   if C.IsDefault then
     Include(St, twSelected);
   Face := R;
-  if AIndex = FPressIndex then
+  if (AIndex = FPressIndex) and not C.Disabled then
   begin
     Include(St, twPressed);
     // Pressed: the face slides onto its right shadow cell and the shadow
@@ -2572,14 +2575,29 @@ begin
     if CanShiftButton(R) then
       Face := TRectI.Make(R.Left + 1, R.Top, R.Right + 1, R.Bottom);
   end;
-  if Assigned(FTheme) then
-    FTheme.DrawButton(AGrid, Face, C.Text, St)
-  else if C.IsDefault then
-    PutGridText(AGrid, Face.Left, Face.Top, '< ' + C.Text + ' >',
-      TAlphaColor($FF000000), TAlphaColor($FF00AAAA))
+  if Assigned(FTheme) and not C.Disabled then
+  begin
+    FTheme.DrawButton(AGrid, Face, C.Text, St);
+    Exit;
+  end;
+  if C.Disabled then
+  begin
+    Fg := DisabledControlFg(ALabelBg);
+    Bg := ALabelBg;
+  end
   else
-    PutGridText(AGrid, Face.Left, Face.Top, '[ ' + C.Text + ' ]',
-      TAlphaColor($FF000000), TAlphaColor($FF00AAAA));
+  begin
+    Fg := TAlphaColor($FF000000);
+    Bg := TAlphaColor($FF00AAAA);
+  end;
+  Caption := StripHotKeyMarker(C.Text);
+  if C.IsDefault then
+    Caption := '< ' + Caption + ' >'
+  else
+    Caption := '[ ' + Caption + ' ]';
+  X := Face.Left + Max(0, (Face.Width - TextDisplayWidth(Caption)) div 2);
+  FillGridRect(AGrid, Face.Left, Face.Top, Face.Right, Face.Bottom, ' ', Fg, Bg);
+  PutGridTextClipped(AGrid, X, Face.Top, Face.Right, Caption, Fg, Bg);
 end;
 
 procedure TDialogHost.ResolveFallbackItemColors(AFocused: Boolean; ALabelFg, ALabelBg: TAlphaColor;
@@ -2667,7 +2685,7 @@ begin
   begin
     PutGridText(AGrid, R.Left, R.Top,
       Copy(CheckboxMark(C) + StripHotKeyMarker(C.Text), 1, Max(R.Width, 1)),
-      ContrastingGlyphFg(ALabelBg, TAlphaColor($FF808080), TAlphaColor($FF909090)),
+      DisabledControlFg(ALabelBg),
       ALabelBg, []);
     Exit;
   end;
@@ -2848,6 +2866,12 @@ begin
     // cyan. FitDialogToTranslatedText keeps two client cells free for this.
     if R.Right + 1 >= FBounds.Right then
       Continue;
+    // A group border or separator occupies the row below a flush button.
+    if (R.Bottom + 1 >= 0) and (R.Bottom + 1 <= High(AGrid)) and
+       (R.Left >= 0) and (R.Left <= High(AGrid[R.Bottom + 1])) then
+      case AGrid[R.Bottom + 1][R.Left].CharValue of
+        chBoxH, chDblH, '-': Continue;
+      end;
     DrawButtonShadow(AGrid, R);
   end;
 end;
@@ -2965,7 +2989,7 @@ begin
         else
           DrawDropDownControl(AGrid, R, I, C);
       dckButton:
-        DrawButtonControl(AGrid, R, I, C);
+        DrawButtonControl(AGrid, R, I, C, ALabelBg);
       dckTab:
         DrawTabStrip(AGrid, R, I, C, ALabelFg, ALabelBg);
     end;

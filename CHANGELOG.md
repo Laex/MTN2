@@ -10,6 +10,11 @@ This file describes what changes for the user from version to version: new featu
 
 - File search can be limited to the files and folders selected in the active panel.
 
+### Changed
+
+- The Find file dialog shows matching options and search scope side by side, with filter presets below. The Hex tab includes an example of a byte wildcard.
+- Disabled button captions stay centered and use the same colors as disabled checkboxes.
+
 ## Dev v0.6.0.10 – 2026-12-21
 
 ### Fixed

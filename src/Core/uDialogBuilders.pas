@@ -849,7 +849,7 @@ begin
   DialogSetTriState(Result, 'filter_attr_system', Ord(AFilters.AttrSystem));
   DialogSetTriState(Result, 'filter_attr_archive', Ord(AFilters.AttrArchive));
   DialogSetLabelText(Result, 'lbl_format', Format(T('ui.search.filterFormat',
-    'Size: 10K, 1.5M   Date: %s'), [DateToStr(EncodeDate(2026, 10, 27)) + ' [12:00]']));
+    '10K, 1.5M  %s'), [DateToStr(EncodeDate(2026, 10, 27)) + ' [12:00]']));
 end;
 
 function BuildPipelineDialog(const ANameItems, ATextItems: TArray<string>;

@@ -37,6 +37,8 @@ type
     [Test] procedure TestInterfaceDialogFitsEightyByTwentyFour;
     [Test] procedure TestMarkdownColorsDialogFitsEightyByTwentyFour;
     [Test] procedure TestSearchDialogFitsEightyByTwentyFour;
+    [Test] procedure TestSearchScopeGridOnEveryTab;
+    [Test] procedure TestSearchPresetButtonStates;
     [Test] procedure TestSearchPipelineShadowClearsPresetName;
     [Test] procedure TestSetAttributesDialogFitsEightyByTwentyFour;
   end;
@@ -46,7 +48,7 @@ implementation
 uses
   System.SysUtils, System.Classes, System.UITypes, uTerminalTypes, uThemeTypes, uDialogTypes,
   uDialogJson, uDialogJsonSerialize, uDialogTabs, uDialogV2Layout, uDialogHost,
-  uDialogResources, uStrings, System.IOUtils;
+  uDialogResources, uStrings, System.IOUtils, uDialogBuilders, uFileFind, uThemeRegistry;
 
 const
   cTabsJson =
@@ -557,6 +559,111 @@ end;
 procedure TTestDialogTabs.TestSearchDialogFitsEightyByTwentyFour;
 begin
   CheckFitsEightyByTwentyFour(cResDialogSearch);
+end;
+
+procedure TTestDialogTabs.TestSearchScopeGridOnEveryTab;
+var
+  Host: TDialogHost;
+  Grid: TTerminalGrid;
+  Scope, Options, Item: TRectI;
+  LastRow: Integer;
+
+  function Box(const AId: string): TRectI;
+  begin
+    Result := Host.ControlBoundsAt(IndexOf(Host, AId));
+    Assert.IsTrue(Result.Width > 0, AId);
+  end;
+
+begin
+  Host := TDialogHost.Create(nil);
+  try
+    SetLocale('ru');
+    Assert.IsTrue(Host.OpenJson(DeclarationToJson(BuildSearchDialog('*.*', '', False, False, False, False, '',
+      True, False, '', 0, Default(TFindFilterText))), nil));
+    for var Page := 0 to 2 do
+    begin
+      if Page > 0 then
+        Press(Host, vkTab, [ssCtrl]);
+      DrawIn(Host, Grid);
+      Assert.AreEqual<Integer>(Page, ActivePage(Host));
+      Scope := Box('lbl_scope');
+      Options := Box('lbl_options');
+      Assert.IsTrue(Options.Right < Scope.Left);
+      Assert.AreEqual(Options.Top, Scope.Top);
+      Assert.AreEqual(Options.Bottom, Scope.Bottom);
+      Assert.IsTrue(Box('pipeline').Right + 1 < Options.Right);
+      Assert.AreEqual(Options.Bottom, Box('pipeline').Bottom + 1);
+      Assert.AreEqual(chBoxH, Grid[Options.Bottom][Box('pipeline').Left + 1].CharValue);
+      LastRow := Scope.Top;
+      for var Id in TArray<string>.Create('search_folders', 'search_subdirs',
+        'search_archives', 'search_selected') do
+      begin
+        Item := Box(Id);
+        Assert.IsTrue((Item.Left > Scope.Left) and (Item.Right < Scope.Right), Id);
+        Assert.IsTrue((Item.Top > LastRow) and (Item.Bottom < Scope.Bottom), Id);
+        LastRow := Item.Bottom;
+      end;
+      Assert.IsTrue(Box('preset').Top > Scope.Bottom);
+      Assert.AreEqual(Box('preset').Top, Box('preset_name').Top);
+      Item := Box('search_selected');
+      Assert.IsTrue(Host.HandleClick(Item.Left + 1, Item.Top, []));
+      Assert.AreEqual(Page mod 2 = 0, Host.GetCheckbox('search_selected'));
+    end;
+  finally
+    SetLocale('');
+    Host.Free;
+  end;
+end;
+
+procedure TTestDialogTabs.TestSearchPresetButtonStates;
+var
+  Host: TDialogHost;
+  Grid: TTerminalGrid;
+  Del, Check, Button: TRectI;
+  Caption: string;
+  EnabledCell, DisabledCell: TCharCell;
+
+  function ButtonText: string;
+  begin
+    Result := '';
+    for var X := Del.Left to Del.Right do
+      Result := Result + Grid[Del.Top][X].CharValue;
+  end;
+
+begin
+  Host := TDialogHost.Create(CreateThemeByName('NDN'));
+  try
+    SetLocale('ru');
+    Host.Open(BuildSearchDialog('*.*', '', False, False, False, False, '',
+      True, False, '', 0, Default(TFindFilterText)), nil);
+    Host.SetControlDisabled('search_selected', True);
+    DrawIn(Host, Grid);
+    Del := Host.ControlBoundsAt(IndexOf(Host, 'preset_del'));
+    Check := Host.ControlBoundsAt(IndexOf(Host, 'search_selected'));
+    Caption := ButtonText;
+    Assert.IsTrue(Caption.Contains(StripHotKeyMarker(
+      Host.GetControl(IndexOf(Host, 'preset_del')).Text)), Caption);
+    Assert.IsTrue(Abs(Length(Caption.TrimLeft) - Length(Caption.TrimRight)) <= 1);
+    EnabledCell := Grid[Del.Top][Del.Left + Del.Width div 2];
+    for var Id in TArray<string>.Create('preset_load', 'preset_save', 'preset_del') do
+    begin
+      Button := Host.ControlBoundsAt(IndexOf(Host, Id));
+      Assert.AreEqual(Host.ControlBoundsAt(IndexOf(Host, 'preset')).Bottom + 2, Button.Top);
+      for var X := Button.Left to Button.Right + 1 do
+        Assert.AreEqual(chBoxH, Grid[Button.Bottom + 1][X].CharValue);
+    end;
+    Host.SetControlDisabled('preset_del', True);
+    DrawIn(Host, Grid);
+    Assert.AreEqual(Caption, ButtonText);
+    DisabledCell := Grid[Del.Top][Del.Left + Del.Width div 2];
+    Assert.AreEqual(Grid[Check.Top][Check.Left].FgColor, DisabledCell.FgColor);
+    Assert.AreEqual(Grid[Check.Top][Check.Left].BgColor, DisabledCell.BgColor);
+    Assert.IsTrue((EnabledCell.FgColor <> DisabledCell.FgColor) or
+      (EnabledCell.BgColor <> DisabledCell.BgColor));
+  finally
+    SetLocale('');
+    Host.Free;
+  end;
 end;
 
 procedure TTestDialogTabs.TestSearchPipelineShadowClearsPresetName;
