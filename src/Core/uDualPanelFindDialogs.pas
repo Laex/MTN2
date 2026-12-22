@@ -31,12 +31,16 @@ type
     FOnNotify: TProc;
     FPickField: string;
     FSyncing: Boolean;
-    FSelection: TArray<string>;
+    FSelection, FScopeItems: TArray<string>;
+    FOtherRoot: string;
+    FLastScope: Integer;
+    FRecursive: Boolean;
     FHexMode: Boolean;
     FLastText: string;
     FLastHex: string;
     FPresets: TDialogPresets;
     FPresetName: string;
+    procedure SyncScope;
     function ReadDialogFields: TDialogCommandFields;
     procedure ShowPresets;
     procedure RunPresetCommand(const AControlId: string;
@@ -51,7 +55,7 @@ type
       const AOnBlocked: TFindBlockedFn; const AOnPrepare: TFindPrepareProc;
       const AOnGetUri: TFindGetUriFn; const AOnNotify: TProc);
     destructor Destroy; override;
-    procedure OpenForSelection(const ANames: TArray<string>);
+    procedure OpenForSelection(const ANames: TArray<string>; const AOtherRoot: string);
     procedure Open;
     /// <summary>Tracks the selected content mode, synchronizes its UTF-8
     /// representation and updates the available preset commands.</summary>
@@ -241,6 +245,11 @@ begin
   PresetAdd(Result, 'regex', BoolText(ASearch.UseRegex));
   PresetAdd(Result, 'subdirs', BoolText(ASearch.Subdirs));
   PresetAdd(Result, 'archives', BoolText(ASearch.SearchArchives));
+  PresetAdd(Result, 'scope', IntToStr(Ord(ASearch.Area.Scope)));
+  PresetAdd(Result, 'paths', ASearch.Area.Paths);
+  PresetAdd(Result, 'exclude_dirs', ASearch.Area.ExcludeDirs);
+  PresetAdd(Result, 'depth', ASearch.Area.Depth);
+  PresetAdd(Result, 'inverse', BoolText(ASearch.Area.Inverse));
   PresetAdd(Result, 'encoding', IntToStr(ASearch.EncodingIdx));
   PresetAdd(Result, 'size_min', F.SizeMin);
   PresetAdd(Result, 'size_max', F.SizeMax);
@@ -286,6 +295,15 @@ begin
   F.AttrSystem := PresetAttr(AValues, 'attr_system');
   F.AttrArchive := PresetAttr(AValues, 'attr_archive');
   ASearch.Filters := F;
+  var Area := Default(TFindArea);
+  var Scope := StrToIntDef(PresetGet(AValues, 'scope', '0'), 0);
+  if (Scope >= 0) and (Scope <= Ord(High(TFindScope))) then
+    Area.Scope := TFindScope(Scope);
+  Area.Paths := PresetGet(AValues, 'paths', '');
+  Area.ExcludeDirs := PresetGet(AValues, 'exclude_dirs', '');
+  Area.Depth := PresetGet(AValues, 'depth', '');
+  Area.Inverse := PresetGet(AValues, 'inverse', '0') = '1';
+  ASearch.Area := Area;
 end;
 
 // The preset list and the name box under the options. The dialog is rebuilt
@@ -353,10 +371,16 @@ begin
   Open;
 end;
 
-procedure TSearchDialogController.OpenForSelection(const ANames: TArray<string>);
+procedure TSearchDialogController.OpenForSelection(const ANames: TArray<string>; const AOtherRoot: string);
 begin
   FSelection := ANames;
+  FOtherRoot := AOtherRoot;
   FSearch.SelectedNames := nil;
+  var Area := FSearch.Area;
+  Area.Previous := nil;
+  if Area.Scope in [fscSelection, fscResults] then
+    Area.Scope := fscCurrent;
+  FSearch.Area := Area;
   Open;
 end;
 
@@ -391,6 +415,7 @@ begin
   FLastHex := FSearch.HexText;
   if Assigned(FOnSetKind) then
     FOnSetKind(hdkSearch);
+  FScopeItems := nil;
   if not FDialog.OpenJson(
     DeclarationToJson(BuildSearchDialog(Mask, FSearch.ContainingText,
       FSearch.CaseSensitive, FSearch.WholeWords, FSearch.SearchFolders,
@@ -401,8 +426,27 @@ begin
       FSearch.CaseSensitive, FSearch.WholeWords, FSearch.SearchFolders,
       FSearch.UseRegex, FSearch.HexText, FSearch.Subdirs, FSearch.SearchArchives,
       PipelineCaption, FSearch.EncodingIdx, FSearch.Filters, FHexMode), FOnCommand);
-  FDialog.SetControlDisabled('search_selected', Length(FSelection) = 0);
-  FDialog.SetCheckbox('search_selected', Length(FSearch.SelectedNames) > 0);
+  FSyncing := True;
+  try
+    for var I := 0 to FDialog.ControlCount - 1 do
+      if FDialog.GetControl(I).Id = 'search_scope' then
+        FScopeItems := Copy(FDialog.GetControl(I).Items);
+    FLastScope := Ord(FSearch.Area.Scope);
+    if (Length(FSelection) = 0) and (FLastScope <> Ord(fscSelection)) and
+       (Length(FScopeItems) = Ord(fscSelection) + 1) then
+      SetLength(FScopeItems, Ord(fscSelection));
+    FRecursive := FSearch.Subdirs;
+    FDialog.SetDropDownItems('search_scope', FScopeItems, FLastScope);
+    FDialog.SetControlDisabled('search_selected', Length(FSelection) = 0);
+    FDialog.SetCheckbox('search_selected', FLastScope = Ord(fscSelection));
+    FDialog.SetInputValue('search_paths', FSearch.Area.Paths);
+    FDialog.SetInputValue('exclude_dirs', FSearch.Area.ExcludeDirs);
+    FDialog.SetInputValue('max_depth', FSearch.Area.Depth);
+    FDialog.SetCheckbox('search_inverse', FSearch.Area.Inverse);
+    SyncScope;
+  finally
+    FSyncing := False;
+  end;
   ShowPresets;
   NotifyDialogChanged;
   if Assigned(FOnNotify) then
@@ -412,6 +456,41 @@ end;
 function TSearchDialogController.ReadDialogFields: TDialogCommandFields;
 begin
   Result := ReadDialogCommandFields(FDialog);
+end;
+
+procedure TSearchDialogController.SyncScope;
+var
+  Scope: Integer;
+  Selected, Flat, NeedsPaths: Boolean;
+begin
+  if Length(FScopeItems) = 0 then
+    Exit;
+  Scope := FDialog.GetListSelectedIndex('search_scope');
+  if Scope < 0 then
+    Exit;
+  Selected := FDialog.GetCheckbox('search_selected');
+  if Scope <> FLastScope then
+    FDialog.SetCheckbox('search_selected', Scope = Ord(fscSelection))
+  else if Selected <> (Scope = Ord(fscSelection)) then
+  begin
+    if Selected then
+      Scope := Ord(fscSelection)
+    else
+      Scope := Ord(fscCurrent);
+    FDialog.SetDropDownItems('search_scope', FScopeItems, Scope);
+  end;
+  NeedsPaths := Scope in [Ord(fscDrives), Ord(fscFolders)];
+  FDialog.SetControlDisabled('search_paths', not NeedsPaths);
+  if NeedsPaths and (Scope <> FLastScope) then
+    FDialog.FocusControlById('search_paths');
+  Flat := Scope in [Ord(fscPath), Ord(fscCurrentOnly)];
+  if not (FLastScope in [Ord(fscPath), Ord(fscCurrentOnly)]) then
+    FRecursive := FDialog.GetCheckbox('search_subdirs');
+  FLastScope := Scope;
+  FDialog.SetControlDisabled('search_subdirs', Flat);
+  FDialog.SetControlDisabled('max_depth', Flat);
+  if FDialog.GetCheckbox('search_subdirs') <> (FRecursive and not Flat) then
+    FDialog.SetCheckbox('search_subdirs', FRecursive and not Flat);
 end;
 
 procedure TSearchDialogController.NotifyDialogChanged;
@@ -427,6 +506,7 @@ begin
       1: FHexMode := False;
       2: FHexMode := True;
     end;
+    SyncScope;
     FDialog.SetControlDisabled('preset_del', FDialog.GetListSelectedIndex('preset') <= 0);
     if FHexMode then
     begin
@@ -465,6 +545,8 @@ begin
         FLastText := NewText;
       end;
     end;
+    FDialog.SetControlDisabled('search_inverse',
+      (FHexMode and (FLastHex = '')) or (not FHexMode and (FLastText = '')));
   finally
     FSyncing := False;
   end;
@@ -547,8 +629,27 @@ begin
   FSearch.EncodingIdx := AFields.SearchEncodingIdx;
   FSearch.HexText := AFields.HexText;
   FSearch.HexMode := FHexMode;
-  FSearch.Subdirs := AFields.Subdirs;
+  var Area := AFields.Area;
   if AFields.SearchSelected then
+    Area.Scope := fscSelection;
+  if Area.Scope in [fscPath, fscCurrentOnly] then
+    FSearch.Subdirs := FRecursive
+  else
+    FSearch.Subdirs := AFields.Subdirs;
+  if Area.Scope = fscPanels then
+    Area.OtherRoot := FOtherRoot;
+  if (Area.Scope = fscResults) and Assigned(FOnGetUri) then
+  begin
+    var Data: TFindSessionData;
+    if TryGetFindSessionFromUri(FOnGetUri(), Data) then
+    begin
+      SetLength(Area.Previous, Length(Data.Hits));
+      for var I := 0 to High(Data.Hits) do
+        Area.Previous[I] := Data.Hits[I].Path;
+    end;
+  end;
+  FSearch.Area := Area;
+  if Area.Scope = fscSelection then
     FSearch.SelectedNames := FSelection
   else
     FSearch.SelectedNames := nil;
@@ -659,6 +760,12 @@ begin
   begin
     if Assigned(FSearch) then
       RunPresetCommand(AControlId, AFields);
+    Exit;
+  end;
+  if (DialogCmdIsOk(AControlId) or SameText(Trim(AControlId), 'background')) and
+     (AFields.Area.Scope in [fscFolders, fscDrives]) and (Trim(AFields.Area.Paths) = '') then
+  begin
+    FDialog.FocusControlById('search_paths');
     Exit;
   end;
   FDialog.Close;

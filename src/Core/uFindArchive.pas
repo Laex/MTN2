@@ -43,7 +43,8 @@ function CreateArchiveSearchVfs: IVirtualFileSystem;
 /// visitor stopped the walk.</summary>
 function WalkArchiveEntries(const AVfs: IVirtualFileSystem; const ARootUri: string;
   ASubdirs: Boolean; ACancel: IJobCancelToken;
-  const AVisit: TArchiveEntryVisitor): Boolean;
+  const AVisit: TArchiveEntryVisitor;
+  const AEnter: TFunc<string, Integer, Boolean>): Boolean;
 
 /// <summary>Reads at most AMaxBytes of one archive entry.</summary>
 function ReadArchiveEntry(const AVfs: IVirtualFileSystem; const AEntryUri: string;
@@ -162,22 +163,25 @@ end;
 
 function WalkArchiveEntries(const AVfs: IVirtualFileSystem; const ARootUri: string;
   ASubdirs: Boolean; ACancel: IJobCancelToken;
-  const AVisit: TArchiveEntryVisitor): Boolean;
+  const AVisit: TArchiveEntryVisitor;
+  const AEnter: TFunc<string, Integer, Boolean>): Boolean;
 var
-  Pending: TStack<string>;
+  Pending: TStack<TPair<string, Integer>>;
+  Current: TPair<string, Integer>;
   Dir, Uri: string;
   Items: TArray<TVfsEntry>;
   E: TVfsEntry;
 begin
   Result := True;
-  Pending := TStack<string>.Create;
+  Pending := TStack<TPair<string, Integer>>.Create;
   try
-    Pending.Push(ARootUri);
+    Pending.Push(TPair<string, Integer>.Create(ARootUri, 0));
     while Pending.Count > 0 do
     begin
       if JobCancelRequested(ACancel) then
         Exit(False);
-      Dir := Pending.Pop;
+      Current := Pending.Pop;
+      Dir := Current.Key;
       if not ListSync(AVfs, Dir, ACancel, Items) then
       begin
         Result := False;
@@ -193,8 +197,8 @@ begin
           Uri := JoinVfsUri(Dir, E.Name);
         if E.IsDirectory then
         begin
-          if ASubdirs then
-            Pending.Push(Uri);
+          if ASubdirs and (not Assigned(AEnter) or AEnter(E.Name, Current.Value + 1)) then
+            Pending.Push(TPair<string, Integer>.Create(Uri, Current.Value + 1));
         end
         else if not AVisit(Uri, E) then
           Exit(False);

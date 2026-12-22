@@ -788,7 +788,27 @@
       "cancel": "取消"
     },
     "DIALOG_SEARCH": {
+      "search_scope_items": {
+        "From current folder": "从当前文件夹开始",
+        "Current folder only": "仅当前文件夹",
+        "From drive root": "从驱动器根目录开始",
+        "All local drives": "所有本地驱动器",
+        "All non-removable drives": "所有非移动驱动器",
+        "Folders in PATH": "PATH 中的文件夹",
+        "Selected drives...": "选择驱动器...",
+        "Specified folders...": "指定文件夹...",
+        "Both panels": "两个面板",
+        "In search results": "在搜索结果中",
+        "Selected files and folders": "选中的文件和文件夹"
+      },
+      "lbl_paths": "驱动器/文件夹:",
+      "lbl_exclude_dirs": "排除文件夹:",
+      "lbl_depth": "最大深度:",
+      "depth_range": "留空不限，0 仅根目录",
+      "path_examples": "列表: C;D 或 .git;build*",
+      "search_inverse": "不包含(&G)",
       "tabs_items": {
+        "Advanced": "高级",
         "Text": "文本",
         "Hex": "十六进制",
         "Filters": "筛选"
@@ -1784,6 +1804,9 @@
     "dirSync.presetDeleted": "预设“%s”已删除",
     "dirSync.noExtras": "目标中没有多余文件",
     "dirSync.noTmpPanel": "临时面板插件不可用",
+    "search.badDepth": "深度必须为非负整数",
+    "search.badDrives": "请使用分号分隔驱动器号",
+    "search.emptyScope": "此范围没有可供搜索的文件夹",
     "search.filterFormat": "10K, 1.5M  %s",
     "externalTools.title": "外部查看器/编辑器",
     "externalTools.viewTitle": "外部查看器",

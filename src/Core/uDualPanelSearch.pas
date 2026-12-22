@@ -154,6 +154,7 @@ type
     property Phase: TSearchPhase read FSearch.Phase write FSearch.Phase;
     property Mask: string read FSearch.Mask write FSearch.Mask;
     property ContainingText: string read FSearch.ContainingText write FSearch.ContainingText;
+    property Area: TFindArea read FSearch.Area write FSearch.Area;
     property SelectedNames: TArray<string> read FSearch.SelectedNames write FSearch.SelectedNames;
     property Subdirs: Boolean read FSearch.Subdirs write FSearch.Subdirs;
     property CaseSensitive: Boolean read FSearch.CaseSensitive write FSearch.CaseSensitive;
@@ -365,6 +366,7 @@ begin
   Result.ContainingText := ASearch.ContainingText;
   Result.HexText := ASearch.HexText;
   Result.Filters := ASearch.Filters;
+  Result.Area := ASearch.Area;
   Result.SelectedNames := ASearch.SelectedNames;
   Result.Subdirs := ASearch.Subdirs;
   Result.CaseSensitive := ASearch.CaseSensitive;
@@ -709,7 +711,12 @@ begin
     Path := FileUriToPath(ARoot)
   else
     Path := ARoot;
-  Count := CountCloudOnlyFiles([Path]);
+  if Length(AOpts.Roots) > 0 then
+    Count := CountCloudOnlyFiles(AOpts.Roots)
+  else if AOpts.Area.Scope = fscResults then
+    Count := CountCloudOnlyFiles(AOpts.Area.Previous)
+  else
+    Count := CountCloudOnlyFiles([Path]);
   if Count > 0 then
     FOnCloudOnly(Count);
 end;

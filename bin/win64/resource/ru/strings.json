@@ -787,7 +787,27 @@
       "cancel": "Отмена"
     },
     "DIALOG_SEARCH": {
+      "search_scope_items": {
+        "From current folder": "Из текущей папки",
+        "Current folder only": "Только текущая папка",
+        "From drive root": "От корня диска",
+        "All local drives": "Все локальные диски",
+        "All non-removable drives": "Все несъёмные диски",
+        "Folders in PATH": "Папки из PATH",
+        "Selected drives...": "Выбранные диски...",
+        "Specified folders...": "Указанные папки...",
+        "Both panels": "Обе панели",
+        "In search results": "В результатах поиска",
+        "Selected files and folders": "Выделенные файлы и папки"
+      },
+      "lbl_paths": "Диски / папки:",
+      "lbl_exclude_dirs": "Исключить папки:",
+      "lbl_depth": "Макс. глубина:",
+      "depth_range": "Пусто: без лимита, 0: без подпапок",
+      "path_examples": "Списки: C;D или .git;build*",
+      "search_inverse": "Не с&одержащие",
       "tabs_items": {
+        "Advanced": "Дополнительно",
         "Text": "Текст",
         "Hex": "Hex",
         "Filters": "Фильтры"
@@ -1792,6 +1812,9 @@
     "dirSync.presetDeleted": "Набор «%s» удалён",
     "dirSync.noExtras": "В приёмнике нет лишних файлов",
     "dirSync.noTmpPanel": "Плагин временной панели недоступен",
+    "search.badDepth": "Глубина должна быть целым числом от 0",
+    "search.badDrives": "Буквы дисков разделяются точкой с запятой",
+    "search.emptyScope": "Нет доступных папок для выбранной области поиска",
     "search.filterFormat": "10K, 1.5M  %s",
     "externalTools.title": "Внешний просмотрщик / редактор",
     "externalTools.viewTitle": "Внешний просмотрщик",

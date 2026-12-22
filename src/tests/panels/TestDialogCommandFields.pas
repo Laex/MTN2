@@ -17,6 +17,7 @@ type
   public
     [Test] procedure NilDialogYieldsDefaults;
     [Test] procedure SearchDialogFields;
+    [Test] procedure ScopeAndAdvancedFieldsFollowTheActiveSelection;
     [Test] procedure SelectionCaptionSurvivesButtonShadow;
     [Test] procedure SearchDialogOpensOnTheActiveContentMode;
     [Test] procedure HexInputUpdatesBothTextFieldsWhenBytesDecode;
@@ -29,7 +30,7 @@ implementation
 
 uses
   System.SysUtils,
-  uTerminalTypes, uDialogHost, uDialogBuilders, uDualPanelUiTypes, uFileFind;
+  uTerminalTypes, uDialogHost, uDialogBuilders, uDualPanelUiTypes, uFileFind, uDualPanelSearch;
 
 procedure TTestDialogCommandFields.NilDialogYieldsDefaults;
 var
@@ -67,6 +68,62 @@ begin
       end;
     Assert.Fail('Missing selection checkbox');
   finally
+    Host.Free;
+  end;
+end;
+
+procedure TTestDialogCommandFields.ScopeAndAdvancedFieldsFollowTheActiveSelection;
+var
+  Host: TDialogHost;
+  Search: TSearchController;
+  Fields: TDialogCommandFields;
+  Scopes: TArray<string>;
+begin
+  Host := TDialogHost.Create(nil);
+  Search := TSearchController.Create(nil, nil, nil, nil);
+  FSearchDialog := TSearchDialogController.Create(Host, Search, nil, nil, nil, nil, nil, nil);
+  try
+    Host.OnChanged := SearchDialogChanged;
+    FSearchDialog.OpenForSelection(['sample.txt'], '');
+    for var I := 0 to Host.ControlCount - 1 do
+      if Host.GetControl(I).Id = 'search_scope' then
+        Scopes := Host.GetControl(I).Items;
+    Assert.AreEqual<Integer>(Ord(High(TFindScope)) + 1, Length(Scopes));
+    Host.SetDropDownItems('search_scope', Scopes, Ord(fscDrives));
+    Assert.AreEqual(4, Host.ActiveTabPage);
+    Assert.AreEqual('search_paths', Host.FocusedControlId);
+    Host.SetInputValue('search_paths', 'C;D');
+    Host.SetDropDownItems('search_scope', Scopes, Ord(fscPath));
+    Assert.IsFalse(Host.GetCheckbox('search_subdirs'));
+    Host.SetDropDownItems('search_scope', Scopes, Ord(fscSelection));
+    Assert.IsTrue(Host.GetCheckbox('search_subdirs'));
+    Assert.IsTrue(Host.GetCheckbox('search_selected'));
+    Host.SetCheckbox('search_selected', False);
+    FSearchDialog.NotifyDialogChanged;
+    Assert.AreEqual<Integer>(Ord(fscCurrent), Host.GetListSelectedIndex('search_scope'));
+    Host.SetCheckbox('search_selected', True);
+    FSearchDialog.NotifyDialogChanged;
+    Host.SetInputValue('exclude_dirs', '.git;build*');
+    Host.SetInputValue('max_depth', '2');
+    Host.SetInputValue('search_text', 'needle');
+    FSearchDialog.NotifyDialogChanged;
+    Host.SetCheckbox('search_inverse', True);
+    Fields := ReadDialogCommandFields(Host);
+    Assert.IsTrue(Fields.Area.Scope = fscSelection);
+    Assert.AreEqual('.git;build*', Fields.Area.ExcludeDirs);
+    Assert.AreEqual('2', Fields.Area.Depth);
+    Assert.AreEqual('C;D', Fields.Area.Paths);
+    Assert.IsTrue(Fields.Area.Inverse);
+    Host.Close;
+    FSearchDialog.OpenForSelection(nil, '');
+    Assert.IsFalse(Host.GetCheckbox('search_selected'));
+    for var I := 0 to Host.ControlCount - 1 do
+      if Host.GetControl(I).Id = 'search_scope' then
+        Assert.AreEqual<Integer>(Ord(fscSelection), Length(Host.GetControl(I).Items));
+  finally
+    Host.OnChanged := nil;
+    FreeAndNil(FSearchDialog);
+    Search.Free;
     Host.Free;
   end;
 end;

@@ -21,7 +21,21 @@ type
     function Extract(const APath: string; out AText: string): Boolean;
   end;
 
+  TFindScope = (fscCurrent, fscCurrentOnly, fscRoot, fscLocal, fscFixed,
+    fscPath, fscDrives, fscFolders, fscPanels, fscResults, fscSelection);
+
+  TFindArea = record
+    Scope: TFindScope;
+    Paths, ExcludeDirs, Depth: string;
+    Inverse: Boolean;
+    OtherRoot: string;
+    Previous: TArray<string>;
+  end;
+
   TFindOptions = record
+    Area: TFindArea;
+    Roots: TArray<string>;
+    MaxDepth: Integer; // -1 permits any depth.
     RootPath: string;
     SelectedNames: TArray<string>; // Empty includes all root entries.
     Mask: string;              // one or several masks: *.pas;*.dfm
@@ -84,6 +98,7 @@ type
 
   /// <summary>Dialog fields that feed a find walk before FindFilesAsync.</summary>
   TFindWalkCriteria = record
+    Area: TFindArea;
     Mask, RootPath, ContainingText, HexText: string;
     SelectedNames: TArray<string>;
     Filters: TFindFilterText;
@@ -189,7 +204,7 @@ procedure EditHexField(const AOld, ANew: string; ACursor: Integer;
 /// <summary>Scans the whole file in pieces for APattern; AOffset is the
 /// position of the first match.</summary>
 function FileHexMatch(const APath: string; const APattern: TArray<Integer>;
-  out AOffset: Int64): Boolean;
+  out AOffset: Int64; AInverse: Boolean = False): Boolean;
 
 /// <summary>Whether one file passes the content conditions (text and/or hex
 /// bytes); ALine / ASnippet describe the first hit. No condition matches
@@ -221,11 +236,14 @@ implementation
 uses
   System.IOUtils, System.Math, System.Generics.Collections,
   System.RegularExpressions, uPlatformFileOps, uFindArchive, uMaskGroups,
-  uSourceStream;
+  uSourceStream, uDriveInfo, uStrings;
 
 function DefaultFindOptions(const ARootPath, AMask: string;
   ASubdirs: Boolean): TFindOptions;
 begin
+  Result.Area := Default(TFindArea);
+  Result.Roots := nil;
+  Result.MaxDepth := -1;
   Result.RootPath := ARootPath;
   Result.SelectedNames := nil;
   Result.Mask := AMask;
@@ -253,6 +271,89 @@ begin
   Result.MaxResults := 0;
   Result.RequireAttr := 0;
   Result.ForbidAttr := 0;
+end;
+
+function PrepareArea(var O: TFindOptions; out AError: string): Boolean;
+
+  procedure AddRoot(const APath: string);
+  var
+    Path, Existing: string;
+  begin
+    Path := APath.Trim.DeQuotedString('"');
+    if Path = '' then
+      Exit;
+    try
+      Path := IncludeTrailingPathDelimiter(TPath.GetFullPath(Path));
+    except
+      Exit;
+    end;
+    for Existing in O.Roots do
+      if SameFileName(Path, Existing) then
+        Exit;
+    O.Roots := O.Roots + [Path];
+  end;
+
+var
+  P: string;
+begin
+  Result := False;
+  if not (O.Area.Scope in [fscCurrentOnly, fscPath]) and
+     (Trim(O.Area.Depth) <> '') and
+     (not TryStrToInt(Trim(O.Area.Depth), O.MaxDepth) or (O.MaxDepth < 0)) then
+  begin
+    AError := T('ui.search.badDepth', 'Depth must be a non-negative integer');
+    Exit;
+  end;
+  if O.Area.Scope in [fscCurrentOnly, fscPath] then
+    O.Subdirs := False;
+  case O.Area.Scope of
+    fscCurrent, fscCurrentOnly: Exit(True);
+    fscSelection:
+      if Length(O.SelectedNames) > 0 then
+        Exit(True);
+    fscResults:
+      if Length(O.Area.Previous) > 0 then
+        Exit(True);
+    fscRoot: AddRoot(TPath.GetPathRoot(O.RootPath));
+    fscPanels:
+      if O.Area.OtherRoot <> '' then
+      begin
+        AddRoot(O.RootPath);
+        AddRoot(O.Area.OtherRoot);
+      end;
+    fscLocal, fscFixed:
+      for var Drive in EnumLogicalDrivesFast do
+        if (Drive.KindLabel = 'Hard disk') or (Drive.KindLabel = 'RAM') or
+           ((O.Area.Scope = fscFixed) and (Drive.KindLabel = 'Network')) then
+          AddRoot(Drive.RootPath);
+    fscPath:
+      for P in GetEnvironmentVariable('PATH').Split([TPath.PathSeparator]) do
+        AddRoot(P);
+    fscDrives, fscFolders:
+      for var RawPath in O.Area.Paths.Split([';']) do
+      begin
+        P := RawPath.Trim.DeQuotedString('"');
+        if P = '' then
+          Continue;
+        if O.Area.Scope = fscDrives then
+        begin
+          if not CharInSet(P[1], ['A'..'Z','a'..'z']) or
+             not ((Length(P) = 1) or (Copy(P, 2) = ':') or
+               (Copy(P, 2) = ':\')) then
+          begin
+            AError := T('ui.search.badDrives', 'Enter drive letters separated by semicolons');
+            Exit;
+          end;
+          P := UpCase(P[1]) + ':' + PathDelim;
+        end
+        else if not TPath.IsPathRooted(P) then
+          P := TPath.Combine(O.RootPath, P);
+        AddRoot(P);
+      end;
+  end;
+  Result := Length(O.Roots) <> 0;
+  if not Result then
+    AError := T('ui.search.emptyScope', 'No locations available for this search scope');
 end;
 
 function TryPrepareFindWalk(const ACriteria: TFindWalkCriteria;
@@ -300,6 +401,11 @@ begin
   AOpts.SearchFolders := ACriteria.SearchFolders;
   AOpts.UseRegex := ACriteria.UseRegex;
   AOpts.SelectedNames := ACriteria.SelectedNames;
+  AOpts.Area := ACriteria.Area;
+  if not ByBytes and (AOpts.ContainingText = '') then
+    AOpts.Area.Inverse := False;
+  if not PrepareArea(AOpts, AError) then
+    Exit;
   AOpts.SearchArchives := ACriteria.SearchArchives;
   AOpts.BuiltInOnly := ACriteria.BuiltInOnly;
   AOpts.Engine := ACriteria.Engine;
@@ -867,7 +973,7 @@ begin
 end;
 
 function FileHexMatch(const APath: string; const APattern: TArray<Integer>;
-  out AOffset: Int64): Boolean;
+  out AOffset: Int64; AInverse: Boolean = False): Boolean;
 const
   cChunk = 1024 * 1024;
 var
@@ -895,7 +1001,7 @@ begin
         if At >= 0 then
         begin
           AOffset := Base + At;
-          Exit(True);
+          Exit(not AInverse);
         end;
         // The next window starts where the last complete one ended, so a match
         // that straddles two reads is still seen.
@@ -911,7 +1017,7 @@ begin
   except
     Exit(False);
   end;
-  Result := False;
+  Result := AInverse;
 end;
 
 const
@@ -972,7 +1078,7 @@ begin
   if AOptions.ContainingText = '' then
     Exit(True);
   if Length(ABytes) = 0 then
-    Exit(False);
+    Exit(AOptions.Area.Inverse);
   try
     Lines := DecodeForFind(ABytes, AOptions).Replace(#13#10, #10).Replace(#13, #10)
       .Split([#10]);
@@ -993,6 +1099,8 @@ begin
       for I := 0 to High(Lines) do
         if Rx.IsMatch(Lines[I]) then
         begin
+          if AOptions.Area.Inverse then
+            Exit(False);
           ALine := I + 1;
           ASnippet := TrimSnippet(Lines[I]);
           Exit(True);
@@ -1003,11 +1111,13 @@ begin
         if TextContainsAbs(Lines[I], AOptions.ContainingText,
              AOptions.CaseSensitive, AOptions.WholeWords) then
         begin
+          if AOptions.Area.Inverse then
+            Exit(False);
           ALine := I + 1;
           ASnippet := TrimSnippet(Lines[I]);
           Exit(True);
         end;
-    Result := False;
+    Result := AOptions.Area.Inverse;
   except
     Result := False;
   end;
@@ -1022,7 +1132,9 @@ begin
   try
     FS := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
     try
-      if (FS.Size <= 0) or (FS.Size > cFindMaxContentBytes) then
+      if FS.Size = 0 then
+        Exit(True);
+      if (FS.Size < 0) or (FS.Size > cFindMaxContentBytes) then
         Exit(False);
       SetLength(ABytes, FS.Size);
       FS.ReadBuffer(ABytes[0], FS.Size);
@@ -1100,9 +1212,10 @@ begin
   if Trim(AOptions.HexBytes) <> '' then
   begin
     if not TryParseHexPattern(AOptions.HexBytes, Pattern, Error) or
-       not FileHexMatch(AFilePath, Pattern, Offset) then
+       not FileHexMatch(AFilePath, Pattern, Offset, AOptions.Area.Inverse) then
       Exit(False);
-    ASnippet := Format('@ 0x%.8X', [Offset]);
+    if not AOptions.Area.Inverse then
+      ASnippet := Format('@ 0x%.8X', [Offset]);
   end;
   if AOptions.ContainingText = '' then
     Exit(True);
@@ -1134,9 +1247,10 @@ begin
   if Trim(AOptions.HexBytes) <> '' then
   begin
     if not TryParseHexPattern(AOptions.HexBytes, Pattern, Error) or
-       not BytesHexMatch(ABytes, Pattern, Offset) then
+       (BytesHexMatch(ABytes, Pattern, Offset) = AOptions.Area.Inverse) then
       Exit(False);
-    ASnippet := Format('@ 0x%.8X', [Offset]);
+    if not AOptions.Area.Inverse then
+      ASnippet := Format('@ 0x%.8X', [Offset]);
   end;
   if AOptions.ContainingText = '' then
     Exit(True);
@@ -1148,7 +1262,8 @@ end;
 procedure FindInArchive(const AArchivePath: string; const AOptions: TFindOptions;
   const AMasks: TArray<string>; AResolver: TArchiveRootResolver;
   var AVfs: IVirtualFileSystem; ACancel: IJobCancelToken; AList: TList<TFindHit>;
-  ALimit: Integer; var ATruncated: Boolean; const AAdded: TProc);
+  ALimit: Integer; var ATruncated: Boolean; const AAdded: TProc;
+  AExcluded: TNameMaskSet; ADepth: Integer; APrevious: TDictionary<string, Boolean>);
 var
   Root: string;
   Truncated: Boolean;
@@ -1175,6 +1290,8 @@ begin
       Hit: TFindHit;
     begin
       Result := True;
+      if Assigned(APrevious) and not APrevious.ContainsKey(AEntryUri) then
+        Exit;
       if not MaskSet.Matches(AEntry.Name) or
          not FindEntryPassesFilters(Options, False, AEntry.Size,
            AEntry.ModificationTime, 0) then
@@ -1203,6 +1320,11 @@ begin
       AList.Add(Hit);
       if Assigned(AAdded) then
         AAdded();
+    end,
+    function(AName: string; ALevel: Integer): Boolean
+    begin
+      Result := ((Options.MaxDepth < 0) or (ADepth + ALevel <= Options.MaxDepth)) and
+        (not Assigned(AExcluded) or not AExcluded.Matches(AName));
     end);
   if Truncated then
     ATruncated := True;
@@ -1280,7 +1402,10 @@ type
     FOnProgress: TFindProgressCallback;
     FOnHits: TFindHitsCallback;
     FList: TList<TFindHit>;
-    FStack: TStack<string>;
+    FStack: TStack<TPair<string, Integer>>;
+    FDepth: Integer;
+    FExcluded: TNameMaskSet;
+    FPrevious, FContainers: TDictionary<string, Boolean>;
     FSelected: TDictionary<string, Boolean>;
     FArchives: TArchiveRootResolver;
     FArchiveVfs: IVirtualFileSystem;
@@ -1298,7 +1423,7 @@ type
     procedure ScanDirectory(const ADir: string);
     procedure Walk;
   public
-    constructor Create(const AOptions: TFindOptions; const AMasks: TArray<string>;
+    constructor Create(const AOptions: TFindOptions; const AMasks, AExcluded: TArray<string>;
       ACancel: IJobCancelToken; AOnProgress: TFindProgressCallback;
       AOnHits: TFindHitsCallback);
     destructor Destroy; override;
@@ -1307,7 +1432,7 @@ type
   end;
 
 constructor TFindWalk.Create(const AOptions: TFindOptions;
-  const AMasks: TArray<string>; ACancel: IJobCancelToken;
+  const AMasks, AExcluded: TArray<string>; ACancel: IJobCancelToken;
   AOnProgress: TFindProgressCallback; AOnHits: TFindHitsCallback);
 begin
   inherited Create;
@@ -1318,7 +1443,9 @@ begin
   FOnProgress := AOnProgress;
   FOnHits := AOnHits;
   FList := TList<TFindHit>.Create;
-  FStack := TStack<string>.Create;
+  FStack := TStack<TPair<string, Integer>>.Create;
+  if Length(AExcluded) > 0 then
+    FExcluded := TNameMaskSet.Create(AExcluded);
   if Length(FOpts.SelectedNames) > 0 then
   begin
     FSelected := TDictionary<string, Boolean>.Create;
@@ -1335,6 +1462,9 @@ destructor TFindWalk.Destroy;
 begin
   FNameMasks.Free;
   FArchives.Free;
+  FPrevious.Free;
+  FContainers.Free;
+  FExcluded.Free;
   FSelected.Free;
   FStack.Free;
   FList.Free;
@@ -1372,14 +1502,23 @@ end;
 
 function TFindWalk.VisitFolder(const AFull: string; const SR: TSearchRec; ASelected: Boolean): Boolean;
 begin
+  if Assigned(FExcluded) and FExcluded.Matches(SR.Name) then
+    Exit(True);
   if FOpts.SearchFolders and FNameMasks.Matches(SR.Name) and
      not FindNeedsContent(FOpts) and
      FindEntryPassesFilters(FOpts, True, 0, SR.TimeStamp, SR.Attr) and
      not AddHit(AFull, SR, True, 0, '') then
     Exit(False);
   // A link to an ancestor would make the walk endless.
-  if (ASelected or FOpts.Subdirs) and not PlatformIsDirectoryLink(SR) then
-    FStack.Push(AFull);
+  if not Assigned(FPrevious) and
+     (ASelected or (FOpts.Subdirs and ((FOpts.MaxDepth < 0) or (FDepth < FOpts.MaxDepth)))) and
+     not PlatformIsDirectoryLink(SR) then
+  begin
+    for var Root in FOpts.Roots do
+      if SameFileName(IncludeTrailingPathDelimiter(AFull), Root) then
+        Exit(True);
+    FStack.Push(TPair<string, Integer>.Create(AFull, IfThen(ASelected, 0, FDepth + 1)));
+  end;
   Result := True;
 end;
 
@@ -1391,18 +1530,20 @@ begin
   if FOpts.OnlyExtractable and ((FOpts.TextExtract = nil) or
      not FOpts.TextExtract.Serves(ExtractFileExt(SR.Name))) then
     Exit(True);
-  if FNameMasks.Matches(SR.Name) and
+  if (not Assigned(FPrevious) or FPrevious.ContainsKey(AFull)) and
+     FNameMasks.Matches(SR.Name) and
      FindEntryPassesFilters(FOpts, False, SR.Size, SR.TimeStamp, SR.Attr) and
      FindContentMatch(AFull, FOpts, Line, Snippet) and
      not AddHit(AFull, SR, False, Line, Snippet) then
     Exit(False);
-  if FOpts.SearchArchives then
+  if (FOpts.SearchArchives and not Assigned(FPrevious)) or
+     (Assigned(FContainers) and FContainers.ContainsKey(AFull)) then
     FindInArchive(AFull, FOpts, FMasks, FArchives, FArchiveVfs, FCancel, FList,
       FLimit, FTruncated,
       procedure
       begin
         QueueHits(False);
-      end);
+      end, FExcluded, FDepth, FPrevious);
   Result := not FTruncated;
 end;
 
@@ -1438,13 +1579,58 @@ end;
 
 procedure TFindWalk.Walk;
 var
-  Dir: string;
+  Dir, Path, Base, Inner: string;
+  SR: TSearchRec;
+  Local: TDictionary<string, Boolean>;
 begin
-  FStack.Push(FOpts.RootPath);
+  if FOpts.Area.Scope = fscResults then
+  begin
+    FPrevious := TDictionary<string, Boolean>.Create;
+    FContainers := TDictionary<string, Boolean>.Create;
+    Local := TDictionary<string, Boolean>.Create;
+    try
+      for Path in FOpts.Area.Previous do
+      begin
+        FPrevious.AddOrSetValue(Path, True);
+        if SplitArchiveHit(Path, Base, Inner) then
+        begin
+          FContainers.AddOrSetValue(Base, True);
+          Local.AddOrSetValue(Base, True);
+        end
+        else
+          Local.AddOrSetValue(Path, True);
+      end;
+      for Path in Local.Keys do
+      begin
+        if JobCancelRequested(FCancel) or FTruncated then
+          Break;
+        ReportProgress(ExtractFileDir(Path));
+        if FindFirst(Path, faAnyFile, SR) = 0 then
+        try
+          if (SR.Attr and faDirectory) <> 0 then
+            VisitFolder(Path, SR, False)
+          else
+            VisitFile(Path, SR);
+        finally
+          FindClose(SR);
+        end;
+      end;
+    finally
+      Local.Free;
+    end;
+    Exit;
+  end;
+  if Length(FOpts.Roots) = 0 then
+    FStack.Push(TPair<string, Integer>.Create(FOpts.RootPath, 0))
+  else
+    for var I := High(FOpts.Roots) downto 0 do
+      FStack.Push(TPair<string, Integer>.Create(FOpts.Roots[I], 0));
   while (FStack.Count > 0) and not JobCancelRequested(FCancel) and
     not FTruncated do
   begin
-    Dir := FStack.Pop;
+    var Current := FStack.Pop;
+    Dir := Current.Key;
+    FDepth := Current.Value;
     ReportProgress(Dir);
     ScanDirectory(Dir);
   end;
@@ -1454,11 +1640,24 @@ function TFindWalk.Run(out AHits: TArray<TFindHit>): TVfsError;
 begin
   Result := TVfsError.Ok;
   try
+    // Explicit locations must exist. PATH can contain stale entries.
+    if FOpts.Area.Scope in [fscDrives, fscFolders, fscPanels, fscRoot] then
+      for var Root in FOpts.Roots do
+      begin
+        if JobCancelRequested(FCancel) then
+          Break;
+        if not TDirectory.Exists(Root) then
+        begin
+          Result := TVfsError.Make(vecNotFound, 'Path not found', Root);
+          Break;
+        end;
+      end;
     if JobCancelRequested(FCancel) then
       Result := TVfsError.Make(vecCancelled, 'Cancelled', FOpts.RootPath)
-    else if not TDirectory.Exists(FOpts.RootPath) then
+    else if (Length(FOpts.Roots) = 0) and (FOpts.Area.Scope <> fscResults) and
+      not TDirectory.Exists(FOpts.RootPath) then
       Result := TVfsError.Make(vecNotFound, 'Path not found', FOpts.RootPath)
-    else
+    else if Result.Code = vecOk then
     begin
       Walk;
       if JobCancelRequested(FCancel) then
@@ -1481,7 +1680,7 @@ var
   OnProgress: TFindProgressCallback;
   OnDone: TFindDoneCallback;
   OnHits: TFindHitsCallback;
-  Masks: TArray<string>;
+  Masks, Excluded: TArray<string>;
 begin
   Opts := AOptions;
   Opts.RootPath := ExcludeTrailingPathDelimiter(Trim(Opts.RootPath));
@@ -1490,6 +1689,9 @@ begin
   if Trim(Opts.Mask) = '' then
     Opts.Mask := '*.*';
   Masks := SplitMasks(Opts.Mask);
+  // Resolve named groups on the caller thread before starting the walk.
+  Excluded := nil;
+  SplitMasksInto(Opts.Area.ExcludeDirs, 0, Excluded);
   Cancel := ACancel;
   OnProgress := AOnProgress;
   OnDone := AOnDone;
@@ -1503,7 +1705,7 @@ begin
       Err: TVfsError;
       Truncated: Boolean;
     begin
-      Search := TFindWalk.Create(Opts, Masks, Cancel, OnProgress, OnHits);
+      Search := TFindWalk.Create(Opts, Masks, Excluded, Cancel, OnProgress, OnHits);
       try
         Err := Search.Run(Hits);
         Truncated := Search.Truncated;

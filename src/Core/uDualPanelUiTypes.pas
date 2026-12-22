@@ -223,6 +223,7 @@ type
     /// <summary>Code page of the Find dialog: 0 detects it per file, n is
     /// item n - 1 of TextEncodingListItems.</summary>
     SearchEncodingIdx: Integer;
+    Area: TFindArea;
     Filters: TFindFilterText;
   end;
 
@@ -257,6 +258,7 @@ type
     /// <summary>The bytes were typed in the hex field: they are searched
     /// instead of the text.</summary>
     HexMode: Boolean;
+    Area: TFindArea;
     Filters: TFindFilterText;
     FocusField: Integer; // legacy
     RootPath: string;
@@ -358,6 +360,13 @@ begin
   Result.DryRun := ADialog.GetCheckbox('dry_run');
   Result.Remember := ADialog.GetCheckbox('remember');
   Result.SearchSelected := ADialog.GetCheckbox('search_selected');
+  var Scope := ADialog.GetListSelectedIndex('search_scope');
+  if (Scope >= 0) and (Scope <= Ord(High(TFindScope))) then
+    Result.Area.Scope := TFindScope(Scope);
+  Result.Area.Paths := ADialog.GetInputValue('search_paths');
+  Result.Area.ExcludeDirs := ADialog.GetInputValue('exclude_dirs');
+  Result.Area.Depth := ADialog.GetInputValue('max_depth');
+  Result.Area.Inverse := ADialog.GetCheckbox('search_inverse');
   Result.Subdirs := ADialog.GetCheckbox('search_subdirs');
   Result.CaseSens := ADialog.GetCheckbox('search_case');
   Result.WholeWords := ADialog.GetCheckbox('search_words');

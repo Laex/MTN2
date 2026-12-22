@@ -9633,7 +9633,15 @@ begin
       for var I := 0 to High(Selected) do
         Names[I] := PathLastSegment(FileUriToPath(Selected[I]));
     end;
-    FSearchDlg.OpenForSelection(Names);
+    var OtherUri := '';
+    if Ws.Kind = wkPanels then
+      if Ws.State.ActiveSide = psLeft then
+        OtherUri := ActiveTab(Ws.State.RightPanel).CurrentURI
+      else
+        OtherUri := ActiveTab(Ws.State.LeftPanel).CurrentURI;
+    if HasArchiveChain(OtherUri) or IsFindUri(OtherUri) then
+      OtherUri := '';
+    FSearchDlg.OpenForSelection(Names, FileUriToPath(OtherUri));
   end;
 end;
 

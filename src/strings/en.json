@@ -790,7 +790,27 @@
       "lbl_replace": "Replace with:"
     },
     "DIALOG_SEARCH": {
+      "search_scope_items": {
+        "From current folder": "From current folder",
+        "Current folder only": "Current folder only",
+        "From drive root": "From drive root",
+        "All local drives": "All local drives",
+        "All non-removable drives": "All non-removable drives",
+        "Folders in PATH": "Folders in PATH",
+        "Selected drives...": "Selected drives...",
+        "Specified folders...": "Specified folders...",
+        "Both panels": "Both panels",
+        "In search results": "In search results",
+        "Selected files and folders": "Selected files and folders"
+      },
+      "lbl_paths": "Drives / folders:",
+      "lbl_exclude_dirs": "Skip folders:",
+      "lbl_depth": "Max. depth:",
+      "depth_range": "Empty: unlimited, 0: root only",
+      "path_examples": "Lists: C;D or .git;build*",
+      "search_inverse": "Not containin&g",
       "tabs_items": {
+        "Advanced": "Advanced",
         "Text": "Text",
         "Hex": "Hex",
         "Filters": "Filters"
@@ -1795,6 +1815,9 @@
     "dirSync.presetDeleted": "Preset \"%s\" deleted",
     "dirSync.noExtras": "No extra files on the target",
     "dirSync.noTmpPanel": "The Temporary panel plugin is not available",
+    "search.badDepth": "Depth must be a non-negative integer",
+    "search.badDrives": "Enter drive letters separated by semicolons",
+    "search.emptyScope": "No locations available for this search scope",
     "search.filterFormat": "10K, 1.5M  %s",
     "externalTools.title": "External viewer/editor",
     "externalTools.viewTitle": "External viewer",

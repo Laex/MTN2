@@ -789,7 +789,27 @@
       "lbl_replace": "Ersetzen durch:"
     },
     "DIALOG_SEARCH": {
+      "search_scope_items": {
+        "From current folder": "Ab aktuellem Ordner",
+        "Current folder only": "Nur aktueller Ordner",
+        "From drive root": "Ab Laufwerkswurzel",
+        "All local drives": "Alle lokalen Laufwerke",
+        "All non-removable drives": "Alle festen Laufwerke",
+        "Folders in PATH": "Ordner in PATH",
+        "Selected drives...": "Laufwerke auswählen...",
+        "Specified folders...": "Angegebene Ordner...",
+        "Both panels": "Beide Fenster",
+        "In search results": "In Suchergebnissen",
+        "Selected files and folders": "Markierte Dateien und Ordner"
+      },
+      "lbl_paths": "Laufwerk/Ordner:",
+      "lbl_exclude_dirs": "Ordner auslassen:",
+      "lbl_depth": "Max. Tiefe:",
+      "depth_range": "Leer: unbegrenzt, 0: nur hier",
+      "path_examples": "Listen: C;D oder .git;build*",
+      "search_inverse": "&Kein Treffer im Inhalt",
       "tabs_items": {
+        "Advanced": "Erweitert",
         "Text": "Text",
         "Hex": "Hex",
         "Filters": "Filter"
@@ -1785,6 +1805,9 @@
     "dirSync.presetDeleted": "Vorgabe „%s“ gelöscht",
     "dirSync.noExtras": "Keine überzähligen Dateien im Ziel",
     "dirSync.noTmpPanel": "Das Plugin für das temporäre Panel ist nicht verfügbar",
+    "search.badDepth": "Tiefe muss eine ganze Zahl ab 0 sein",
+    "search.badDrives": "Laufwerke mit Semikolon trennen",
+    "search.emptyScope": "Keine Ordner im Suchbereich verfügbar",
     "search.filterFormat": "10K, 1.5M  %s",
     "externalTools.title": "Externer Viewer/Editor",
     "externalTools.viewTitle": "Externer Viewer",

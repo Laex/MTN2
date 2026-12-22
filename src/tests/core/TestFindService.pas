@@ -62,6 +62,18 @@ begin
   O.HexBytes := '4D 5A';
   Assert.IsFalse(FindOptionsServable(O), 'a byte pattern');
   O := Opts;
+  O.Area.Inverse := True;
+  Assert.IsFalse(FindOptionsServable(O), 'inverse match requires confirmed reads');
+  O := Opts;
+  O.MaxDepth := 1;
+  Assert.IsFalse(FindOptionsServable(O), 'bounded traversal');
+  O := Opts;
+  O.Area.ExcludeDirs := '.git';
+  Assert.IsFalse(FindOptionsServable(O), 'skip folders before opening files');
+  O := Opts;
+  O.Roots := [cRoot];
+  Assert.IsFalse(FindOptionsServable(O), 'explicit root list');
+  O := Opts;
   O.SelectedNames := ['one.txt'];
   Assert.IsFalse(FindOptionsServable(O), 'selection is local to the panel');
   O := Opts;

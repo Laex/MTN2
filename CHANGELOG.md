@@ -8,6 +8,8 @@ This file describes what changes for the user from version to version: new featu
 
 ### Added
 
+- File search can cover both panels, several drives or folders, the PATH directories or the current results. Folder masks and a depth limit restrict traversal.
+- Inverse search finds files without matching text, regular expressions or Hex bytes. Unreadable files are skipped.
 - File search can be limited to the files and folders selected in the active panel.
 
 ### Changed

@@ -11,7 +11,8 @@
       "items": [
         "Text",
         "Hex",
-        "Filters"
+        "Filters",
+        "Advanced"
       ],
       "selected": 0,
       "col": 1,
@@ -213,6 +214,46 @@
     },
     {
       "type": "label",
+      "id": "lbl_paths",
+      "text": "Drives / folders:",
+      "col": 1,
+      "row": 4,
+      "width": 17,
+      "height": 1,
+      "tab": 3
+    },
+    {
+      "type": "input",
+      "id": "search_paths",
+      "value": "",
+      "col": 19,
+      "row": 4,
+      "width": 56,
+      "height": 1,
+      "tab": 3
+    },
+    {
+      "type": "label",
+      "id": "lbl_exclude_dirs",
+      "text": "Skip folders:",
+      "col": 1,
+      "row": 5,
+      "width": 17,
+      "height": 1,
+      "tab": 3
+    },
+    {
+      "type": "input",
+      "id": "exclude_dirs",
+      "value": "",
+      "col": 19,
+      "row": 5,
+      "width": 56,
+      "height": 1,
+      "tab": 3
+    },
+    {
+      "type": "label",
       "id": "lbl_options",
       "text": "Options",
       "group": true,
@@ -258,9 +299,9 @@
       "type": "label",
       "id": "hex_encoding",
       "text": "Text is converted to UTF-8.",
-      "col": 3,
+      "col": 4,
       "row": 7,
-      "width": 34,
+      "width": 33,
       "height": 1,
       "tab": 1
     },
@@ -268,9 +309,9 @@
       "type": "label",
       "id": "hex_wildcard",
       "text": "?? matches any one byte.",
-      "col": 3,
+      "col": 4,
       "row": 8,
-      "width": 34,
+      "width": 33,
       "height": 1,
       "tab": 1
     },
@@ -278,9 +319,9 @@
       "type": "label",
       "id": "hex_example",
       "text": "Example: 4D 5A ?? 00",
-      "col": 3,
+      "col": 4,
       "row": 9,
-      "width": 34,
+      "width": 33,
       "height": 1,
       "tab": 1
     },
@@ -347,6 +388,56 @@
       "tab": 2
     },
     {
+      "type": "label",
+      "id": "lbl_depth",
+      "text": "Max. depth:",
+      "col": 3,
+      "row": 7,
+      "width": 15,
+      "height": 1,
+      "tab": 3
+    },
+    {
+      "type": "input",
+      "id": "max_depth",
+      "value": "",
+      "col": 19,
+      "row": 7,
+      "width": 18,
+      "height": 1,
+      "tab": 3
+    },
+    {
+      "type": "label",
+      "id": "depth_range",
+      "text": "Empty: unlimited, 0: root only",
+      "col": 3,
+      "row": 8,
+      "width": 34,
+      "height": 1,
+      "tab": 3
+    },
+    {
+      "type": "label",
+      "id": "path_examples",
+      "text": "Lists: C;D or .git;build*",
+      "col": 3,
+      "row": 9,
+      "width": 34,
+      "height": 1,
+      "tab": 3
+    },
+    {
+      "type": "checkbox",
+      "id": "search_inverse",
+      "text": "Not containin&g",
+      "checked": false,
+      "col": 3,
+      "row": 10,
+      "width": 34,
+      "height": 1
+    },
+    {
       "type": "button",
       "id": "pipeline",
       "text": "Pipeli&ne: Auto",
@@ -366,12 +457,34 @@
       "group": true
     },
     {
+      "type": "dropdown",
+      "id": "search_scope",
+      "items": [
+        "From current folder",
+        "Current folder only",
+        "From drive root",
+        "All local drives",
+        "All non-removable drives",
+        "Folders in PATH",
+        "Selected drives...",
+        "Specified folders...",
+        "Both panels",
+        "In search results",
+        "Selected files and folders"
+      ],
+      "selected": 0,
+      "col": 42,
+      "row": 7,
+      "width": 31,
+      "height": 1
+    },
+    {
       "type": "checkbox",
       "id": "search_folders",
       "text": "Search for &folders",
       "checked": false,
       "col": 42,
-      "row": 7,
+      "row": 8,
       "width": 31,
       "height": 1
     },
@@ -381,7 +494,7 @@
       "text": "Search in &subfolders",
       "checked": true,
       "col": 42,
-      "row": 8,
+      "row": 9,
       "width": 31,
       "height": 1
     },
@@ -391,7 +504,7 @@
       "text": "Search in arch&ives",
       "checked": false,
       "col": 42,
-      "row": 9,
+      "row": 10,
       "width": 31,
       "height": 1
     },
@@ -401,7 +514,7 @@
       "text": "Search &only in selection",
       "checked": false,
       "col": 42,
-      "row": 10,
+      "row": 11,
       "width": 31,
       "height": 1
     },

@@ -510,6 +510,27 @@ Die erneute Wahl derselben Sortierung kehrt die Richtung um. Der Buchstabe in de
 | Ctrl+B | flache Ansicht: alle Dateien des Teilbaums in einer Liste; erneut der Ordner der Datei unter dem Cursor, auf .. der vorherige Ort |
 | Alt+Buchstabe | Schnellsuche nach Name |
 
+### Dateien suchen (Alt+F7)
+
+Mehrere Namensmasken durch Semikolon trennen, etwa `*.pas;*.dpr`. Für die reine Namenssuche bleibt das Inhaltsfeld leer. Unter **Filter** lassen sich Größe, Änderungsdatum und Attribute eingrenzen. Bei der Hintergrundsuche bleiben die Fenster bedienbar.
+
+**Suchbereich**
+
+- **Ab aktuellem Ordner** berücksichtigt **In Unterordnern suchen**. **Nur aktueller Ordner** und **Ordner in PATH** überspringen alle Unterordner.
+- **Markierte Dateien und Ordner** – vor Alt+F7 im aktiven Fenster markieren. **Nur in Auswahl suchen** wählt denselben Bereich. Markierte Dateien werden direkt geprüft. In jedem markierten Ordner beginnt die Tiefe bei null.
+- **Ab Laufwerkswurzel** beginnt im Stammverzeichnis des aktuellen Laufwerks. **Alle lokalen Laufwerke** umfasst Festplatten und RAM-Laufwerke. **Alle festen Laufwerke** umfasst zusätzlich verbundene Netzlaufwerke.
+- **Laufwerke auswählen...** und **Angegebene Ordner...** öffnen **Erweitert**. Unter **Laufwerk/Ordner** Buchstaben wie `C;D` oder Pfade wie `C:\Docs;D:\Work` eingeben. Relative Pfade wie `src;tests` beziehen sich auf den aktuellen Ordner.
+- **Beide Fenster** durchsucht die links und rechts geöffneten Laufwerksordner. Zum Eingrenzen einer Trefferliste im Ergebnisfenster Alt+F7 drücken und **In Suchergebnissen** wählen. Nur vorhandene Treffer werden geprüft.
+
+**Grenzen unter „Erweitert“**
+
+- **Ordner auslassen** prüft Ordnernamen. Masken wie `.git;build*;node_modules` schließen passende Ordner samt Inhalt aus, auch in Archiven.
+- **Max. Tiefe** – leer für unbegrenzte Tiefe, `0` für Dateien direkt im jeweiligen Startordner, `1` auch für Dateien in dessen direkten Unterordnern. Dazu **In Unterordnern suchen** aktivieren.
+
+**Kein Treffer im Inhalt** ist nach Eingabe von Text, einem regulären Ausdruck oder einer Bytefolge unter **Hex** verfügbar. Mit der Maske `*.log`, dem Text `ERROR` und dieser Option findet die Suche Protokolle ohne `ERROR`. Namensmasken und Filter gelten weiterhin. Unlesbare Dateien und Dateien über der Größenbeschränkung für die Inhaltsprüfung werden übersprungen.
+
+Bei umgekehrter Suche, mehreren Startordnern, ausgeschlossenen Ordnern oder begrenzter Tiefe übernimmt die eingebaute Suche den Verzeichnisdurchlauf.
+
 ### Suche über Plugins
 
 Das Everything-Plugin beantwortet Namenssuchen in lokalen Ordnern aus seinem Index, das ripgrep-Plugin (`rg` im PATH oder neben dem Plugin) durchsucht den Dateitext, und das Plugin Dokumentenansicht lässt eine Textsuche auch in `.docx`, `.xlsx`, `.pptx`, `.pdf`, `.svg` und SQLite-Dateien schauen. Suchen in Archiven, nach Hex-Bytes oder nach Attributen nutzen die eingebaute Suche. Eine Textsuche mit selektiver Maske läuft als Pipeline: die erste Stufe listet die Dateien nach Namen auf (Everything oder der eingebaute Durchlauf), die zweite sucht darin den Text (ripgrep oder die eingebaute Prüfung). Die Schaltfläche **Pipeline** im Suchdialog öffnet einen Dialog mit einer Liste je Stufe: **Auto** wählt das beste Plugin, **Eingebaut** nutzt den eingebauten Code, oder ein Plugin wird nach Namen gewählt; kann dieses Plugin die Stufe nicht bedienen, läuft der eingebaute Code.

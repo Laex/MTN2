@@ -580,7 +580,7 @@ begin
     SetLocale('ru');
     Assert.IsTrue(Host.OpenJson(DeclarationToJson(BuildSearchDialog('*.*', '', False, False, False, False, '',
       True, False, '', 0, Default(TFindFilterText))), nil));
-    for var Page := 0 to 2 do
+    for var Page := 0 to 3 do
     begin
       if Page > 0 then
         Press(Host, vkTab, [ssCtrl]);
@@ -594,7 +594,7 @@ begin
       Assert.IsTrue(Box('pipeline').Right + 1 < Options.Right);
       Assert.AreEqual(Options.Bottom, Box('pipeline').Bottom + 1);
       Assert.AreEqual(chBoxH, Grid[Options.Bottom][Box('pipeline').Left + 1].CharValue);
-      LastRow := Scope.Top;
+      LastRow := Box('search_scope').Bottom;
       for var Id in TArray<string>.Create('search_folders', 'search_subdirs',
         'search_archives', 'search_selected') do
       begin

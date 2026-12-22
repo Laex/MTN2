@@ -93,6 +93,9 @@ end;
 function FindOptionsServable(const AOptions: TFindOptions): Boolean;
 begin
   Result := (Length(AOptions.SelectedNames) = 0) and
+    (Length(AOptions.Roots) = 0) and (AOptions.Area.Scope <> fscResults) and
+    (AOptions.MaxDepth < 0) and (AOptions.Area.ExcludeDirs = '') and
+    not AOptions.Area.Inverse and
     (AOptions.HexBytes = '') and not AOptions.SearchArchives and
     (AOptions.RequireAttr = 0) and (AOptions.ForbidAttr = 0) and
     (Pos('@', AOptions.Mask) = 0) and

@@ -24,6 +24,8 @@ type
     [Test] procedure ResultLimitIsReportedOnlyWhenMoreMatchesExist;
     [Test] procedure ChosenEncodingDecidesWhatTextIsSearched;
     [Test] procedure SearchLimitsRootToSelectedFilesAndFolders;
+    [Test] procedure SearchScopesRespectDepthMasksAndPreviousHits;
+    [Test] procedure InverseSearchRequiresReadableContent;
     [Test] procedure ArchivesAreSearchedOnlyWhenAsked;
     [Test] procedure EncryptedArchiveEntriesAreListedButNotRead;
     [Test] procedure ArchiveHitsNameTheArchiveAndTheEntry;
@@ -538,6 +540,126 @@ begin
     Zip.Close;
   finally
     Zip.Free;
+  end;
+end;
+
+procedure TTestFileFind.SearchScopesRespectDepthMasksAndPreviousHits;
+var
+  Dir, Sub, Deep, Root, Mask, Err: string;
+  C: TFindWalkCriteria;
+  O: TFindOptions;
+
+  function Count: Integer;
+  begin
+    Assert.IsTrue(TryPrepareFindWalk(C, Root, Mask, O, Err), Err);
+    Result := Length(RunFind(O));
+  end;
+
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, TPath.GetGUIDFileName(False));
+  Sub := TPath.Combine(Dir, 'build-temp');
+  Deep := TPath.Combine(Sub, 'nested');
+  TDirectory.CreateDirectory(Deep);
+  try
+    for var Folder in TArray<string>.Create(Dir, Sub, Deep) do
+      TFile.WriteAllText(TPath.Combine(Folder, 'one.txt'), 'text');
+    C := Default(TFindWalkCriteria);
+    C.RootPath := Dir;
+    C.Mask := '*.txt';
+    C.Subdirs := True;
+    Assert.AreEqual<Integer>(3, Count);
+    C.Area.Depth := '0';
+    Assert.AreEqual<Integer>(1, Count);
+    C.Area.Depth := '1';
+    Assert.AreEqual<Integer>(2, Count);
+    C.Area.Depth := '-2';
+    Assert.IsFalse(TryPrepareFindWalk(C, Root, Mask, O, Err));
+    C.Area.Depth := '';
+    C.Area.ExcludeDirs := '.git;build*';
+    Assert.AreEqual<Integer>(1, Count);
+    C.Area.ExcludeDirs := '';
+    C.Area.Scope := fscCurrentOnly;
+    Assert.AreEqual<Integer>(1, Count);
+    C.Area.Scope := fscFolders;
+    C.Area.Paths := Sub + ';' + Sub + ';' + Deep;
+    Assert.AreEqual<Integer>(2, Count, 'overlapping roots');
+    C.Area.Scope := fscPanels;
+    C.Area.OtherRoot := Deep;
+    C.Area.Depth := '0';
+    Assert.AreEqual<Integer>(2, Count);
+    C.Area.Scope := fscSelection;
+    C.SelectedNames := ['build-temp'];
+    Assert.AreEqual<Integer>(1, Count);
+    Assert.AreEqual(TPath.Combine(Sub, 'one.txt'), RunFind(O)[0].Path);
+    C.SelectedNames := nil;
+    C.Area.Scope := fscResults;
+    Assert.IsFalse(TryPrepareFindWalk(C, Root, Mask, O, Err));
+    C.Area.Previous := [TPath.Combine(Deep, 'one.txt'), Sub];
+    Assert.AreEqual<Integer>(1, Count);
+    C.Area.Scope := fscDrives;
+    C.Area.Paths := 'C;D:;C';
+    Assert.IsTrue(TryPrepareFindWalk(C, Root, Mask, O, Err));
+    Assert.AreEqual<Integer>(2, Length(O.Roots));
+    C.Area.Paths := 'bad';
+    Assert.IsFalse(TryPrepareFindWalk(C, Root, Mask, O, Err));
+    C.Area.Scope := fscPath;
+    Assert.IsTrue(TryPrepareFindWalk(C, Root, Mask, O, Err));
+    Assert.IsFalse(O.Subdirs);
+  finally
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestFileFind.InverseSearchRequiresReadableContent;
+var
+  Dir, Snippet: string;
+  O: TFindOptions;
+  Line: Integer;
+  Hits: TArray<TFindHit>;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, TPath.GetGUIDFileName(False));
+  TDirectory.CreateDirectory(Dir);
+  try
+    TFile.WriteAllText(TPath.Combine(Dir, 'match.txt'), 'first' + #10 + 'needle');
+    TFile.WriteAllText(TPath.Combine(Dir, 'empty.txt'), '');
+    TFile.WriteAllText(TPath.Combine(Dir, 'other.txt'), 'other');
+    O := DefaultFindOptions(Dir, '*.txt');
+    O.Area.Inverse := True;
+    O.ContainingText := 'needle';
+    Assert.IsFalse(FindContentMatch(TPath.Combine(Dir, 'missing.txt'), O, Line, Snippet));
+    Hits := RunFind(O);
+    Assert.AreEqual<Integer>(2, Length(Hits));
+    for var Hit in Hits do
+    begin
+      Assert.IsFalse(Hit.Path.EndsWith('match.txt'));
+      Assert.AreEqual(0, Hit.Line);
+      Assert.AreEqual('', Hit.Snippet);
+    end;
+    O.UseRegex := True;
+    O.ContainingText := '^nee.*';
+    Assert.AreEqual<Integer>(2, Length(RunFind(O)));
+    O.ContainingText := '';
+    O.HexBytes := '6E 65 ?? 64';
+    Assert.IsFalse(FindContentMatch(TPath.Combine(Dir, 'missing.txt'), O, Line, Snippet));
+    Assert.AreEqual<Integer>(2, Length(RunFind(O)));
+    MakeZip(TPath.Combine(Dir, 'pack.zip'));
+    O.SearchArchives := True;
+    Assert.AreEqual<Integer>(3, Length(RunFind(O)));
+    O.Area.Inverse := False;
+    Hits := RunFind(O);
+    Assert.AreEqual<Integer>(2, Length(Hits));
+    O.Area.ExcludeDirs := 'inn*';
+    Assert.AreEqual<Integer>(1, Length(RunFind(O)));
+    O.Area.ExcludeDirs := '';
+    O.MaxDepth := 0;
+    Assert.AreEqual<Integer>(1, Length(RunFind(O)));
+    O.MaxDepth := 1;
+    O.Area.Scope := fscResults;
+    O.Area.Previous := [Hits[0].Path, Hits[1].Path];
+    O.HexBytes := '';
+    Assert.AreEqual<Integer>(2, Length(RunFind(O)), 'only previous archive members');
+  finally
+    TDirectory.Delete(Dir, True);
   end;
 end;
 
