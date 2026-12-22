@@ -6,95 +6,46 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
-## Dev v0.6.0.14 – 2026-12-22
-
-### Changed
-
-- The Find file dialog shows matching options and search scope side by side, with filter presets below. The Hex tab includes an example of a byte wildcard.
-- Disabled button captions stay centered and use the same colors as disabled checkboxes.
-
-### Fixed
-
-- DiskMap refreshes affected folder maps in Quick View after file operations such as deleting a folder.
-- Quick View hides images and folder maps while a dialog is open so all dialog buttons remain visible.
-
-### Added
-
-- File search can cover both panels, several drives or folders, the PATH directories or the current results. Folder masks and a depth limit restrict traversal.
-- Inverse search finds files without matching text, regular expressions or Hex bytes. Unreadable files are skipped.
-- File search can be limited to the files and folders selected in the active panel.
-
-## Dev v0.6.0.10 – 2026-12-21
-
-### Fixed
-
-- Pressing Enter on an Alt+F7 search result in the search root places the cursor on the matching file or folder instead of `[..]`.
-
-## Dev v0.6.0.9 – 2026-12-20
-
-### Fixed
-
-- The overwrite dialog fills path lines from left to right and wraps at folder separators. It splits a folder or file name only if the name is wider than a full line ([#138](https://github.com/Laex/MTN2/issues/138)).
-
-## Dev v0.6.0.8 – 2026-12-20
+## v0.6.1 – 2026-12-22
 
 ### New
 
 - Copy, move and delete dialogs show average speed, elapsed time and estimated time remaining. Labels and units stay aligned as the values change.
 - Speed units adjust automatically from B/s to GB/s. Moves without data transfer and deletions to the Recycle Bin show items per second.
 - Times use HH:MM:SS, with hours continuing past 24. The remaining time appears once enough data is available. The dialog hides the estimate during file counting, pauses and cancellation.
-
-### Fixed
-
-- The overwrite dialog highlights the file name and grows taller to fit the destination path across multiple lines. If screen space runs out, the dialog shortens the middle of the path to keep the file name in view ([#138](https://github.com/Laex/MTN2/issues/138)).
-- Both file panels and the status bar refresh disk free space after files are copied, moved or deleted.
-- When access is denied inside a folder, **Admin** retries the folder copy or move with administrator rights instead of cancelling the job.
-
-## Dev v0.6.0.6 – 2026-12-19
-
-### New
-
 - **Options → Keymap → Global (any window)** includes **Open Plugins menu** with no default shortcut. F11 still toggles full screen.
 - **Options → User interface → Behavior** controls when menu letters are highlighted. By default they appear highlighted only while the menu is active. The letters work in all three modes. In Russian, П opens Edit and Г opens Plugins.
 - **Options → User interface → Descriptions** has separate lists for file descriptions (Ctrl+Alt+Z) and folder descriptions (Ctrl+L). The information panel shows the first matching file, supports scrolling and opens it with F3 or F4 when focused.
 - **Interface → Panels** has a new option to move the cursor to the last item when clicking empty space. It is on by default. With it off, the click activates the panel and keeps the cursor in place.
+- The text editor and viewer show or hide non-printing characters with Ctrl+Shift+8 or **Edit → Show non-printing characters**. Each window has its own setting, initially off.
+- When copying or moving one file or folder with F5 or F6, the destination path can include a new name. An existing folder or a path ending in `\` or `/` keeps the original name.
 
 ### Changed
 
+- The Find file dialog shows matching options and search scope side by side, with filter presets below. The Hex tab includes an example of a byte wildcard.
+- Disabled button captions stay centered and use the same colors as disabled checkboxes.
 - The Plugins menu groups multiple commands from the same plugin in a submenu. Single commands run directly. Unavailable commands stay in place and appear dimmed. **Manage plugins...** opens the list of installed plugins.
 
-## Dev v0.6.0.5 – 2026-12-18
-
-### New
-
-- The text editor and viewer show or hide non-printing characters with Ctrl+Shift+8 or **Edit → Show non-printing characters**. Each window has its own setting, initially off.
-
 ### Fixed
 
+- DiskMap refreshes affected folder maps in Quick View after file operations such as deleting a folder.
+- Quick View hides images and folder maps while a dialog is open so all dialog buttons remain visible.
+- Pressing Enter on an Alt+F7 search result in the search root places the cursor on the matching file or folder instead of `[..]`.
+- The overwrite dialog fills path lines from left to right and wraps at folder separators. It splits a folder or file name only if the name is wider than a full line ([#138](https://github.com/Laex/MTN2/issues/138)).
+- The overwrite dialog highlights the file name and grows taller to fit the destination path across multiple lines. If screen space runs out, the dialog shortens the middle of the path to keep the file name in view ([#138](https://github.com/Laex/MTN2/issues/138)).
+- Both file panels and the status bar refresh disk free space after files are copied, moved or deleted.
+- When access is denied inside a folder, **Admin** retries the folder copy or move with administrator rights instead of cancelling the job.
 - Esc returns to the file panels while a command continues running in the background console.
-
-## Dev v0.6.0.4 – 2026-12-17
-
-### Fixed
-
 - Emoji fit within two cells without clipping at the bottom or changing the line height.
-
-## Dev v0.6.0.3 – 2026-12-17
-
-### Fixed
-
 - Moving a folder within the same volume (F6) preserves creation and modification times for the folder and its subfolders.
 - Emoji and other Unicode characters outside the Basic Multilingual Plane display as a single glyph across two cells. The editor keeps these characters intact during navigation, selection and deletion, and the viewer keeps them together when wrapping lines.
-
-## Dev v0.6.0.1 – 2026-12-16
-
-### New
-
-- When copying or moving one file or folder with F5 or F6, the destination path can include a new name. An existing folder or a path ending in `\` or `/` keeps the original name.
-
-### Fixed
-
 - With timestamp preservation enabled, folders and subfolders keep their creation and modification times when copied (F5) or moved between drives (F6).
+
+### Added
+
+- File search can cover both panels, several drives or folders, the PATH directories or the current results. Folder masks and a depth limit restrict traversal.
+- Inverse search finds files without matching text, regular expressions or Hex bytes. Unreadable files are skipped.
+- File search can be limited to the files and folders selected in the active panel.
 
 ## v0.6.0 – 2026-12-15
 
