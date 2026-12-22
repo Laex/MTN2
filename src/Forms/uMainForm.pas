@@ -3414,7 +3414,8 @@ begin
   // Editor/Terminal, and this Canvas pass has no other way to know that.
   if Assigned(FDualPanel) and FDualPanel.SaverPixelsVisible then
     DrawOverlayPreview(Canvas, FRenderer.CellWidth, FRenderer.CellHeight)
-  else if Assigned(FDualPanel) and FDualPanel.QuickViewVisible then
+  // A modal dialog occupies grid cells under the preview canvas.
+  else if Assigned(FDualPanel) and FDualPanel.QuickViewVisible and not FDualPanel.DialogVisible then
     DrawOverlayPreview(Canvas, FRenderer.CellWidth, FRenderer.CellHeight)
   // Markdown Viewer image reuses the same Media Overlay singleton.
   // F3 opens the Viewer as a Dual Panel document tab, so FMdi.Active is

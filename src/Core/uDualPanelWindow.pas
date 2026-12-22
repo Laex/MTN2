@@ -5549,8 +5549,22 @@ var
   Side: TPanelSide;
   URI, P: string;
   Touched: Boolean;
+  Paths: TJSONArray;
 begin
   InvalidateFreeSpace;
+  if PluginHasTopicSubscriber('fs.changed') then
+  begin
+    Paths := TJSONArray.Create;
+    try
+      for P in APaths do
+        if P <> '' then
+          Paths.Add(P);
+      if Paths.Count > 0 then
+        PluginPublishEvent('fs.changed', Paths.ToJSON);
+    finally
+      Paths.Free;
+    end;
+  end;
   Ws := ActiveWorkspace;
   for Side := Low(TPanelSide) to High(TPanelSide) do
   begin

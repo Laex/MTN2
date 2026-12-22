@@ -202,6 +202,45 @@ begin
   StartTimerFor(ACtx);
 end;
 
+procedure OnPathsChanged(AUserData: Pointer; ATopic, APayloadJson: PAnsiChar); cdecl;
+var
+  Paths: TJSONValue;
+  Ctx: TSession;
+  I: Integer;
+
+  function Affected(const ARoot: string): Boolean;
+  var
+    Item: TJSONValue;
+  begin
+    for Item in TJSONArray(Paths) do
+      if DiskMapTouchesPath(ARoot, Item.Value) then
+        Exit(True);
+    Result := False;
+  end;
+
+begin
+  try
+    Paths := TJSONObject.ParseJSONValue(UTF8ToString(APayloadJson));
+    try
+      if not (Paths is TJSONArray) then
+        Exit;
+      for I := GCache.Count - 1 downto 0 do
+        if Affected(GCache[I].Scan.Path) then
+          GCache.Delete(I);
+      for Ctx in GSessions do
+        if Affected(Ctx.Scan.Scan.Path) then
+        begin
+          AttachScan(Ctx, Ctx.Scan.Scan.Path);
+          StartTimerFor(Ctx);
+        end;
+    finally
+      Paths.Free;
+    end;
+  except
+    // Keep exceptions inside the plugin.
+  end;
+end;
+
 { Closes the surface from the plugin's side; the host sends no callback then.
   Nothing happens when the host closed it meanwhile (the panel moved and the
   map was dropped), because the session is already freed. }
@@ -484,6 +523,8 @@ begin
   GCache := TList<IDiskScan>.Create;
   GEnabled := GetSettingText(cSettingEnabled) <> '0';
   PluginId := UTF8String(cPluginId);
+  if Assigned(GHostApi.Subscribe) then
+    GHostApi.Subscribe(PAnsiChar(PluginId), 'fs.changed', @OnPathsChanged, nil);
   if Assigned(GHostApi.RegisterSettings) then
     GHostApi.RegisterSettings(PAnsiChar(PluginId), @OnConfigure, nil);
   Extensions := UTF8String('.mtn-directory');

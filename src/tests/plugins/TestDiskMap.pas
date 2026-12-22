@@ -19,6 +19,7 @@ type
     [Test] procedure TestTreemapGivesNoRoomToEmptySizes;
     [Test] procedure TestTreemapTilesStayCloseToSquares;
     [Test] procedure TestScanSumsFilesAndFoldersLargestFirst;
+    [Test] procedure TestMapRefreshIncludesChangedSubtreesAndParents;
     [Test] procedure TestScanFoldsSmallFilesIntoOneRestNode;
     [Test] procedure TestScanBelowKeptDepthOnlyAddsToTheParent;
     [Test] procedure TestScanEntryLimitMarksTheResultIncomplete;
@@ -141,6 +142,18 @@ begin
     Assert.IsTrue((Ratio > 0.9) and (Ratio < 1.1), Format('tile %d is %dx%d', [I,
       Rects[I].Width, Rects[I].Height]));
   end;
+end;
+
+procedure TTestDiskMap.TestMapRefreshIncludesChangedSubtreesAndParents;
+var
+  Child: string;
+begin
+  Child := TPath.Combine(FDir, 'docs');
+  Assert.IsTrue(DiskMapTouchesPath(FDir, Child));
+  Assert.IsTrue(DiskMapTouchesPath(Child, FDir));
+  Assert.IsTrue(DiskMapTouchesPath(Child, IncludeTrailingPathDelimiter(Child)));
+  Assert.IsFalse(DiskMapTouchesPath(Child, Child + '-backup'));
+  Assert.IsFalse(DiskMapTouchesPath(Child, ''));
 end;
 
 procedure TTestDiskMap.TestScanSumsFilesAndFoldersLargestFirst;

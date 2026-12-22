@@ -6,16 +6,23 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
-### Added
-
-- File search can cover both panels, several drives or folders, the PATH directories or the current results. Folder masks and a depth limit restrict traversal.
-- Inverse search finds files without matching text, regular expressions or Hex bytes. Unreadable files are skipped.
-- File search can be limited to the files and folders selected in the active panel.
+## Dev v0.6.0.14 – 2026-12-22
 
 ### Changed
 
 - The Find file dialog shows matching options and search scope side by side, with filter presets below. The Hex tab includes an example of a byte wildcard.
 - Disabled button captions stay centered and use the same colors as disabled checkboxes.
+
+### Fixed
+
+- DiskMap refreshes affected folder maps in Quick View after file operations such as deleting a folder.
+- Quick View hides images and folder maps while a dialog is open so all dialog buttons remain visible.
+
+### Added
+
+- File search can cover both panels, several drives or folders, the PATH directories or the current results. Folder masks and a depth limit restrict traversal.
+- Inverse search finds files without matching text, regular expressions or Hex bytes. Unreadable files are skipped.
+- File search can be limited to the files and folders selected in the active panel.
 
 ## Dev v0.6.0.10 – 2026-12-21
 

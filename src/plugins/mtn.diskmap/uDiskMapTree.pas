@@ -109,11 +109,12 @@ type
 
 /// <summary>"1.5 GB", "320 KB", "17 B".</summary>
 function FormatBytes(ABytes: Int64): string;
+function DiskMapTouchesPath(const ARoot, AChanged: string): Boolean;
 
 implementation
 
 uses
-  System.Math;
+  System.Math, uVfsTypes;
 
 const
   // Files added up below the kept depth before their total is put into the tree.
@@ -134,6 +135,18 @@ type
   public
     constructor Create(const AScan: IDiskScan);
   end;
+
+function DiskMapTouchesPath(const ARoot, AChanged: string): Boolean;
+var
+  Root, Changed: string;
+begin
+  if (ARoot = '') or (AChanged = '') then
+    Exit(False);
+  Root := IncludeTrailingPathDelimiter(ARoot);
+  Changed := IncludeTrailingPathDelimiter(AChanged);
+  Result := SameLocalPath(Copy(Root, 1, Length(Changed)), Changed) or
+    SameLocalPath(Copy(Changed, 1, Length(Root)), Root);
+end;
 
 { TDiskNode }
 
