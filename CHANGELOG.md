@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.1 – 2026-12-22
+
+### Fixed
+
+- The Settings section list shows a scrollbar when sections are hidden and keeps the selected section in view.
+
 ## v0.6.1 – 2026-12-22
 
 ### New

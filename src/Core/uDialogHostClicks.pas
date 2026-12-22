@@ -354,7 +354,12 @@ var
   Hit: Integer;
 begin
   Ops.SetFocusIndex(AIndex);
-  if C.Vertical then
+  if C.Vertical and (ALocalCol = R.Right) and (R.Height >= 2) and
+     (Length(C.Items) > R.Height) then
+    Hit := ScrollOffsetAfterBarClick(
+      HitVerticalScrollBar(R, ALocalCol, ALocalRow, C.TabTop, Length(C.Items) - R.Height),
+      C.SelectedIndex, R.Height, High(C.Items))
+  else if C.Vertical then
     Hit := DialogTabAtRow(C, ALocalRow - R.Top)
   else
     Hit := DialogTabAtOffset(C, ALocalCol - R.Left);

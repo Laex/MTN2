@@ -3065,11 +3065,8 @@ begin
       PutGridText(AGrid, R.Left, R.Top + I - C.TabTop, PadGridLine(Cap, R.Width),
         ALabelFg, ALabelBg);
   end;
-  // Marks that the list goes on above or below.
-  if C.TabTop > 0 then
-    PutGridText(AGrid, R.Right, R.Top, #$25B2, ALabelFg, ALabelBg);
-  if C.TabTop + R.Height <= High(C.Items) then
-    PutGridText(AGrid, R.Right, R.Bottom, #$25BC, ALabelFg, ALabelBg);
+  if Length(C.Items) > R.Height then
+    DrawDialogScrollBar(AGrid, R.Right, R.Top, R.Bottom, C.TabTop, Length(C.Items), R.Height);
 end;
 
 procedure TDialogHost.Draw(const AGrid: TTerminalGrid; AAreaW, AAreaH: Integer);

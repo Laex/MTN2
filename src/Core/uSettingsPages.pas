@@ -197,7 +197,7 @@ begin
     Own.Vertical := True;
     Own.TabPages := Copy(APages.Pages);
     Own := WithControlBox(Own, 1, cSettingsSourceTop, cSettingsSidebarWidth - 2,
-      Max(Length(APages.Captions), 1));
+      Max(1, Min(Length(APages.Captions), Bottom - cSettingsSourceTop)));
     Controls.Insert(2, Own);
 
     Own := WithControlBox(MakeLabel('', 'sidebar_rule'), cSettingsSidebarWidth - 1, 0, 1, Bottom);

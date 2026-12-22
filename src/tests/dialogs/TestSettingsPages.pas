@@ -34,6 +34,7 @@ type
     [Test] procedure TestShortScreenCutsGroupFrameAtView;
     [Test] procedure TestCutGroupFrameLeavesTheCutSideOpen;
     [Test] procedure TestVeryShortScreenDropsHintArea;
+    [Test] procedure TestSectionListEndsAboveFooter;
     [Test] procedure TestShortScreenSectionListFollowsSelection;
   end;
 
@@ -579,6 +580,42 @@ begin
   end;
 end;
 
+procedure TTestSettingsPages.TestSectionListEndsAboveFooter;
+var
+  Sources: TArray<TDialogDeclaration>;
+  Pages: TSettingsPages;
+  Decl: TDialogDeclaration;
+  Grid: TTerminalGrid;
+  Host: TDialogHost;
+  Strip: TRectI;
+  I: Integer;
+begin
+  // Six sections share five rows between the search field and the footer.
+  SetLength(Sources, 6);
+  for I := 0 to High(Sources) do
+  begin
+    Sources[I].Title := 'Section ' + IntToStr(I + 1);
+    Sources[I].Controls := [WithControlBox(MakeLabel('Field'), 1, cSettingsSourceTop + 4, 8, 1)];
+  end;
+  Decl := MergeSettingsPages(Sources, [], 'Settings', Pages);
+  AllocTerminalGrid(Grid, 80, 40);
+  ClearTerminalGrid(Grid, TAlphaColorRec.White, TAlphaColorRec.Navy, ' ');
+  Host := TDialogHost.Create(CreateThemeByName('NDN'));
+  try
+    Host.Open(Decl, NoopCommand);
+    Host.Draw(Grid, 80, 40);
+    Strip := BoundsOf(Host, Decl, cSettingsStripId);
+    Assert.AreEqual<Integer>(5, Strip.Height);
+    Assert.IsTrue(Grid[Strip.Bottom][Strip.Right].CharValue = #$25BC, 'down arrow');
+    Host.HandleClick(Strip.Left + 1, Strip.Bottom, []);
+    Host.HandleClick(Strip.Right, Strip.Bottom, []);
+    Host.Draw(Grid, 80, 40);
+    Assert.IsTrue(Pos(' Section 6', ScreenText(Grid)) > 0, 'last section visible');
+  finally
+    Host.Free;
+  end;
+end;
+
 procedure TTestSettingsPages.TestShortScreenSectionListFollowsSelection;
 var
   Decl: TDialogDeclaration;
@@ -589,15 +626,24 @@ begin
   Host := OpenOnScreen(14, Decl, Grid);
   try
     Assert.IsTrue(Pos(' Descriptions', ScreenText(Grid)) = 0, 'last section starts out of view');
+    Strip := BoundsOf(Host, Decl, cSettingsStripId);
+    Assert.IsTrue(Grid[Strip.Top + 1][Strip.Right].CharValue = chBlock, 'thumb at the top');
     // A field of the last section brings its section into the list.
     Host.FocusControlById('folder_masks');
     Host.Draw(Grid, 80, 14);
     Assert.IsTrue(Pos(' Descriptions', ScreenText(Grid)) > 0, 'selected section listed');
     // A click picks the section drawn on the clicked row: the one above the last.
     Strip := BoundsOf(Host, Decl, cSettingsStripId);
+    Assert.IsTrue(Grid[Strip.Bottom - 1][Strip.Right].CharValue = chBlock, 'thumb at the bottom');
     Assert.IsTrue(Host.HandleClick(Strip.Left + 1, Strip.Bottom - 1, []), 'click taken');
     Host.Draw(Grid, 80, 14);
     Assert.IsTrue(IsShown(BoundsOf(Host, Decl, 'notifications')), 'Notices section shown');
+    Assert.IsTrue(Host.HandleClick(Strip.Right, Strip.Top, []), 'up arrow');
+    Host.Draw(Grid, 80, 14);
+    Assert.IsFalse(IsShown(BoundsOf(Host, Decl, 'notifications')), 'previous section');
+    Assert.IsTrue(Host.HandleClick(Strip.Right, Strip.Bottom, []), 'down arrow');
+    Host.Draw(Grid, 80, 14);
+    Assert.IsTrue(IsShown(BoundsOf(Host, Decl, 'notifications')), 'next section');
   finally
     Host.Free;
   end;
