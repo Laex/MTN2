@@ -358,6 +358,7 @@ function StripNoExtensionMark(const AName: string): string;
 /// <summary>Name shown in rename / copy-in-place: the no-extension mark is
 /// hidden, same as in the panel.</summary>
 function DialogNameFromDiskName(const AName: string): string;
+function CleanRenameInput(const AName: string): string;
 /// <summary>Name written after rename / copy-in-place. When the source had a
 /// no-extension mark and the typed name still has dots, the mark is put back.</summary>
 function DiskNameFromDialogName(const ATyped, ASourceDiskName: string): string;
@@ -919,6 +920,14 @@ end;
 function DialogNameFromDiskName(const AName: string): string;
 begin
   Result := StripNoExtensionMark(AName);
+end;
+
+function CleanRenameInput(const AName: string): string;
+begin
+  Result := Trim(AName);
+{$IFDEF MSWINDOWS}
+  Result := Result.TrimRight([' ', '.']);
+{$ENDIF}
 end;
 
 function DiskNameFromDialogName(const ATyped, ASourceDiskName: string): string;

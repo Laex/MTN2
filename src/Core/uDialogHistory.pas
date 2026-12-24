@@ -15,6 +15,7 @@ interface
 
 const
   cDialogHistoryMax = 20;
+  cRenameHistory = 'rename';
 
 function DialogHistoryItems(const AKey: string): TArray<string>;
 function MergeDestinations(const ATabs, AHistory: TArray<string>;
@@ -30,7 +31,7 @@ procedure DialogHistoryUseFile(const APath: string);
 implementation
 
 uses
-  System.SysUtils, System.IOUtils, System.JSON, System.Generics.Collections,
+  System.SysUtils, System.StrUtils, System.IOUtils, System.JSON, System.Generics.Collections,
   uConfigLocation, uVfsUtils, uVfsTypes;
 
 var
@@ -53,7 +54,7 @@ var
   Arr: TJSONArray;
   Items: TArray<string>;
   I: Integer;
-  Path: string;
+  Path, Key, Value: string;
 begin
   if GLoaded then
     Exit;
@@ -78,11 +79,24 @@ begin
       if not (Pair.JsonValue is TJSONArray) then
         Continue;
       Arr := TJSONArray(Pair.JsonValue);
+      Key := LowerCase(Pair.JsonString.Value);
       SetLength(Items, 0);
       for I := 0 to Arr.Count - 1 do
-        if (Arr.Items[I] is TJSONString) and (Length(Items) < cDialogHistoryMax) then
-          Items := Items + [TJSONString(Arr.Items[I]).Value];
-      GLists.AddOrSetValue(LowerCase(Pair.JsonString.Value), Items);
+      begin
+        if Length(Items) >= cDialogHistoryMax then
+          Break;
+        if not (Arr.Items[I] is TJSONString) then
+          Continue;
+        Value := TJSONString(Arr.Items[I]).Value;
+        if Key = cRenameHistory then
+        begin
+          Value := CleanRenameInput(Value);
+          if (Value = '') or MatchText(Value, Items) then
+            Continue;
+        end;
+        Items := Items + [Value];
+      end;
+      GLists.AddOrSetValue(Key, Items);
     end;
   finally
     RootVal.Free;
@@ -171,10 +185,14 @@ end;
 procedure DialogHistoryAdd(const AKey, AValue: string);
 var
   Items: TArray<string>;
+  Value: string;
 begin
-  if (AKey = '') or (Trim(AValue) = '') then
+  Value := AValue;
+  if SameText(AKey, cRenameHistory) then
+    Value := CleanRenameInput(Value);
+  if (AKey = '') or (Trim(Value) = '') then
     Exit;
-  Items := [AValue] + Without(DialogHistoryItems(AKey), AValue, AKey);
+  Items := [Value] + Without(DialogHistoryItems(AKey), Value, AKey);
   if Length(Items) > cDialogHistoryMax then
     SetLength(Items, cDialogHistoryMax);
   GLists.AddOrSetValue(LowerCase(AKey), Items);

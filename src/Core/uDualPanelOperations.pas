@@ -14,6 +14,8 @@ type
   TDualPanelOperationsController = class
   public
     class function ValidateFolderSegments(const AName: string; out ACleanName, ASelectName, AErrorMsg: string): Boolean;
+    class function PrepareRename(const AName, ASourceName: string;
+      out ACleanName, AErrorMsg: string): Boolean;
     class function ValidateRenameName(const AName: string; out AErrorMsg: string): Boolean;
   end;
 
@@ -147,7 +149,7 @@ function PendingSelectSurvivesMiss(APinned, AKeepWaiting, AHold: Boolean;
 implementation
 
 uses
-  uDialogTypes;
+  uDialogTypes, uStrings;
 
 function FileNameProblem(const AName: string): string;
 const
@@ -160,20 +162,20 @@ var
 begin
   Result := '';
   if AName = '' then
-    Exit('the name is empty');
+    Exit(T('ui.fileName.empty', 'the name is empty'));
   if (AName = '.') or (AName = '..') then
-    Exit('the name is "." or ".."');
+    Exit(T('ui.fileName.dots', 'the name is "." or ".."'));
   if Length(AName) > 255 then
-    Exit('the name is longer than 255 characters');
+    Exit(T('ui.fileName.long', 'the name is longer than 255 characters'));
   for I := 1 to Length(AName) do
     if (AName[I] < ' ') or (AName[I] = '/') then
-      Exit('the name has a character that is not allowed');
+      Exit(T('ui.fileName.illegal', 'the name has a character that is not allowed'));
 {$IFDEF MSWINDOWS}
   for I := 1 to Length(AName) do
     if CharInSet(AName[I], ['\', ':', '*', '?', '"', '<', '>', '|']) then
-      Exit('the name has a character that is not allowed: ' + AName[I]);
+      Exit(T('ui.fileName.character', 'the name has a character that is not allowed: %s', [AName[I]]));
   if CharInSet(AName[Length(AName)], [' ', '.']) then
-    Exit('the name must not end with a space or a dot');
+    Exit(T('ui.fileName.ending', 'the name must not end with a space or a dot'));
   Dot := Pos('.', AName);
   if Dot > 0 then
     Stem := Copy(AName, 1, Dot - 1)
@@ -181,7 +183,7 @@ begin
     Stem := AName;
   for Reserved in cReserved do
     if SameText(TrimRight(Stem), Reserved) then
-      Exit('"' + Reserved + '" is a reserved name');
+      Exit(T('ui.fileName.reserved', '"%s" is a reserved name', [Reserved]));
 {$ENDIF}
 end;
 
@@ -355,6 +357,19 @@ begin
   Result := True;
 end;
 
+class function TDualPanelOperationsController.PrepareRename(const AName, ASourceName: string;
+  out ACleanName, AErrorMsg: string): Boolean;
+begin
+{$IFDEF MSWINDOWS}
+  ACleanName := CleanRenameInput(AName);
+  Result := ValidateRenameName(ACleanName, AErrorMsg);
+{$ELSE}
+  Result := ValidateRenameName(AName, AErrorMsg);
+  if Result then
+    ACleanName := DiskNameFromDialogName(AName, ASourceName);
+{$ENDIF}
+end;
+
 class function TDualPanelOperationsController.ValidateRenameName(const AName: string;
   out AErrorMsg: string): Boolean;
 var
@@ -364,18 +379,18 @@ begin
   Name := Trim(AName);
   if Name = '' then
   begin
-    AErrorMsg := 'Name is empty';
+    AErrorMsg := T('ui.fileName.missing', 'Name is empty');
     Exit(False);
   end;
   if (Pos('\', Name) > 0) or (Pos('/', Name) > 0) or (Pos(':', Name) > 0) then
   begin
-    AErrorMsg := 'Name must not contain path separators';
+    AErrorMsg := T('ui.fileName.separator', 'Name must not contain path separators');
     Exit(False);
   end;
   Problem := FileNameProblem(Name);
   if Problem <> '' then
   begin
-    AErrorMsg := 'Invalid name: ' + Problem;
+    AErrorMsg := T('ui.job.badName', 'Invalid name: %s', [Problem]);
     Exit(False);
   end;
   Result := True;

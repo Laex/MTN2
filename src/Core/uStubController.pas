@@ -36,6 +36,9 @@ type
 
 implementation
 
+uses
+  uStrings;
+
 const
   cCursorFg = TAlphaColor($FF000000);
   cFileFg   = TAlphaColor($FFAAAAAA);
@@ -141,7 +144,7 @@ begin
       False, False, False, cFileFg, cPanelBg);
     Inc(Y);
   end;
-  PutOverlayText(AGrid, FTheme, R.Left + 2, R.Bottom - 1, 'Esc=Cancel',
+  PutOverlayText(AGrid, FTheme, R.Left + 2, R.Bottom - 1, 'Esc=' + T('status.Cancel', 'Cancel'),
     True, False, False, cMenuHot, cPanelBg);
 end;
 

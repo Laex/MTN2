@@ -8857,14 +8857,12 @@ begin
   FromURI := FMenus.StubDetail;
   if FromURI = '' then
     Exit;
-  if not TDualPanelOperationsController.ValidateRenameName(AName, ErrorMsg) then
+  if not TDualPanelOperationsController.PrepareRename(AName,
+    SafeFileName(FileUriToPath(FromURI)), CleanName, ErrorMsg) then
   begin
-    OpenStub(skShellInfo, 'Rename failed', ErrorMsg);
+    OpenStub(skShellInfo, T('ui.rename.failedTitle', 'Rename failed'), ErrorMsg);
     Exit;
   end;
-  CleanName := DiskNameFromDialogName(AName, SafeFileName(FileUriToPath(FromURI)));
-  if CleanName = '' then
-    Exit;
   DirURI := ParentFileUri(FromURI);
   ToURI := JoinFileUri(DirURI, CleanName);
   if FromURI = ToURI then
@@ -8939,7 +8937,7 @@ begin
             RunRename(FElevatedIntf, AFromURI, AToURI, ANewName, False);
           end)
       else
-        OpenStub(skShellInfo, 'Rename failed', AError.Message);
+        OpenStub(skShellInfo, T('ui.rename.failedTitle', 'Rename failed'), AError.Message);
     end);
 end;
 

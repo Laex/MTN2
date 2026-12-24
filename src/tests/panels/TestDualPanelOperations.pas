@@ -1,4 +1,4 @@
-unit TestDualPanelOperations;
+﻿unit TestDualPanelOperations;
 
 interface
 
@@ -11,6 +11,8 @@ type
   public
     [Test] [Category('WindowsOnly')] procedure TestFolderSegments;
     [Test] procedure TestRenameName;
+    [Test] procedure RenamePreservesEmbeddedDots;
+    [Test] procedure RenameErrorsFollowLocale;
     [Test] procedure TestClassifyActivateCurrent;
     [Test] procedure TestShouldLeaveRemovedFolder;
     [Test] procedure TestFindExistingParentFileUri;
@@ -40,7 +42,7 @@ uses
   uAssociations,
   uDualPanelTypes,
   uPanelModel,
-  uDualPanelOperations;
+  uStrings, uDualPanelOperations;
 
 procedure TestFolderSegments;
 var
@@ -476,6 +478,52 @@ end;
 procedure TTestDualPanelOperations.TestFolderSegments;
 begin
   TestDualPanelOperations.TestFolderSegments;
+end;
+
+procedure TTestDualPanelOperations.RenamePreservesEmbeddedDots;
+var
+  Name, Err: string;
+begin
+  Assert.IsTrue(TDualPanelOperationsController.PrepareRename('  .config', 'src', Name, Err));
+  Assert.AreEqual('.config', Name);
+  Assert.IsTrue(TDualPanelOperationsController.PrepareRename('  Test  A.B. .  ', 'src', Name, Err));
+{$IFDEF MSWINDOWS}
+  Assert.AreEqual('Test  A.B', Name);
+  Assert.IsFalse(TDualPanelOperationsController.PrepareRename(' . . ', 'src', Name, Err));
+  Assert.IsFalse(TDualPanelOperationsController.PrepareRename(' CON... ', 'src', Name, Err));
+  Assert.IsTrue(TDualPanelOperationsController.PrepareRename(StringOfChar('x', 255) + '.', 'src', Name, Err));
+  Assert.AreEqual(255, Length(Name));
+{$ELSE}
+  Assert.AreEqual('Test  A.B. .', Name);
+{$ENDIF}
+end;
+
+procedure TTestDualPanelOperations.RenameErrorsFollowLocale;
+var
+  Saved, Err, Name: string;
+  procedure CheckLocale(const Locale, Expected: string);
+  begin
+    SetLocale(Locale);
+    Assert.IsFalse(TDualPanelOperationsController.PrepareRename('', 'src', Name, Err));
+    Assert.AreEqual(Expected, Err);
+    Assert.IsTrue(T('ui.rename.failedTitle', '') <> '');
+    Assert.IsTrue(T('status.Cancel', '') <> '');
+{$IFDEF MSWINDOWS}
+    Assert.IsFalse(TDualPanelOperationsController.PrepareRename('a?b', 'src', Name, Err));
+    Assert.IsTrue(Pos('?', Err) > 0);
+    Assert.IsFalse(Pos('Invalid name', Err) > 0);
+    Assert.IsFalse(Pos('not allowed', Err) > 0);
+{$ENDIF}
+  end;
+begin
+  Saved := CurrentLocale;
+  try
+    CheckLocale('ru', 'Имя не может быть пустым');
+    CheckLocale('de', 'Der Name darf nicht leer sein');
+    CheckLocale('zh', '名称不能为空');
+  finally
+    SetLocale(Saved);
+  end;
 end;
 
 procedure TTestDualPanelOperations.TestRenameName;

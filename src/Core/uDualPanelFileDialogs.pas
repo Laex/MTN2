@@ -252,6 +252,8 @@ begin
       DialogSetInputHistory(Decl, 'name', cMkDirHistory);
     hdkNewFile:
       DialogSetInputHistory(Decl, 'name', cNewFileHistory);
+    hdkRename:
+      DialogSetInputHistory(Decl, 'name', cRenameHistory);
   end;
   if APreferJson then
   begin

@@ -22,6 +22,8 @@ type
     [Test] procedure CopyTargetsKeepPathCaseAndTabOrder;
     [Test] procedure TestStore;
     [Test] procedure CreationDialogsChooseInitialNames;
+    [Test] procedure RenameOffersPreviousNames;
+    [Test] procedure RenameHistoryKeepsNewestSpellingOnLoad;
     [Test] procedure TestHost;
     [Test] procedure TestMaskFieldListOffersGroupsAndEditor;
     [Test] procedure TestPushedDialogComesBack;
@@ -231,6 +233,85 @@ procedure TTestDialogHistory.TearDownFixture;
 begin
   if TFile.Exists(Path) then
     TFile.Delete(Path);
+end;
+
+procedure TTestDialogHistory.RenameHistoryKeepsNewestSpellingOnLoad;
+var
+  TempFile, Data: string;
+  I: Integer;
+begin
+  TempFile := TPath.GetTempFileName;
+  try
+    Data := '{"Rename":["  Report.txt  ","","  ",';
+{$IFDEF MSWINDOWS}
+    Data := Data + '" . . ","report.txt. . ","  Notes A.B... ",';
+{$ELSE}
+    Data := Data + '"  Notes A.B  ",';
+{$ENDIF}
+    for I := 1 to cDialogHistoryMax do
+      Data := Data + '"REPORT.TXT",';
+    Data := Data + '".config"],"masks":["*.","*."]}';
+    TFile.WriteAllText(TempFile, Data, TEncoding.UTF8);
+    DialogHistoryUseFile(TempFile);
+    Assert.AreEqual('Report.txt|Notes A.B|.config', Joined(DialogHistoryItems('rename')));
+    Assert.AreEqual('*.|*.', Joined(DialogHistoryItems('masks')));
+  finally
+    DialogHistoryUseFile(Path);
+    TFile.Delete(TempFile);
+  end;
+end;
+
+procedure TTestDialogHistory.RenameOffersPreviousNames;
+var
+  Host: TDialogHost;
+  Ops: TFileOpDialogController;
+  GetItem: TFileOpTryGetItem;
+begin
+  DialogHistoryUseFile(Path);
+  GetItem := function(out AName, AUri, ATargetUri: string; out AIsParent: Boolean): Boolean
+    begin
+      AName := 'report.txt';
+      AUri := 'file:///report.txt';
+      ATargetUri := '';
+      AIsParent := False;
+      Result := True;
+    end;
+  Host := TDialogHost.Create(nil);
+  try
+    Ops := TFileOpDialogController.Create(Host, nil, nil, nil, nil, nil,
+      nil, nil, nil, nil, nil, GetItem, nil, nil, nil, nil, nil, nil, nil, nil);
+    try
+      Ops.BeginRename;
+{$IFDEF MSWINDOWS}
+      Host.SetInputValue('name', '  summary.txt. .  ');
+{$ELSE}
+      Host.SetInputValue('name', '  summary.txt  ');
+{$ENDIF}
+      Key(Host, vkReturn);
+      Host.Close;
+{$IFDEF MSWINDOWS}
+      DialogHistoryAdd('rename', ' . . ');
+      Assert.AreEqual('summary.txt', Joined(DialogHistoryItems('rename')));
+      DialogHistoryAdd('rename', 'summary.txt...');
+      DialogHistoryUseFile(Path);
+{$ENDIF}
+      Assert.AreEqual('summary.txt', Joined(DialogHistoryItems('rename')));
+      Ops.BeginRename;
+      Assert.AreEqual('report.txt', Host.GetInputValue('name'));
+      Key(Host, vkDown, [ssCtrl]);
+      Assert.IsTrue(Host.DropDownOpen);
+      Key(Host, vkReturn);
+      Assert.IsTrue(Host.Visible);
+      Assert.AreEqual('summary.txt', Host.GetInputValue('name'));
+      Host.SetInputValue('name', 'draft.txt');
+      Key(Host, vkEscape);
+      Assert.AreEqual('summary.txt', Joined(DialogHistoryItems('rename')));
+    finally
+      Ops.Free;
+    end;
+  finally
+    Host.Free;
+  end;
 end;
 
 procedure TTestDialogHistory.CreationDialogsChooseInitialNames;

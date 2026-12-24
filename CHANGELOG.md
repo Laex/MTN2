@@ -6,6 +6,16 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.2 – 2026-12-24
+
+### Fixed
+
+- When renaming files and folders on Windows, MTN2 trims leading spaces and removes trailing dots and spaces. Invalid name messages and the Esc hint follow the interface language.
+
+### Added
+
+- The Rename dialog now lists recently entered names. On Windows, saving and loading the history trims leading spaces and trailing dots and spaces. Empty entries are skipped and only the most recent spelling of each name is kept. Clicking the arrow in the input field or pressing Ctrl+Down or Alt+Down opens the list.
+
 ## Dev v0.6.1.1 – 2026-12-22
 
 ### Fixed
