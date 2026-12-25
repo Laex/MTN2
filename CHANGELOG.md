@@ -6,6 +6,22 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.3 – 2026-12-25
+
+### Changed
+
+- F7 asks for confirmation before removing entries from the Temporary panel. Files stay on disk.
+
+### Fixed
+
+- Automatic sizing in Brief view reserves space for separators only between columns.
+- F5 adds files to the Temporary panel without asking to overwrite `tmp:///`.
+
+### Added
+
+- Background delete (×) and move (→) jobs dim pending files and folders and highlight the current marker. When icons are enabled, the marker sits between the icon and the name. The source panel refreshes in batches as items disappear.
+- Brief view can fit all columns to the longest name in each panel. The configured Brief width sets the minimum. Automatic width is available in Options → Columns...
+
 ## Dev v0.6.1.2 – 2026-12-24
 
 ### Fixed

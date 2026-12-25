@@ -1708,6 +1708,7 @@ begin
   Result.ShowColumnHeaders := GShowColumnHeaders;
   Result.ShowSortLetter := GShowSortLetter;
   Result.BriefColumnWidth := GBriefColumnWidth;
+  Result.BriefAutoWidth := GBriefAutoWidth;
   Result.EdgeBorders := GEdgeBorders;
   Result.ShowKeyBar := GShowKeyBar;
   Result.ShowStatusLine := GShowStatusLine;
@@ -1801,11 +1802,13 @@ begin
   FSession.ShowColumnHeaders := ASettings.ShowColumnHeaders;
   FSession.ShowSortLetter := ASettings.ShowSortLetter;
   FSession.BriefColumnWidth := ASettings.BriefColumnWidth;
+  FSession.BriefAutoWidth := ASettings.BriefAutoWidth;
   FSession.EdgeBorders := ASettings.EdgeBorders;
   GColumnSeparators := ASettings.ColumnSeparators;
   GShowColumnHeaders := ASettings.ShowColumnHeaders;
   GShowSortLetter := ASettings.ShowSortLetter;
   GBriefColumnWidth := ASettings.BriefColumnWidth;
+  GBriefAutoWidth := ASettings.BriefAutoWidth;
   GEdgeBorders := ASettings.EdgeBorders;
   FSession.ShowKeyBar := ASettings.ShowKeyBar;
   FSession.ShowStatusLine := ASettings.ShowStatusLine;
@@ -1981,6 +1984,7 @@ begin
   GShowColumnHeaders := Sess.ShowColumnHeaders;
   GShowSortLetter := Sess.ShowSortLetter;
   GBriefColumnWidth := ClampBriefColumnWidth(Sess.BriefColumnWidth);
+  GBriefAutoWidth := Sess.BriefAutoWidth;
   GEdgeBorders := Sess.EdgeBorders;
   ApplyChromeRows(Sess.ShowMenuBar, Sess.ShowKeyBar, Sess.ShowStatusLine);
   GMenuHighlight := Sess.MenuHighlight;
@@ -2126,6 +2130,7 @@ begin
   Sess.ShowColumnHeaders := GShowColumnHeaders;
   Sess.ShowSortLetter := GShowSortLetter;
   Sess.BriefColumnWidth := GBriefColumnWidth;
+  Sess.BriefAutoWidth := GBriefAutoWidth;
   Sess.EdgeBorders := GEdgeBorders;
   Sess.ShowKeyBar := GShowKeyBar;
   Sess.ShowStatusLine := GShowStatusLine;
@@ -3048,6 +3053,7 @@ begin
   FSession.ShowColumnHeaders := True;
   FSession.ShowSortLetter := True;
   FSession.BriefColumnWidth := cBriefColumnWidthDefault;
+  FSession.BriefAutoWidth := False;
   FSession.EdgeBorders := True;
   FSession.ShowKeyBar := True;
   FSession.ShowStatusLine := True;

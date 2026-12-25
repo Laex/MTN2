@@ -131,6 +131,7 @@
     },
     "DIALOG_COLUMNSCONFIG": {
       "$title": "Custom columns",
+      "brief_auto": "Brief view, automatic column &width",
       "lbl_brief_width": "Brief view, width (10-50):",
       "col_ext": "&Extension",
       "col_size": "&Size",
@@ -1540,6 +1541,9 @@
     "hotlist.groupNamePrompt": "Group name:",
     "hotlist.groupPrompt": "Group (empty - none):",
 
+    "tmpRemove.title": "Remove from list",
+    "tmpRemove.one": "Remove \"%s\" from the Temporary panel?",
+    "tmpRemove.many": "Remove %d items from the Temporary panel?",
     "tmpSaveList.title": "Save file list as",
     "tmpSaveList.prompt": "File name:",
 

@@ -137,22 +137,23 @@ function FormatPanelRowMeta(AMode: TPanelColumnMode; ACustom: TCustomColumnsConf
   const AFolderUri: string = ''): string;
 
 function FormatPanelRowName(const ARow: TPanelRow; ANameW: Integer;
-  AStripExt: Boolean = False): string;
+  AStripExt: Boolean = False; AKeepName: Boolean = False): string;
 
 /// <summary>FAR Brief multi-column: how many name columns fit in AListWidth.</summary>
 var
   /// <summary>Width of one Brief column in characters; the panel holds as many
   /// columns of this width as fit.</summary>
   GBriefColumnWidth: Integer = cBriefColumnWidthDefault;
+  GBriefAutoWidth: Boolean = False;
 
 /// <summary>Brings a stored or typed width into the accepted range.</summary>
 function ClampBriefColumnWidth(AValue: Integer): Integer;
 function BriefColumnCount(AListWidth: Integer): Integer;
-function BriefCellWidth(AListWidth, AColCount: Integer): Integer;
+function BriefColumnOffset(AListWidth, AColCount, ACol: Integer): Integer;
 function BriefPageSize(AViewH, AColCount: Integer): Integer;
 function BriefIndexAt(AScroll, ACol, ARow, AViewH: Integer): Integer;
 /// <summary>Hit-test in Brief grid; -1 if empty cell / OOB.</summary>
-function BriefHitIndex(AScroll, ARelCol, ARelRow, AViewH, ACellW, AColCount,
+function BriefHitIndex(AScroll, ARelCol, ARelRow, AViewH, AListWidth, AColCount,
   ACount: Integer): Integer;
 /// <summary>Snap scroll down to a column boundary (multiple of AViewH).</summary>
 function AlignBriefScroll(AScroll, AViewH: Integer): Integer;
@@ -951,7 +952,7 @@ begin
 end;
 
 function FormatPanelRowName(const ARow: TPanelRow; ANameW: Integer;
-  AStripExt: Boolean): string;
+  AStripExt, AKeepName: Boolean): string;
 const
   cPathGap = 2;
   cPathMinW = 8;
@@ -962,11 +963,15 @@ var
   PathText: string;
 begin
   // A file of a flat collection shows its folder after the name.
-  if (ARow.DirText <> '') and (ANameW >= cNameMinW + cPathGap + cPathMinW) then
+  if (ARow.DirText <> '') and (ANameW >= cNameMinW + cPathGap + cPathMinW) and
+     (not AKeepName or (TextDisplayWidth(PanelRowDisplayText(ARow)) <= ANameW - cPathGap - cPathMinW)) then
   begin
     Plain := ARow;
     Plain.DirText := '';
-    NameShare := Min(Max(TextDisplayWidth(Plain.Text), cNameMinW), ANameW * 6 div 10);
+    if AKeepName then
+      NameShare := Max(TextDisplayWidth(PanelRowDisplayText(Plain)), cNameMinW)
+    else
+      NameShare := Min(Max(TextDisplayWidth(Plain.Text), cNameMinW), ANameW * 6 div 10);
     PathW := ANameW - NameShare - cPathGap;
     PathText := ARow.DirText;
     if TextDisplayWidth(PathText) > PathW then
@@ -1109,11 +1114,13 @@ begin
   Result := Max(AListWidth div GBriefColumnWidth, 1);
 end;
 
-function BriefCellWidth(AListWidth, AColCount: Integer): Integer;
+function BriefColumnOffset(AListWidth, AColCount, ACol: Integer): Integer;
 begin
   if AColCount < 1 then
     AColCount := 1;
-  Result := Max(AListWidth div AColCount, 1);
+  // Divide the list with a virtual trailing separator. The last boundary
+  // lies one cell past the list, so every column has room for its name.
+  Result := ACol * (AListWidth + 1) div AColCount;
 end;
 
 function BriefPageSize(AViewH, AColCount: Integer): Integer;
@@ -1132,7 +1139,7 @@ begin
   Result := AScroll + ACol * AViewH + ARow;
 end;
 
-function BriefHitIndex(AScroll, ARelCol, ARelRow, AViewH, ACellW, AColCount,
+function BriefHitIndex(AScroll, ARelCol, ARelRow, AViewH, AListWidth, AColCount,
   ACount: Integer): Integer;
 var
   Col: Integer;
@@ -1144,13 +1151,10 @@ begin
     AViewH := 1;
   if AColCount < 1 then
     AColCount := 1;
-  if ACellW < 1 then
-    ACellW := 1;
-  if ARelRow >= AViewH then
+  if (ARelRow >= AViewH) or (ARelCol >= AListWidth) then
     Exit;
-  Col := ARelCol div ACellW;
-  if (Col < 0) or (Col >= AColCount) then
-    Exit;
+  // Invert the rounded boundaries from BriefColumnOffset.
+  Col := ((ARelCol + 1) * AColCount - 1) div (AListWidth + 1);
   Result := BriefIndexAt(AScroll, Col, ARelRow, AViewH);
   if (Result < 0) or (Result >= ACount) then
     Result := -1;

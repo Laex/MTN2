@@ -143,8 +143,15 @@ procedure TestBriefCellAndPage;
 var
   CellW: Integer;
 begin
-  CellW := BriefCellWidth(56, 2);
+  CellW := BriefColumnOffset(56, 2, 1);
   Assert.IsTrue(CellW = 28, 'cell width 56/2 = 28');
+  Assert.AreEqual(46, BriefColumnOffset(91, 2, 1));
+  Assert.AreEqual(92, BriefColumnOffset(91, 2, 2));
+  Assert.AreEqual(46, BriefColumnOffset(139, 3, 1));
+  Assert.AreEqual(93, BriefColumnOffset(139, 3, 2));
+  Assert.AreEqual(10, BriefHitIndex(0, 92, 0, 10, 139, 3, 30));
+  Assert.AreEqual(20, BriefHitIndex(0, 93, 0, 10, 139, 3, 30));
+  Assert.AreEqual(20, BriefHitIndex(0, 138, 0, 10, 139, 3, 30));
   Assert.IsTrue(BriefPageSize(10, 2) = 20, 'page 10x2 = 20');
   Assert.IsTrue(BriefIndexAt(0, 0, 0, 10) = 0, 'index (0,0,0)');
   Assert.IsTrue(BriefIndexAt(0, 1, 0, 10) = 10, 'index col1 row0');
@@ -156,14 +163,14 @@ procedure TestBriefHitAndAlign;
 var
   CellW: Integer;
 begin
-  CellW := BriefCellWidth(56, 2);
-  Assert.IsTrue(BriefHitIndex(0, 0, 0, 10, CellW, 2, 25) = 0, 'hit left top');
-  Assert.IsTrue(BriefHitIndex(0, CellW, 0, 10, CellW, 2, 25) = 10, 'hit right top');
-  Assert.IsTrue(BriefHitIndex(0, CellW + 5, 3, 10, CellW, 2, 25) = 13, 'hit right row3');
-  Assert.IsTrue(BriefHitIndex(0, 0, 10, 10, CellW, 2, 25) = -1, 'hit below view');
-  Assert.IsTrue(BriefHitIndex(0, CellW * 2, 0, 10, CellW, 2, 25) = -1, 'hit past last col');
-  Assert.IsTrue(BriefHitIndex(0, 0, 0, 10, CellW, 2, 5) = 0, 'hit in range');
-  Assert.IsTrue(BriefHitIndex(0, CellW, 0, 10, CellW, 2, 5) = -1, 'empty cell past count');
+  CellW := BriefColumnOffset(56, 2, 1);
+  Assert.IsTrue(BriefHitIndex(0, 0, 0, 10, 56, 2, 25) = 0, 'hit left top');
+  Assert.IsTrue(BriefHitIndex(0, CellW, 0, 10, 56, 2, 25) = 10, 'hit right top');
+  Assert.IsTrue(BriefHitIndex(0, CellW + 5, 3, 10, 56, 2, 25) = 13, 'hit right row3');
+  Assert.IsTrue(BriefHitIndex(0, 0, 10, 10, 56, 2, 25) = -1, 'hit below view');
+  Assert.IsTrue(BriefHitIndex(0, CellW * 2, 0, 10, 56, 2, 25) = -1, 'hit past last col');
+  Assert.IsTrue(BriefHitIndex(0, 0, 0, 10, 56, 2, 5) = 0, 'hit in range');
+  Assert.IsTrue(BriefHitIndex(0, CellW, 0, 10, 56, 2, 5) = -1, 'empty cell past count');
   Assert.IsTrue(AlignBriefScroll(0, 10) = 0, 'align 0');
   Assert.IsTrue(AlignBriefScroll(7, 10) = 0, 'align 7 -> 0');
   Assert.IsTrue(AlignBriefScroll(10, 10) = 10, 'align 10');

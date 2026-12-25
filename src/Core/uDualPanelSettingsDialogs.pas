@@ -1019,6 +1019,7 @@ begin
     if not TryStrToInt(Trim(FDialog.GetInputValue('brief_width')), BriefWidth) then
       BriefWidth := cBriefColumnWidthDefault;
     GBriefColumnWidth := ClampBriefColumnWidth(BriefWidth);
+    GBriefAutoWidth := FDialog.GetCheckbox('brief_auto');
     if Trim(FDialog.GetInputValue('set_name')) <> '' then
       ColumnSetSave(FDialog.GetInputValue('set_name'), FColumnsConfig, SetPlugins);
     // OK on a dialog opened only for the Brief width must not switch the panel

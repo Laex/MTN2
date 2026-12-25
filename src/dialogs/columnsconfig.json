@@ -159,6 +159,16 @@
       "height": 1
     },
     {
+      "type": "checkbox",
+      "id": "brief_auto",
+      "text": "Brief view, automatic column &width",
+      "checked": false,
+      "col": 40,
+      "row": 10,
+      "width": 41,
+      "height": 1
+    },
+    {
       "type": "separator",
       "col": 0,
       "row": 11,

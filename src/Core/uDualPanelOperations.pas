@@ -46,6 +46,8 @@ type
     ViewPos: Integer;
   end;
 
+function TmpRemoveCommand(const ASources: TArray<string>;
+  const ARemove: TProc<TArray<string>>): TProc<string, string>;
 /// <summary>One typed file or folder name, split into the name and the
 /// extension. A quoted span is one part, so a dot inside it does not end the
 /// name. The last dot outside quotes separates the extension. The quote
@@ -150,6 +152,17 @@ implementation
 
 uses
   uDialogTypes, uStrings;
+
+function TmpRemoveCommand(const ASources: TArray<string>;
+  const ARemove: TProc<TArray<string>>): TProc<string, string>;
+begin
+  Result :=
+    procedure(AControlId, AValues: string)
+    begin
+      if DialogCmdIsAccept(AControlId) then
+        ARemove(ASources);
+    end;
+end;
 
 function FileNameProblem(const AName: string): string;
 const

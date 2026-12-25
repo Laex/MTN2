@@ -167,6 +167,7 @@ type
     /// <summary>Width of one Brief column in characters
     /// (uPanelColumns.GBriefColumnWidth).</summary>
     BriefColumnWidth: Integer;
+    BriefAutoWidth: Boolean;
     /// <summary>Taller rows (TTerminalRenderer.SetLineSpacing), like a
     /// terminal window. Off by default: more rows fit.</summary>
     LineSpacing: Boolean;
@@ -489,6 +490,7 @@ begin
   Result.ShowColumnHeaders := True;
   Result.ShowSortLetter := True;
   Result.BriefColumnWidth := cBriefColumnWidthDefault;
+  Result.BriefAutoWidth := False;
   Result.LineSpacing := False;
   Result.SnapFontSize := False;
   Result.TextContrast := 0;

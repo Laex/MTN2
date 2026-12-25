@@ -97,6 +97,9 @@ type
     /// <summary>When the job started or last went to the background; a
     /// background job that ends soon after is not worth a toast.</summary>
     FWatchTick: UInt64;
+    FSourceIndex: TJobSourceIndex;
+    FRefreshQueued: Boolean;
+    FOnSourceRefresh: TProc<string>;
     FExcludeSet: TNameMaskSet;
     FExcludeMasksReady: Boolean;
     /// <summary>Set while a copy worker waits for the answer to a per-file
@@ -173,6 +176,7 @@ type
       AExistingLine: string): Boolean;
     procedure NotifyProgressUi;
     procedure ScanTick;
+    procedure QueueSourceRefresh;
     procedure NoteItemProgress(ADone, ATotal: Int64; const ACurrentName: string;
       AItemDone: Int64 = 0; AItemTotal: Int64 = 0; const AItemSrcPath: string = '';
       const AItemDstPath: string = '');
@@ -265,6 +269,8 @@ type
     function Title: string;
     property Phase: TPanelJobPhase read FJob.Phase;
     property Kind: TPanelJobKind read FJob.Kind;
+    function SourceMark(const AURI: string): TSourceMark;
+    property OnSourceRefresh: TProc<string> write FOnSourceRefresh;
     property State: TPanelJobState read FJob;
     /// <summary>Called on Esc while the job runs in the foreground. When
     /// assigned, the owner decides whether to call RequestCancel.</summary>
@@ -438,6 +444,7 @@ end;
 
 destructor TPanelJobController.Destroy;
 begin
+  FSourceIndex.Free;
   ResetExcludeMasks;
   FLife.Alive := False;
   if Assigned(FJob.Cancel) then
@@ -1007,6 +1014,7 @@ begin
     ((AKind <> pjkDelete) or JobCanRecycle(ASources));
   FJob.SkipAllDeleteErrors := False;
   FJob.SkipAllIOErrors := False;
+  FreeAndNil(FSourceIndex);
   FJob.Sources := ASources;
   SetLength(FJob.DestURIs, 0);
   FJob.DestDirURI := ADestDirURI;
@@ -1162,6 +1170,7 @@ begin
   FJob.DeleteToRecycleBin := True;
   FJob.SkipAllDeleteErrors := False;
   FJob.SkipAllIOErrors := False;
+  FreeAndNil(FSourceIndex);
   FJob.Sources := ASources;
   FJob.DestURIs := ADestURIs;
   FJob.DestDirURI := '';
@@ -1632,6 +1641,37 @@ begin
 end;
 
 // Refresh the clock even when the worker is waiting for I/O.
+function TPanelJobController.SourceMark(const AURI: string): TSourceMark;
+begin
+  if (FJob.Presentation <> jpBackground) or not (FJob.Kind in [pjkMove, pjkDelete]) then
+    Exit(smNone);
+  if FSourceIndex = nil then
+    FSourceIndex := TJobSourceIndex.Create(FJob.Sources);
+  Result := FSourceIndex.Mark(FJob, AURI);
+end;
+
+procedure TPanelJobController.QueueSourceRefresh;
+var
+  Life: IJobLife;
+  Token: IJobCancelToken;
+begin
+  if FRefreshQueued or not Assigned(FOnSourceRefresh) or (FJob.Index = 0) or
+     (FJob.Presentation <> jpBackground) or not (FJob.Kind in [pjkDelete, pjkMove]) then
+    Exit;
+  FRefreshQueued := True;
+  Life := FLife;
+  Token := FJob.Cancel;
+  TThread.ForceQueue(nil,
+    procedure
+    begin
+      if not Life.Alive then Exit;
+      FRefreshQueued := False;
+      if (FJob.Cancel = Token) and (FJob.Presentation = jpBackground) and
+         ((FJob.Phase = pjpRunning) or JobIsAskPhase(FJob.Phase)) then
+        FOnSourceRefresh(FJob.OriginSrcDirURI);
+    end, 400);
+end;
+
 procedure TPanelJobController.ScanTick;
 var
   Life: IJobLife;
@@ -1929,6 +1969,7 @@ begin
     Exit;
   end;
 
+  QueueSourceRefresh;
   SrcURI := FJob.Sources[FJob.Index];
   Name := FileUriTitle(SrcURI);
   if (Name <> '') and (Name[Length(Name)] = '/') then
@@ -2195,7 +2236,9 @@ begin
       DestExists, BothDirs);
     // A plugin or SFTP destination has no local path, so the probe above
     // reports it as absent and the copy would replace an existing name.
-    if (not DestExists) and (DstPath = '') and (not HasArchiveChain(ADstURI)) then
+    // The Temporary panel adds references. Its destination is always the panel root.
+    if (not DestExists) and (DstPath = '') and (not HasArchiveChain(ADstURI)) and
+       not IsTmpPanelUri(ADstURI) then
     begin
       Remote := ProbeRemoteDest(FVfs, ADstURI, FJob.Cancel);
       if Remote = rdPresent then
@@ -3180,6 +3223,9 @@ begin
   FJob.Cancel := nil;
   NoteBackgroundFinish(False);
   DeselectCopied(OriginSrc);
+  if Assigned(FOnSourceRefresh) and (FJob.Presentation = jpBackground) and
+     (FJob.Kind in [pjkMove, pjkDelete]) then
+    FOnSourceRefresh(OriginSrc);
   if Assigned(FOnInvalidate) then
     FOnInvalidate;
 end;

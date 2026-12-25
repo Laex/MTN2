@@ -6,8 +6,18 @@ unit uDualPanelJobRules;
 interface
 
 uses
-  System.SysUtils, System.Math,
+  System.SysUtils, System.Math, System.Generics.Collections,
   uDualPanelUiTypes, uTerminalTypes, uVfsTypes, uPlatformPaths;
+
+type
+  TSourceMark = (smNone, smDeletePending, smDeleteCurrent, smMovePending, smMoveCurrent);
+  TSourceMarkLookup = function(const AURI: string): TSourceMark of object;
+
+  TJobSourceIndex = class(TDictionary<string, Integer>)
+  public
+    constructor Create(const ASources: TArray<string>);
+    function Mark(const AJob: TPanelJobState; const AURI: string): TSourceMark;
+  end;
 
 const
   cMaxPanelJobs = 8;
@@ -385,6 +395,40 @@ end;
 function JobIsAskPhase(APhase: TPanelJobPhase): Boolean;
 begin
   Result := APhase in [pjpOverwriteAsk, pjpDeleteAsk, pjpIOErrorAsk];
+end;
+
+constructor TJobSourceIndex.Create(const ASources: TArray<string>);
+var
+  I: Integer;
+begin
+  inherited Create(Length(ASources));
+  for I := 0 to High(ASources) do
+    AddOrSetValue(VfsUriKey(ASources[I]), I);
+end;
+
+function TJobSourceIndex.Mark(const AJob: TPanelJobState; const AURI: string): TSourceMark;
+var
+  I: Integer;
+  Current: Boolean;
+begin
+  Result := smNone;
+  if (AJob.Presentation <> jpBackground) or
+     not (AJob.Phase in [pjpQueued, pjpRunning, pjpOverwriteAsk, pjpDeleteAsk, pjpIOErrorAsk]) or
+     not (AJob.Kind in [pjkMove, pjkDelete]) then
+    Exit;
+  if not TryGetValue(VfsUriKey(AURI), I) or (I < AJob.Index) then
+    Exit;
+  Current := (I = AJob.Index) and (AJob.Phase <> pjpQueued);
+  if AJob.Kind = pjkDelete then
+  begin
+    if Current then Exit(smDeleteCurrent);
+    Result := smDeletePending;
+  end
+  else
+  begin
+    if Current then Exit(smMoveCurrent);
+    Result := smMovePending;
+  end;
 end;
 
 function JobIsBusy(const AJob: TPanelJobState): Boolean;

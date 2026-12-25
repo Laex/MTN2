@@ -57,6 +57,7 @@ type
     [Test] procedure TestSkipModeCountsSkippedTopLevelFiles;
     [Test] procedure TestAskPromptsBeforeReplacingExistingPluginFile;
     [Test] procedure TestAskCopiesMissingPluginFileWithoutAPrompt;
+    [Test] procedure TemporaryPanelRootDoesNotTriggerOverwrite;
   end;
 
 implementation
@@ -1184,12 +1185,13 @@ begin
     AOnDone(0, 0, TVfsError.Ok);
 end;
 
-// Copies one local file into rclone:///remote. AExistingSuffix makes that
+// Copies one local file into a plugin panel. AExistingSuffix makes that
 // destination name look taken (the job should ask). The answer is applied
 // inside the question, the way a click on the dialog is.
 procedure RunRemoteDestAsk(const ALeaf, AExistingSuffix: string;
   AAnswer: TJobConflictAction; out ASuccess: Boolean;
-  out APromptCount, ACopyCount: Integer; out APrompted: string);
+  out APromptCount, ACopyCount: Integer; out APrompted: string;
+  const ADest: string = 'rclone:///remote');
 var
   Jobs: TPanelJobController;
   Vfs: TRemoteDestVfs;
@@ -1236,8 +1238,8 @@ begin
     procedure(const AOriginSrc: string; const AKeep: TArray<string>) begin end,
     nil);
   try
-    Jobs.BeginJob(Sources, 'rclone:///remote', pjkCopy);
-    Jobs.ApplyCopyMoveOptions('rclone:///remote', jomAsk, False);
+    Jobs.BeginJob(Sources, ADest, pjkCopy);
+    Jobs.ApplyCopyMoveOptions(ADest, jomAsk, False);
     Jobs.ConfirmJob;
     Tick := GetTickCount;
     while not Done do
@@ -1544,6 +1546,18 @@ begin
   Assert.AreEqual(1, Prompts, 'ask mode asks before replacing a remote file');
   Assert.IsTrue(Pos('kept.txt', Prompted) > 0, 'the question names the remote file');
   Assert.AreEqual(0, Copies, 'skip does not copy over the existing remote file');
+end;
+
+procedure TTestCopySkipMerge.TemporaryPanelRootDoesNotTriggerOverwrite;
+var
+  Ok: Boolean;
+  Prompts, Copies: Integer;
+  Prompted: string;
+begin
+  RunRemoteDestAsk('temp.txt', 'tmp:///', jcaSkip, Ok, Prompts, Copies, Prompted, 'tmp:///');
+  Assert.AreEqual(0, Prompts, 'the panel root is not a file conflict');
+  Assert.AreEqual(1, Copies, 'the plugin receives the reference');
+  Assert.IsTrue(Ok);
 end;
 
 procedure TTestCopySkipMerge.TestAskCopiesMissingPluginFileWithoutAPrompt;

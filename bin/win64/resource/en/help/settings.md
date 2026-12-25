@@ -52,7 +52,16 @@ Both items open one **Settings** window. The sections (Font, Text, Display, Wind
 - **h** – go to the parent folder; **l** – open the item;
 - **g / G** – jump to the first / last row;
 - **/** – start the quick search; **:** – move to the command line.
-<!--columns-->- **Columns...** – the width of the columns in the Brief view and the columns of the Wide views.
+<!--columns-->- **Columns...** sets the width of Brief columns and the fields shown in Wide view.
+
+**Brief view, width (10-50)** controls how many columns fit across the panel. The default is 28 characters. Choose a smaller value to fit more columns.
+
+With **Brief view, automatic column width** enabled, this value sets the minimum. Each panel sizes its columns to the longest file or folder name in the entire filtered list, including names outside the visible area. Columns can exceed 50 characters. Scrolling keeps the width stable. If only one column fits, it uses the full list width.
+
+For example, with the default minimum, a 42-character name and an icon with its gap take 45 cells. Two such columns fit in 91 cells because they share one separator (45 + 1 + 45).
+
+**Wide view** shows the fields selected in the dialog, including available plugin columns. Enter a set name and press **OK** to reuse the selection from the column modes menu.
+
 <!--console-->- **Console...** – opens the Settings window on its Console section: the scrollback size of the console and terminals, confirmation of a multi-line paste, removal of trailing spaces on copy and paste, return to the panels when a command from the command line ends (more in the command line help).
 <!--save-settings-->- **Save settings** – writes the settings, the panels and the tabs to the settings file now, not only when the program closes; a toast confirms it or names the problem. Options changed in dialogs are applied at once; this item makes sure they are on disk, for example before a copy of the settings folder is taken.
 <!--settings-file-->- **Export settings... / Import settings...** – the settings as one zip file.

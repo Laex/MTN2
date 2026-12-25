@@ -6,7 +6,7 @@ A short overview of the features; details are in the help (F1), the other docume
 
 ## Panels and navigation
 
-- **Column modes and column sets** – two views: brief (names in columns of a set width (10-50 characters), details in the status line) and wide (built-in variants size, date, full, created, types plus your own sets); the Custom Columns dialog saves a selection, plugin columns included, under a name, each panel keeps its own columns, vertical lines between columns can be turned on in the settings, and the header row and the sort mode letter can be hidden.
+- **Column modes and column sets** – two views: brief (names in equal columns sized automatically to the longest name in each panel or set manually (10–50 characters), details in the status line) and wide (built-in variants size, date, full, created, types plus your own sets); the Custom Columns dialog saves a selection, plugin columns included, under a name, each panel keeps its own columns, vertical lines between columns can be turned on in the settings, and the header row and the sort mode letter can be hidden.
 - **Plugin columns** – in custom mode plugins add their own columns (Docker, processes, services, image, MP3 and program metadata); sort by clicking the header or with `Ctrl+F12`.
 - **Sort modes** – `Ctrl+F12` menu and `Ctrl+F3`...`F9`: by name, extension, modification, creation or access date, size, or unsorted; choosing the same mode again reverses the direction, the letter in the corner of the panel shows the mode.
 - **List grouping** – `Ctrl+Alt+G`: groups by file type or modification date with captions and alternating background; the mode is kept per panel.

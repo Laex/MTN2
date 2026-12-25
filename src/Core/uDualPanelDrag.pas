@@ -76,7 +76,7 @@ function DropFolderRowURI(const ARow: TPanelRow; out AURI: string): Boolean;
 function ResolveDropDest(const ATabURI: string; const ABounds: TRectI;
   AMode: TPanelColumnMode; AScrollOffset, ACol, ARow: Integer;
   const ARows: TPanelRows; out ADestURI: string;
-  out AHighlightRow: Integer): Boolean;
+  out AHighlightRow: Integer; AColumns: Integer = 0): Boolean;
 function ListItemSourceUri(const ARow: TPanelRow): string;
 function ListItemLocalPath(const ARow: TPanelRow): string;
 
@@ -307,7 +307,7 @@ end;
 function ResolveDropDest(const ATabURI: string; const ABounds: TRectI;
   AMode: TPanelColumnMode; AScrollOffset, ACol, ARow: Integer;
   const ARows: TPanelRows; out ADestURI: string;
-  out AHighlightRow: Integer): Boolean;
+  out AHighlightRow: Integer; AColumns: Integer): Boolean;
 var
   Idx: Integer;
   FolderURI: string;
@@ -320,7 +320,7 @@ begin
     Exit(False);
   end;
   if HitPanelListIndex(PanelListBounds(ABounds), AMode, AScrollOffset, ACol, ARow,
-     Length(ARows), Idx) then
+     Length(ARows), Idx, AColumns) then
   begin
     if DropFolderRowURI(ARows[Idx], FolderURI) then
     begin

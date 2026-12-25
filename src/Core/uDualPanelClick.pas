@@ -106,16 +106,16 @@ function ClassifyPanelClickZone(ALocalRow: Integer; const ABounds: TRectI;
   AViewKind: TPanelViewKind): TPanelClickZone;
 function HitPanelListIndex(const AListBounds: TRectI; AMode: TPanelColumnMode;
   AScrollOffset, ALocalCol, ALocalRow, ARowCount: Integer;
-  out AIndex: Integer): Boolean;
+  out AIndex: Integer; AColumns: Integer = 0): Boolean;
 /// <summary>True only for a row hit. Empty space can move the cursor
 /// without opening an item. AIndex = -1 leaves the cursor in place.</summary>
 function ResolvePanelListClick(const AListBounds: TRectI; AMode: TPanelColumnMode;
   AScrollOffset, ALocalCol, ALocalRow, ARowCount: Integer;
-  AEmptyClickToLast: Boolean; out AIndex: Integer): Boolean;
+  AEmptyClickToLast: Boolean; out AIndex: Integer; AColumns: Integer = 0): Boolean;
 /// <summary>Inverse of HitPanelListIndex: the cell where list item AIndex
 /// starts, or False when it is scrolled out of view.</summary>
 function PanelListIndexCell(const AListBounds: TRectI; AMode: TPanelColumnMode;
-  AScrollOffset, AIndex: Integer; out ALocalCol, ALocalRow: Integer): Boolean;
+  AScrollOffset, AIndex: Integer; out ALocalCol, ALocalRow: Integer; AColumns: Integer = 0): Boolean;
 function UpdateListClickPair(AHitList, AAllowOpenOnDouble: Boolean;
   var ADoubleClick: Boolean; ACol, ARow: Integer;
   var ALastCol, ALastRow: Integer; var ALastTick: Cardinal;
@@ -189,9 +189,9 @@ end;
 
 function HitPanelListIndex(const AListBounds: TRectI; AMode: TPanelColumnMode;
   AScrollOffset, ALocalCol, ALocalRow, ARowCount: Integer;
-  out AIndex: Integer): Boolean;
+  out AIndex: Integer; AColumns: Integer): Boolean;
 var
-  ViewH, Cols, CellW: Integer;
+  ViewH, Cols: Integer;
 begin
   Result := False;
   AIndex := -1;
@@ -199,14 +199,13 @@ begin
      (ALocalCol < AListBounds.Left) or (ALocalCol > AListBounds.Right) then
     Exit;
   ViewH := AListBounds.Height;
-  Cols := PanelListColumnCount(AMode, AListBounds.Width);
+  Cols := AColumns;
+  if Cols < 1 then
+    Cols := PanelListColumnCount(AMode, AListBounds.Width);
   if (AMode = pcmBrief) and (Cols > 1) then
-  begin
-    CellW := BriefCellWidth(AListBounds.Width, Cols);
     AIndex := BriefHitIndex(AScrollOffset,
       ALocalCol - AListBounds.Left, ALocalRow - AListBounds.Top,
-      ViewH, CellW, Cols, ARowCount);
-  end
+      ViewH, AListBounds.Width, Cols, ARowCount)
   else
     AIndex := AScrollOffset + (ALocalRow - AListBounds.Top);
   Result := (AIndex >= 0) and (AIndex < ARowCount);
@@ -216,10 +215,10 @@ end;
 
 function ResolvePanelListClick(const AListBounds: TRectI; AMode: TPanelColumnMode;
   AScrollOffset, ALocalCol, ALocalRow, ARowCount: Integer;
-  AEmptyClickToLast: Boolean; out AIndex: Integer): Boolean;
+  AEmptyClickToLast: Boolean; out AIndex: Integer; AColumns: Integer): Boolean;
 begin
   Result := HitPanelListIndex(AListBounds, AMode, AScrollOffset, ALocalCol,
-    ALocalRow, ARowCount, AIndex);
+    ALocalRow, ARowCount, AIndex, AColumns);
   if not Result and AEmptyClickToLast and (ARowCount > 0) and
     (ALocalRow >= AListBounds.Top) and (ALocalRow <= AListBounds.Bottom) and
     (ALocalCol >= AListBounds.Left) and (ALocalCol <= AListBounds.Right) then
@@ -227,7 +226,7 @@ begin
 end;
 
 function PanelListIndexCell(const AListBounds: TRectI; AMode: TPanelColumnMode;
-  AScrollOffset, AIndex: Integer; out ALocalCol, ALocalRow: Integer): Boolean;
+  AScrollOffset, AIndex: Integer; out ALocalCol, ALocalRow: Integer; AColumns: Integer): Boolean;
 var
   ViewH, Cols, Rel: Integer;
 begin
@@ -237,14 +236,16 @@ begin
   Rel := AIndex - AScrollOffset;
   if (ViewH < 1) or (AIndex < 0) or (Rel < 0) then
     Exit(False);
-  Cols := PanelListColumnCount(AMode, AListBounds.Width);
+  Cols := AColumns;
+  if Cols < 1 then
+    Cols := PanelListColumnCount(AMode, AListBounds.Width);
   if (AMode = pcmBrief) and (Cols > 1) then
   begin
     // Brief fills columns top to bottom (BriefIndexAt).
     if Rel >= ViewH * Cols then
       Exit(False);
-    ALocalCol := AListBounds.Left + (Rel div ViewH) *
-      BriefCellWidth(AListBounds.Width, Cols);
+    ALocalCol := AListBounds.Left +
+      BriefColumnOffset(AListBounds.Width, Cols, Rel div ViewH);
     ALocalRow := AListBounds.Top + Rel mod ViewH;
   end
   else

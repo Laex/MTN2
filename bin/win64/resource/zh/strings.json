@@ -129,6 +129,7 @@
     },
     "DIALOG_COLUMNSCONFIG": {
       "$title": "自定义列",
+      "brief_auto": "简要视图，自动调整列宽(&W)",
       "lbl_brief_width": "简要视图，列宽（10-50）：",
       "col_ext": "扩展名(&E)",
       "col_size": "大小(&S)",
@@ -1535,6 +1536,9 @@
     "hotlist.groupTitle": "常用文件夹条目分组",
     "hotlist.groupNamePrompt": "分组名称:",
     "hotlist.groupPrompt": "分组(留空 - 无):",
+    "tmpRemove.title": "从列表中移除",
+    "tmpRemove.one": "从临时面板移除“%s”？",
+    "tmpRemove.many": "从临时面板移除 %d 个项目？",
     "tmpSaveList.title": "文件列表另存为",
     "tmpSaveList.prompt": "文件名:",
     "workspace.saveTitle": "保存工作区",

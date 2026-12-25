@@ -28,6 +28,7 @@ type
     FVfs: IVirtualFileSystem;
     FElevatedVfs: IVirtualFileSystem;
     FOnInvalidate: TProc;
+    FOnSourceRefresh: TProc<string>;
     FOnStopRequest: TProc;
     FOnOpenConfirmDialog: TJobConfirmDialogEvent;
     FOnOverwriteAsk: TJobOverwriteAskEvent;
@@ -106,6 +107,8 @@ type
     function JobIdAt(AIndex: Integer): Integer;
     /// <summary>States of every job that is not idle, in list order.</summary>
     function States: TArray<TPanelJobState>;
+    function SourceMark(const AURI: string): TSourceMark;
+    property OnSourceRefresh: TProc<string> write FOnSourceRefresh;
     /// <summary>True for the id of a job a plugin reports (shown in the list and as a
     /// chip, cancelled through the plugin; it has no dialog of its own).</summary>
     function IsPluginJob(AId: Integer): Boolean;
@@ -571,6 +574,18 @@ begin
     Result := Plugins[AIndex - N].Id;
 end;
 
+function TPanelJobList.SourceMark(const AURI: string): TSourceMark;
+var
+  Job: TPanelJobController;
+begin
+  for Job in FItems do
+  begin
+    Result := Job.SourceMark(AURI);
+    if Result <> smNone then Exit;
+  end;
+  Result := smNone;
+end;
+
 function TPanelJobList.States: TArray<TPanelJobState>;
 var
   Job: TPanelJobController;
@@ -627,6 +642,7 @@ begin
     FOnBeforeExecute);
   Job.SetElevatedVfs(FElevatedVfs);
   Job.OnStopRequest := FOnStopRequest;
+  Job.OnSourceRefresh := FOnSourceRefresh;
   Result := Job;
 end;
 

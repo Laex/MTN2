@@ -117,6 +117,8 @@ begin
   Result.DescriptionFiles := 'notes.lst, files.bbs';
   Result.FolderMasks := 'info.*, read.me';
   Result.PassiveCursor := False;
+  Result.BriefAutoWidth := True;
+  Result.BriefColumnWidth := 37;
   Result.ColumnSeparators := True;
   Result.AltOpensMenu := False;
   Result.MenuHighlight := mhNever;
@@ -184,6 +186,8 @@ begin
     Assert.AreEqual('info.*, read.me', Loaded.FolderMasks);
     Assert.IsFalse(Loaded.EmptyClickToLast, 'emptyClickToLast saved');
     Assert.IsTrue(not Loaded.PassiveCursor, 'passiveCursor saved');
+    Assert.IsTrue(Loaded.BriefAutoWidth);
+    Assert.AreEqual(37, Loaded.BriefColumnWidth, 'manual width survives automatic mode');
     Assert.IsTrue(Loaded.ColumnSeparators, 'columnSeparators saved');
     Assert.IsTrue(Loaded.MenuHighlight = mhNever, 'menu highlight mode saved');
     Assert.IsTrue(not Loaded.AltOpensMenu, 'altOpensMenu saved');
@@ -269,6 +273,7 @@ begin
     Pair := Root.RemovePair('passiveCursor');
     if Assigned(Pair) then
       Pair.Free;
+    Root.RemovePair('briefAutoWidth').Free;
     Pair := Root.RemovePair('columnSeparators');
     if Assigned(Pair) then
       Pair.Free;
@@ -359,6 +364,7 @@ begin
     Assert.IsTrue(DefaultDisplaySettings.EmptyClickToLast, 'empty click default');
     Assert.IsTrue(Sess.EmptyClickToLast, 'missing emptyClickToLast defaults to enabled');
     Assert.IsTrue(Sess.PassiveCursor, 'missing passiveCursor -> shown');
+    Assert.IsFalse(Sess.BriefAutoWidth, 'existing sessions keep manual width');
     Assert.IsTrue(not Sess.ColumnSeparators, 'missing columnSeparators -> no rules');
     Assert.IsTrue(DefaultDisplaySettings.MenuHighlight = mhActive);
     Assert.IsTrue(Sess.MenuHighlight = mhActive, 'missing mode highlights the active menu');

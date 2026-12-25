@@ -873,6 +873,7 @@ type
     function ActivePanelIsTmp: Boolean;
     function ActivePanelIsWorkspace: Boolean;
     procedure TmpRemoveSelected;
+    procedure TmpRemoveSources(Sources: TArray<string>);
     procedure WorkspaceUnlinkSelected;
     procedure TmpGotoCursorFile;
     procedure TmpGotoOpposite;
@@ -2840,7 +2841,7 @@ begin
   // both draw the cursor row like an inactive panel.
   uDualPanelDrawUtils.DrawPanelList(
     Buffer, AListBounds, ATab, AActive and not CmdFocused, AMode, ACustom,
-    ModelForSide(ASide), Theme);
+    ModelForSide(ASide), Theme, FJobs.SourceMark);
 end;
 
 procedure TDualPanelWindow.DrawHostFilesScroll(AX, ATop, ABottom, APos, ACount,
@@ -4160,6 +4161,19 @@ begin
   FJobAskDeferred := False;
   FJobs.OnStopRequest := HostRequestJobStop;
   FJobs.OnQueueAction := HostQueueAction;
+  FJobs.OnSourceRefresh :=
+    procedure(AOrigin: string)
+    var
+      Side: TPanelSide;
+      M: IPanelModel;
+    begin
+      for Side := Low(TPanelSide) to High(TPanelSide) do
+      begin
+        M := ModelForSide(Side);
+        if Assigned(M) and PanelFoldersAreSame(M.GetURI, AOrigin) then
+          HandleDirWatch(Side);
+      end;
+    end;
   FJobDialogs := TJobDialogController.Create(FDialog, FJobs, DialogCommand,
     HostSetDialogKind);
   FJobDialogs.OnPackSecurity := HostPackSecurity;
@@ -7527,7 +7541,11 @@ begin
     hdkColumnsConfig, hdkMaskGroups, hdkDisplay, hdkInterface, hdkTerminalProfile, hdkConsoleProfile,
     hdkTerminalEnv,
     hdkExternalTools, hdkMarkdownColors, hdkMarkdownImport, hdkMarkdownPicker:
-      Result := FSettings.DispatchCommand(AKind, AControlId);
+      begin
+        Result := FSettings.DispatchCommand(AKind, AControlId);
+        if (AKind = hdkColumnsConfig) and DialogCmdIsAccept(AControlId) then
+          SyncPanelScrollAfterLayout;
+      end;
     hdkCmdHistory:
       Result := FCmdHistory.DispatchCommand(AControlId);
     hdkFileHistory:
@@ -8047,7 +8065,7 @@ begin
   // Anchor: the start of the cursor row; the panel's top-left corner when
   // the cursor is scrolled out of view.
   if not PanelListIndexCell(PanelListBounds(HostPanelBounds(Side)),
-    ActivePanel(Ws).ColumnMode, Tab.ScrollOffset, Tab.CursorIndex, Col, Row) then
+    ActivePanel(Ws).ColumnMode, Tab.ScrollOffset, Tab.CursorIndex, Col, Row, ListColCountForSide(Side)) then
   begin
     Col := HostPanelBounds(Side).Left + 1;
     Row := HostPanelBounds(Side).Top + 1;
@@ -8607,16 +8625,33 @@ end;
 
 procedure TDualPanelWindow.TmpRemoveSelected;
 var
-  Life: ILifeFlag;
   Sources: TArray<string>;
+  Question, Name: string;
+begin
+  Sources := CollectActiveSources;
+  if Length(Sources) = 0 then
+    Exit;
+  if Length(Sources) = 1 then
+  begin
+    Name := ExtractFileName(ExcludeTrailingPathDelimiter(FileUriToPath(Sources[0])));
+    Question := T('ui.tmpRemove.one', 'Remove "%s" from the Temporary panel?',
+      [TruncateStatusItem(Name, 48)]);
+  end
+  else
+    Question := T('ui.tmpRemove.many', 'Remove %d items from the Temporary panel?',
+      [Length(Sources)]);
+  ShowHostDialog(BuildConfirmDialog(T('ui.tmpRemove.title', 'Remove from list'), Question),
+    TmpRemoveCommand(Sources, TmpRemoveSources), 'search.md');
+end;
+
+procedure TDualPanelWindow.TmpRemoveSources(Sources: TArray<string>);
+var
+  Life: ILifeFlag;
   Backend: IVirtualFileSystem;
   Remaining: Integer;
   I: Integer;
 begin
   Life := FLife;
-  Sources := CollectActiveSources;
-  if Length(Sources) = 0 then
-    Exit;
   if not GlobalVfsRegistry.TryResolve('tmp:///', Backend) then
     Exit;
   Remaining := Length(Sources);
@@ -11742,7 +11777,7 @@ begin
     Mode := Ws.State.LeftPanel.ColumnMode
   else
     Mode := Ws.State.RightPanel.ColumnMode;
-  Result := PanelListColumnCount(Mode, W);
+  Result := ModelColumnCount(Mode, W, ModelForSide(ASide));
 end;
 
 procedure TDualPanelWindow.SyncPanelScrollAfterLayout;
@@ -15014,7 +15049,7 @@ begin
   Snap.QuickSearch := FSearch.Active;
   ViewH := Snap.ListBounds.Height;
   Snap.PageSize := BriefPageSize(Max(ViewH, 1),
-    PanelListColumnCount(APanel.ColumnMode, Snap.ListBounds.Width));
+    ModelColumnCount(APanel.ColumnMode, Snap.ListBounds.Width, M));
   DispatchDrawPanelFiles(Buffer, Theme, FFilesDrawHost, Snap);
 end;
 
@@ -16252,7 +16287,7 @@ begin
   Bar := PanelScrollBarBounds(Bounds, ListBounds);
   RowCount := RowCountForSide(ASide);
   PageSize := BriefPageSize(Max(ListBounds.Height, 1),
-    PanelListColumnCount(Panel.ColumnMode, ListBounds.Width));
+    ListColCountForSide(ASide));
   MaxOffset := Max(RowCount - PageSize, 0);
   if ADragging then
   begin
@@ -16383,10 +16418,10 @@ begin
   RowCount := RowCountForSide(Side);
   ListBounds := PanelListBounds(Bounds);
   ViewH := ListBounds.Height;
-  Cols := PanelListColumnCount(Panel.ColumnMode, ListBounds.Width);
+  Cols := ListColCountForSide(Side);
 
   HitList := ResolvePanelListClick(ListBounds, Panel.ColumnMode, Tab.ScrollOffset,
-    ALocalCol, ALocalRow, RowCount, FEmptyClickToLast, Idx);
+    ALocalCol, ALocalRow, RowCount, FEmptyClickToLast, Idx, Cols);
   if Idx >= 0 then
   begin
     Tab.CursorIndex := Idx;
@@ -16558,7 +16593,8 @@ begin
   else
     Rows := RowsForSide(ASide);
   Result := ResolveDropDest(Tab.CurrentURI, Bounds, Panel.ColumnMode,
-    Tab.ScrollOffset, ALocalCol, ALocalRow, Rows, ADestURI, AHighlightRow);
+    Tab.ScrollOffset, ALocalCol, ALocalRow, Rows, ADestURI, AHighlightRow,
+    ListColCountForSide(ASide));
 end;
 
 function TDualPanelWindow.HitTestListItemLocalPath(ALocalCol, ALocalRow: Integer;
@@ -16590,7 +16626,7 @@ begin
     Exit;
   Tab := ActiveTab(Panel);
   if not HitPanelListIndex(PanelListBounds(Bounds), Panel.ColumnMode,
-    Tab.ScrollOffset, ALocalCol, ALocalRow, RowCountForSide(Side), Idx) or
+    Tab.ScrollOffset, ALocalCol, ALocalRow, RowCountForSide(Side), Idx, ListColCountForSide(Side)) or
     not TryRowAtSide(Side, Idx, Row) then
     Exit;
   ALocalPath := ListItemLocalPath(Row);
@@ -16631,7 +16667,7 @@ begin
     Exit;
   Tab := ActiveTab(Panel);
   if not HitPanelListIndex(PanelListBounds(Bounds), Panel.ColumnMode, Tab.ScrollOffset,
-       ALocalCol, ALocalRow, RowCountForSide(Side), Idx) or
+       ALocalCol, ALocalRow, RowCountForSide(Side), Idx, ListColCountForSide(Side)) or
      not TryRowAtSide(Side, Idx, Row) or Row.IsParent then
     Exit;
   Sources := CollectActiveSources;

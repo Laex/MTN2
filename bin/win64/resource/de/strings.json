@@ -130,6 +130,7 @@
     },
     "DIALOG_COLUMNSCONFIG": {
       "$title": "Eigene Spalten",
+      "brief_auto": "Kurzansicht, Breite &automatisch",
       "lbl_brief_width": "Kurzansicht, Breite (10-50):",
       "col_ext": "E&rweiterung",
       "col_size": "&Größe",
@@ -1536,6 +1537,9 @@
     "hotlist.groupTitle": "Gruppe des Hotlist-Eintrags",
     "hotlist.groupNamePrompt": "Gruppenname:",
     "hotlist.groupPrompt": "Gruppe (leer - keine):",
+    "tmpRemove.title": "Aus Liste entfernen",
+    "tmpRemove.one": "„%s“ aus dem temporären Panel entfernen?",
+    "tmpRemove.many": "%d Einträge aus dem temporären Panel entfernen?",
     "tmpSaveList.title": "Dateiliste speichern unter",
     "tmpSaveList.prompt": "Dateiname:",
     "workspace.saveTitle": "Arbeitsbereich speichern",

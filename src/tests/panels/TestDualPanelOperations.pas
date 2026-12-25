@@ -11,6 +11,7 @@ type
   public
     [Test] [Category('WindowsOnly')] procedure TestFolderSegments;
     [Test] procedure TestRenameName;
+    [Test] procedure TemporaryPanelRemovalRequiresConfirmation;
     [Test] procedure RenamePreservesEmbeddedDots;
     [Test] procedure RenameErrorsFollowLocale;
     [Test] procedure TestClassifyActivateCurrent;
@@ -43,6 +44,28 @@ uses
   uDualPanelTypes,
   uPanelModel,
   uStrings, uDualPanelOperations;
+
+procedure TTestDualPanelOperations.TemporaryPanelRemovalRequiresConfirmation;
+var
+  Sources, Removed: TArray<string>;
+  Command: TProc<string, string>;
+begin
+  Sources := TArray<string>.Create('file:///C:/a.txt', 'file:///C:/b.txt');
+  Command := TmpRemoveCommand(Sources,
+    procedure(Items: TArray<string>)
+    begin
+      Removed := Items;
+    end);
+  Sources := nil;
+  Assert.AreEqual<NativeInt>(0, Length(Removed));
+  Command('cancel', '');
+  Command('no', '');
+  Assert.AreEqual<NativeInt>(0, Length(Removed), 'cancel keeps the list intact');
+  Command('yes', '');
+  Assert.AreEqual<NativeInt>(2, Length(Removed));
+  Assert.AreEqual('file:///C:/a.txt', Removed[0]);
+  Assert.AreEqual('file:///C:/b.txt', Removed[1]);
+end;
 
 procedure TestFolderSegments;
 var

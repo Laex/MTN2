@@ -364,8 +364,11 @@ begin
   Assert.AreEqual<Integer>(Length(Plain.Controls) + 3 + 1, Length(Decl.Controls),
     'one checkbox per declared column and a heading for their plugin');
   Assert.IsTrue(Decl.Height >= Plain.Height, 'the dialog never gets shorter');
-  Assert.IsTrue(ControlById(Decl, 'brief_layout').Row < ControlById(Decl, 'ok').Row,
-    'the Brief view list stays above the buttons');
+  Assert.IsTrue(ControlById(Decl, 'brief_auto').Kind = dckCheckbox);
+  Assert.AreEqual<Integer>(ControlById(Decl, 'brief_width').Row + 1,
+    ControlById(Decl, 'brief_auto').Row, 'auto width follows the manual width');
+  Assert.IsTrue(ControlById(Decl, 'brief_auto').Row < ControlById(Decl, 'ok').Row,
+    'the Brief view options stay above the buttons');
   Assert.IsTrue(ControlById(Decl, 'pcol_0').Checked, 'a default column is checked');
   Assert.IsTrue(ControlById(Decl, 'pcol_1').Checked);
   Assert.IsFalse(ControlById(Decl, 'pcol_2').Checked, 'a column that is not default is not');

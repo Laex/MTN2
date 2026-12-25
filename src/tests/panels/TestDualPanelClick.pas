@@ -357,6 +357,11 @@ begin
   Assert.IsFalse(ResolvePanelListClick(ListB, pcmFull, 0, 5, 14, 3, True, Idx));
   Assert.AreEqual(-1, Idx, 'below the list area');
 
+  Assert.IsTrue(PanelListIndexCell(ListB, pcmBrief, 0, 12, Col, Row, 2));
+  Assert.AreEqual(11, Col, 'second automatic column');
+  Assert.IsTrue(ResolvePanelListClick(ListB, pcmBrief, 0, Col, Row, 20, False, Idx, 2));
+  Assert.AreEqual(12, Idx, 'click matches the menu anchor');
+
   // PanelListIndexCell (anchor of the Shift+F10 context menu) is the inverse
   // of HitPanelListIndex, in single-column and Brief layouts alike.
   for Mode in [pcmFull, pcmBrief] do
@@ -369,6 +374,14 @@ begin
   Assert.IsTrue(not PanelListIndexCell(ListB, pcmFull, 3, 2, Col, Row), 'scrolled off above');
   Assert.IsTrue(not PanelListIndexCell(ListB, pcmFull, 3, 3 + ListB.Height, Col, Row),
     'scrolled off below');
+
+  ListB := TRectI.Make(1, 4, 91, 13);
+  Assert.IsTrue(PanelListIndexCell(ListB, pcmBrief, 0, 10, Col, Row, 2));
+  Assert.AreEqual(47, Col, 'second column starts after the divider');
+  Assert.IsTrue(HitPanelListIndex(ListB, pcmBrief, 0, Col, Row, 20, Idx, 2));
+  Assert.AreEqual(10, Idx);
+  Assert.IsTrue(HitPanelListIndex(ListB, pcmBrief, 0, ListB.Right, Row, 20, Idx, 2));
+  Assert.AreEqual(10, Idx, 'last cell belongs to the second column');
 end;
 
 procedure TestOverlays;

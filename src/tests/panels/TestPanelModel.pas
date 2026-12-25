@@ -25,6 +25,9 @@ type
     [Test] procedure TestCalculatedFolderSizeSurvivesReload;
     [Test] procedure TestCalculatedFolderSizeReturnsAfterNavigatingBack;
     [Test] procedure TestSortByLocalFolderPluginColumn;
+    [Test] procedure BriefWidthTracksFilteredNamesPerPanel;
+    [Test] procedure BriefColumnsShareInternalDividers;
+    [Test] procedure JobMarksKeepIconAndNameInPlace;
     [Test] procedure TestNeedleFilterKeepsMatchingNames;
     [Test] procedure TestFilterMaskDropsOnSchemeChange;
     [Test] procedure TestPluginFilterMaskWithoutWildcardsMatchesSubstring;
@@ -35,7 +38,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes,
-  uTerminalTypes,
+  uTerminalTypes, uThemeTypes, uDualPanelDrawUtils, uDualPanelJobRules,
   uTextEncoding,
   uVfsTypes,
   uPluginColumns,
@@ -202,6 +205,7 @@ end;
 type
   { Lists three files with no plugin values of their own. }
   TThreeFilesVfs = class(TImmediateEmptyVfs)
+    LastName: string;
     procedure ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
       AOnDone: TVfsListCallback); override;
   end;
@@ -221,7 +225,10 @@ begin
   for I := 0 to 2 do
   begin
     Items[I] := Default(TVfsEntry);
-    Items[I].Name := Chr(Ord('a') + I) + '.jpg';
+    if (I = 2) and (LastName <> '') then
+      Items[I].Name := LastName
+    else
+      Items[I].Name := Chr(Ord('a') + I) + '.jpg';
     Items[I].Size := 10;
   end;
   TThread.CreateAnonymousThread(
@@ -610,6 +617,175 @@ end;
 procedure TTestPanelModel.TestSortByLocalFolderPluginColumn;
 begin
   TestPanelModel.TestSortByLocalFolderPluginColumn;
+end;
+
+type
+  TRowMarkProbe = class
+    Mark: TSourceMark;
+    function Lookup(const AURI: string): TSourceMark;
+  end;
+
+function TRowMarkProbe.Lookup(const AURI: string): TSourceMark;
+begin
+  Result := Mark;
+end;
+
+procedure TTestPanelModel.JobMarksKeepIconAndNameInPlace;
+var
+  Model: IPanelModel;
+  Probe: TRowMarkProbe;
+  Grid: TTerminalGrid;
+  Tab: TTab;
+  Row: TPanelRow;
+  SavedIcons: Boolean;
+  NameX: Integer;
+
+  procedure Paint(Mode: TPanelColumnMode; AMark: TSourceMark; AGlyph: Char);
+  begin
+    Probe.Mark := AMark;
+    DrawPanelList(Grid, TRectI.Make(0, 0, 119, 3), Tab, True, Mode,
+      Default(TCustomColumnsConfig), Model, nil, Probe.Lookup);
+    Assert.AreEqual(Ord(FormatPanelRowIcon(Row)), Ord(Grid[0][0].CharValue));
+    Assert.AreEqual(Ord(AGlyph), Ord(Grid[0][NameX - 1].CharValue));
+    Assert.AreEqual(0, Grid[0][NameX - 1].IconId);
+    Assert.AreEqual(Ord(Row.Text[1]), Ord(Grid[0][NameX].CharValue));
+  end;
+
+  procedure CheckRows(const AVfs: IVirtualFileSystem);
+  var
+    Mode: TPanelColumnMode;
+  begin
+    Model := TFilePanelModel.Create(AVfs);
+    Model.Open('file:///C:/docs');
+    Assert.IsTrue(WaitUntil(function: Boolean begin Result := not Model.IsLoading; end, 5000));
+    Tab := Default(TTab);
+    Tab.CurrentURI := Model.GetURI;
+    if Model.GetRow(0).IsParent then Tab.ScrollOffset := 1;
+    Row := Model.GetRow(Tab.ScrollOffset);
+    GShowPanelIcons := True;
+    NameX := PanelIconReserve;
+    for Mode in [pcmBrief, pcmFull] do
+    begin
+      Paint(Mode, smNone, ' ');
+      Paint(Mode, smDeletePending, #$00D7);
+      Paint(Mode, smDeleteCurrent, #$00D7);
+      Paint(Mode, smNone, ' ');
+      Paint(Mode, smMovePending, #$2192);
+      Paint(Mode, smMoveCurrent, #$2192);
+      Paint(Mode, smNone, ' ');
+    end;
+  end;
+
+begin
+  AllocTerminalGrid(Grid, 120, 4);
+  SavedIcons := GShowPanelIcons;
+  Probe := TRowMarkProbe.Create;
+  try
+    CheckRows(TThreeFilesVfs.Create);
+    CheckRows(TOneFolderVfs.Create);
+  finally
+    Probe.Free;
+    GShowPanelIcons := SavedIcons;
+  end;
+end;
+
+procedure TTestPanelModel.BriefColumnsShareInternalDividers;
+var
+  Model: IPanelModel;
+  Files: TThreeFilesVfs;
+  SavedAuto, SavedIcons: Boolean;
+  SavedWidth: Integer;
+begin
+  Files := TThreeFilesVfs.Create;
+  Files.LastName := StringOfChar('x', 38) + '.txt';
+  Model := TFilePanelModel.Create(Files);
+  Model.Open('file:///C:/docs');
+  Assert.IsTrue(WaitUntil(function: Boolean begin Result := not Model.IsLoading; end, 5000));
+  SavedAuto := GBriefAutoWidth;
+  SavedIcons := GShowPanelIcons;
+  SavedWidth := GBriefColumnWidth;
+  try
+    GBriefAutoWidth := True;
+    GShowPanelIcons := True;
+    GBriefColumnWidth := 28;
+    Assert.AreEqual(42, Model.LongestNameWidth);
+    Assert.AreEqual(1, ModelColumnCount(pcmBrief, 90, Model));
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 91, Model), '45 + 1 + 45');
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 92, Model));
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 136, Model));
+    Assert.AreEqual(3, ModelColumnCount(pcmBrief, 137, Model), 'three names and two dividers');
+    GBriefColumnWidth := 46;
+    Assert.AreEqual(1, ModelColumnCount(pcmBrief, 91, Model), 'configured minimum still applies');
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 92, Model));
+  finally
+    GBriefColumnWidth := SavedWidth;
+    GShowPanelIcons := SavedIcons;
+    GBriefAutoWidth := SavedAuto;
+  end;
+end;
+
+procedure TTestPanelModel.BriefWidthTracksFilteredNamesPerPanel;
+var
+  A, B: IPanelModel;
+  Files: TThreeFilesVfs;
+  SavedAuto, SavedIcons: Boolean;
+  SavedWidth: Integer;
+  Row: TPanelRow;
+begin
+  Files := TThreeFilesVfs.Create;
+  Files.LastName := StringOfChar('c', 56) + '.txt';
+  A := TFilePanelModel.Create(Files);
+  B := TFilePanelModel.Create(TThreeFilesVfs.Create);
+  A.Open('file:///C:/docs');
+  B.Open('file:///C:/pics');
+  Assert.IsTrue(WaitUntil(function: Boolean
+    begin
+      Result := not A.IsLoading and not B.IsLoading;
+    end, 5000));
+  SavedWidth := GBriefColumnWidth;
+  SavedAuto := GBriefAutoWidth;
+  SavedIcons := GShowPanelIcons;
+  try
+    GBriefAutoWidth := True;
+    GBriefColumnWidth := 10;
+    GShowPanelIcons := False;
+    Assert.AreEqual(60, A.LongestNameWidth);
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 122, A));
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 121, A), 'one divider between two names');
+    Assert.AreEqual(1, ModelColumnCount(pcmBrief, 120, A), 'divider needs one cell');
+    Assert.AreEqual(1, ModelColumnCount(pcmBrief, 20, A));
+    Assert.AreEqual(12, ModelColumnCount(pcmBrief, 122, B));
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 20, B), 'two ten-cell columns fit');
+    Assert.AreEqual(1, ModelColumnCount(pcmBrief, 19, B), 'short names keep the minimum width');
+    Assert.AreEqual(1, ModelColumnCount(pcmBrief, 9, B), 'a narrow panel keeps one column');
+    Assert.AreEqual(1, ModelColumnCount(pcmFull, 122, B));
+    GShowPanelIcons := True;
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 20, B), 'icons fit inside the minimum width');
+    Assert.AreEqual(1, ModelColumnCount(pcmBrief, 122, A));
+    GBriefColumnWidth := 37;
+    Assert.AreEqual(3, ModelColumnCount(pcmBrief, 111, B), 'configured minimum includes icons');
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 110, B), 'new width applies to cached names');
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 150, A), 'long names exceed the minimum');
+    A.SetFilterMask('*.jpg');
+    Assert.AreEqual(4, ModelColumnCount(pcmBrief, 150, A), 'filter restores the minimum');
+    Assert.AreEqual(5, A.LongestNameWidth);
+    A.SetFilterMask('');
+    Assert.AreEqual(60, A.LongestNameWidth);
+    A.SetNeedleFilter('a');
+    Assert.AreEqual(5, A.LongestNameWidth);
+    A.SetNeedleFilter('');
+    Assert.AreEqual(60, A.LongestNameWidth);
+    Row := Default(TPanelRow);
+    Row.Text := Files.LastName;
+    Row.DirText := 'C:\docs';
+    Assert.AreEqual(Row.Text, FormatPanelRowName(Row, 60, False, True));
+    GBriefAutoWidth := False;
+    Assert.AreEqual(BriefColumnCount(122), ModelColumnCount(pcmBrief, 122, A));
+  finally
+    GBriefColumnWidth := SavedWidth;
+    GBriefAutoWidth := SavedAuto;
+    GShowPanelIcons := SavedIcons;
+  end;
 end;
 
 procedure TTestPanelModel.TestNeedleFilterKeepsMatchingNames;

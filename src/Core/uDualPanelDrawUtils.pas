@@ -9,7 +9,7 @@ interface
 uses
   System.SysUtils, System.Math, System.UITypes,
   uTerminalTypes, uThemeTypes, uThemeDrawing, uDualPanelTypes, uVfsTypes, uPanelModel, uPanelColumns,
-  uShellIcons, uDriveInfo, uInputLine, uColorCoding, uRowDecorations, uPluginColumns, uCharWidth;
+  uShellIcons, uDriveInfo, uInputLine, uColorCoding, uRowDecorations, uPluginColumns, uCharWidth, uDualPanelJobRules;
 
 { --- Scrollbar ------------------------------------------------------------ }
 
@@ -35,7 +35,8 @@ procedure DrawPanelColumnHeaders(const ABuffer: TTerminalGrid; const ABounds: TR
 procedure DrawPanelList(const ABuffer: TTerminalGrid; const ABounds: TRectI;
   const ATab: TTab; ASideActive: Boolean; AColumnMode: TPanelColumnMode;
   const ACustom: TCustomColumnsConfig;
-  const AModel: IPanelModel; const ATheme: IThemeRenderer);
+  const AModel: IPanelModel; const ATheme: IThemeRenderer;
+  ASourceMark: TSourceMarkLookup = nil);
 /// <summary>Offsets of the one-cell gaps between the columns of the Full and
 /// custom modes, from the left edge of the name column (after the icon).
 /// Empty when the mode has no meta columns.</summary>
@@ -384,9 +385,7 @@ end;
 
 // ABg moved a little toward AFg: the tint of the alternate groups of a grouped
 // panel, light enough to keep the text readable on any theme.
-function GroupBandColor(ABg, AFg: TAlphaColor): TAlphaColor;
-const
-  cShare = 14;
+function GroupBandColor(ABg, AFg: TAlphaColor; cShare: Integer = 14): TAlphaColor;
 var
   B, F, R: TAlphaColorRec;
 begin
@@ -421,10 +420,11 @@ end;
 procedure DrawPanelList(const ABuffer: TTerminalGrid; const ABounds: TRectI;
   const ATab: TTab; ASideActive: Boolean; AColumnMode: TPanelColumnMode;
   const ACustom: TCustomColumnsConfig;
-  const AModel: IPanelModel; const ATheme: IThemeRenderer);
+  const AModel: IPanelModel; const ATheme: IThemeRenderer;
+  ASourceMark: TSourceMarkLookup);
 var
   Y, Col, Idx, ViewH, NameW, MetaW, Count: Integer;
-  ColCount, CellW, CellLeft, IconRes, IconId: Integer;
+  ColCount, Divider, CellLeft, IconRes, IconId: Integer;
   Row: TPanelRow;
   NamePart, MetaPart, Scheme, Title: string;
   IconCh: Char;
@@ -433,7 +433,8 @@ var
   SelKeys: TArray<string>;
   Mode: TPanelColumnMode;
   Gaps: TArray<Integer>;
-  GapOff: Integer;
+  GapOff, MarkWidth: Integer;
+  Mark: TSourceMark;
 
   // FAR-style "file highlighting" groups (uColorCoding), layered
   // on top of the theme's normal per-filetype color. ResolveRowColors calls
@@ -495,6 +496,13 @@ var
       Bg := GroupBandColor(Bg, Fg);
     ApplyColorCoding;
     ApplyRowDecoration;
+    Mark := smNone;
+    if Assigned(ASourceMark) and not Row.IsParent then
+      Mark := ASourceMark(Row.URI);
+    MarkWidth := Ord((Mark <> smNone) and (IconRes = 0) and (NameW > 1));
+    if (Mark <> smNone) and not ((Idx = ATab.CursorIndex) and
+       (ASideActive or GShowPassiveCursor)) then
+      Fg := GroupBandColor(Fg, Bg, 30);
   end;
 
   procedure PaintIconCells(ALeft: Integer);
@@ -526,6 +534,22 @@ var
     DotIdx, DotCol: Integer;
     DotFg: TAlphaColor;
   begin
+    if Mark <> smNone then
+    begin
+      if Mark in [smDeletePending, smDeleteCurrent] then
+        IconCh := #$00D7
+      else
+        IconCh := #$2192;
+      if Mark in [smDeleteCurrent, smMoveCurrent] then
+        DotFg := TrailingDotColor(Fg, Bg)
+      else
+        DotFg := Fg;
+      // The gap after the icon keeps both the bitmap and the name in place.
+      DrawGridChar(ABuffer, AX - Ord(IconRes > 0), AY, IconCh, DotFg, Bg);
+      if (IconRes = 0) and (MarkWidth = 0) then Exit;
+      Inc(AX, MarkWidth);
+      Dec(AMaxCols, MarkWidth);
+    end;
     PutGridText(ABuffer, AX, AY, ANamePart, Fg, Bg);
     DotIdx := TrailingDotMarkIndex(Row, ANamePart);
     if DotIdx > 0 then
@@ -559,22 +583,19 @@ begin
     EmptyBg := cPanelBg;
   end;
 
-  ColCount := PanelListColumnCount(Mode, ABounds.Width);
+  ColCount := ModelColumnCount(Mode, ABounds.Width, AModel);
 
   if (Mode = pcmBrief) and (ColCount > 1) then
   begin
-    CellW := BriefCellWidth(ABounds.Width, ColCount);
     FillGridRect(ABuffer, ABounds.Left, ABounds.Top,
       ABounds.Right, ABounds.Bottom, ' ', EmptyFg, EmptyBg);
     for Y := 0 to ViewH - 1 do
       for Col := 0 to ColCount - 1 do
       begin
         Idx := BriefIndexAt(ATab.ScrollOffset, Col, Y, ViewH);
-        CellLeft := ABounds.Left + Col * CellW;
-        if Col < ColCount - 1 then
-          NameW := Max(CellW - 1 - IconRes, 1)
-        else
-          NameW := Max(Min(CellW, ABounds.Right - CellLeft + 1) - IconRes, 1);
+        CellLeft := ABounds.Left + BriefColumnOffset(ABounds.Width, ColCount, Col);
+        Divider := ABounds.Left + BriefColumnOffset(ABounds.Width, ColCount, Col + 1) - 1;
+        NameW := Max(Divider - CellLeft - IconRes, 1);
         if (Idx >= 0) and (Idx < Count) then
         begin
           Row := AModel.GetRow(Idx);
@@ -583,14 +604,14 @@ begin
             CellLeft + IconRes + NameW - 1, ABounds.Top + Y, ' ', Fg, Bg);
           if IconRes > 0 then
             PaintIconCells(CellLeft);
-          NamePart := FormatPanelRowName(Row, NameW);
-          if Length(NamePart) > NameW then
-            NamePart := Copy(NamePart, 1, NameW);
+          NamePart := FormatPanelRowName(Row, NameW - MarkWidth, False, GBriefAutoWidth);
+          if Length(NamePart) > NameW - MarkWidth then
+            NamePart := Copy(NamePart, 1, NameW - MarkWidth);
           PaintNameText(CellLeft + IconRes, ABounds.Top + Y, NamePart, NameW);
         end;
         // Vertical rule between columns.
         if Col < ColCount - 1 then
-          DrawGridChar(ABuffer, CellLeft + CellW - 1, ABounds.Top + Y,
+          DrawGridChar(ABuffer, Divider, ABounds.Top + Y,
             chBoxV, cRuleFg, EmptyBg);
       end;
     Exit;
@@ -613,13 +634,13 @@ begin
       ABounds.Right, ABounds.Top + Y, ' ', Fg, Bg);
     if IconRes > 0 then
       PaintIconCells(ABounds.Left);
-    NamePart := FormatPanelRowName(Row, NameW, (Mode = pcmTypes) or
-      ((Mode = pcmCustom) and ACustom.ShowExt));
+    NamePart := FormatPanelRowName(Row, NameW - MarkWidth, (Mode = pcmTypes) or
+      ((Mode = pcmCustom) and ACustom.ShowExt), (Mode = pcmBrief) and GBriefAutoWidth);
     PaintNameText(ABounds.Left + IconRes, ABounds.Top + Y, NamePart, NameW);
     if (Row.GroupKey <> 0) and ((Idx = 0) or (AModel.GetRow(Idx - 1).GroupKey <> Row.GroupKey)) then
     begin
       Title := PanelGroupTitle(Row.GroupKey);
-      if (Title <> '') and (Length(TrimRight(NamePart)) + 2 + Length(Title) <= NameW) then
+      if (Title <> '') and (Length(TrimRight(NamePart)) + MarkWidth + 2 + Length(Title) <= NameW) then
         PutGridText(ABuffer, ABounds.Left + IconRes + NameW - Length(Title), ABounds.Top + Y,
           Title, Fg, Bg);
     end;

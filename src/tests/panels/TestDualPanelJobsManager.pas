@@ -16,6 +16,7 @@ type
     [Test] procedure FindHitChecksIdentityTypeAndMetadata;
     [Test] procedure TestListFacade;
     [Test] procedure TestBackgroundReloadsPanels;
+    [Test] procedure BackgroundMoveRefreshesBeforeConflictCancellation;
     [Test] procedure TestCancelConfirm;
     [Test] procedure TestRestoreJobById;
     [Test] procedure TestRestoreCoveringJob;
@@ -54,6 +55,54 @@ begin
     procedure(ASucceeded: Boolean) begin end,
     procedure(const AOriginSrc, AOriginDst: string) begin end,
     procedure(const AOriginSrc: string; const AKeep: TArray<string>) begin end);
+end;
+
+procedure TTestDualPanelJobsManager.BackgroundMoveRefreshesBeforeConflictCancellation;
+var
+  Jobs: TPanelJobList;
+  Root, Dest, First, Second, Refreshed: string;
+  Sources: TArray<string>;
+  I: Integer;
+begin
+  Root := TPath.Combine(TPath.GetTempPath, 'mtn2-move-' + TGUID.NewGuid.ToString);
+  Dest := TPath.Combine(Root, 'dest');
+  First := TPath.Combine(Root, 'first.txt');
+  Second := TPath.Combine(Root, 'second.txt');
+  ForceDirectories(Dest);
+  Jobs := MakeList;
+  try
+    TFile.WriteAllText(First, 'first');
+    TFile.WriteAllText(Second, 'second');
+    TFile.WriteAllText(TPath.Combine(Dest, 'second.txt'), 'existing');
+    Sources := [PathToFileUri(First), PathToFileUri(Second)];
+    Jobs.OnSourceRefresh :=
+      procedure(Origin: string)
+      begin
+        Refreshed := Origin;
+      end;
+    Jobs.BeginJob(Sources, PathToFileUri(Dest), pjkMove);
+    Jobs.ConfirmJob;
+    Jobs.BackgroundJob;
+    Assert.IsTrue(Jobs.SourceMark(Sources[1]) = smMovePending);
+    for I := 1 to 500 do
+    begin
+      CheckSynchronize(10);
+      if (Jobs.Phase = pjpOverwriteAsk) and (Refreshed <> '') then Break;
+    end;
+    Assert.IsTrue(Jobs.Phase = pjpOverwriteAsk);
+    Assert.IsTrue(SameVfsUri(Refreshed, ParentVfsUri(Sources[0])));
+    Assert.IsFalse(TFile.Exists(First));
+    Assert.IsTrue(TFile.Exists(TPath.Combine(Dest, 'first.txt')));
+    Assert.IsTrue(Jobs.SourceMark(Sources[0]) = smNone);
+    Assert.IsTrue(Jobs.SourceMark(Sources[1]) = smMoveCurrent);
+    Jobs.ResolveOverwriteAsk(jcaCancel, False);
+    Assert.IsTrue(Jobs.SourceMark(Sources[1]) = smNone);
+    Assert.IsTrue(TFile.Exists(Second));
+    Assert.AreEqual('existing', TFile.ReadAllText(TPath.Combine(Dest, 'second.txt')));
+  finally
+    Jobs.Free;
+    TDirectory.Delete(Root, True);
+  end;
 end;
 
 procedure TTestDualPanelJobsManager.FindHitChecksIdentityTypeAndMetadata;

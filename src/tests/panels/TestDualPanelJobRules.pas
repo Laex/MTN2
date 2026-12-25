@@ -10,6 +10,8 @@ type
   TTestDualPanelJobRules = class
   public
     [Test] procedure TestPredicates;
+    [Test] procedure BackgroundMarksFollowSourceIndex;
+    [Test] procedure InactiveJobsLeaveSourcesUnmarked;
     [Test] procedure TestConfirmCommand;
     [Test] procedure TestProgressFields;
     [Test] procedure TransferTimingUsesWholeJob;
@@ -371,6 +373,58 @@ begin
 end;
 
 { TTestDualPanelJobRules }
+
+procedure TTestDualPanelJobRules.BackgroundMarksFollowSourceIndex;
+var
+  Job: TPanelJobState;
+  Index: TJobSourceIndex;
+begin
+  Job := Default(TPanelJobState);
+  Job.Sources := ['file:///C:/src/a.txt', 'file:///C:/src/folder/'];
+  Job.Kind := pjkDelete;
+  Job.Presentation := jpBackground;
+  Job.Phase := pjpQueued;
+  Index := TJobSourceIndex.Create(Job.Sources);
+  try
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[0]) = smDeletePending);
+    Job.Phase := pjpRunning;
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[0]) = smDeleteCurrent);
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[1]) = smDeletePending);
+    Assert.IsTrue(Index.Mark(Job, 'file:///C:/other/a.txt') = smNone);
+    Job.Kind := pjkMove;
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[1]) = smMovePending);
+    Job.Index := 1;
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[0]) = smNone);
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[1]) = smMoveCurrent);
+  finally
+    Index.Free;
+  end;
+end;
+
+procedure TTestDualPanelJobRules.InactiveJobsLeaveSourcesUnmarked;
+var
+  Job: TPanelJobState;
+  Index: TJobSourceIndex;
+begin
+  Job := Default(TPanelJobState);
+  Job.Sources := ['file:///C:/src/a.txt'];
+  Job.Kind := pjkMove;
+  Job.Phase := pjpRunning;
+  Index := TJobSourceIndex.Create(Job.Sources);
+  try
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[0]) = smNone);
+    Job.Presentation := jpBackground;
+    Job.Kind := pjkCopy;
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[0]) = smNone);
+    Job.Kind := pjkDelete;
+    Job.Phase := pjpError;
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[0]) = smNone);
+    Job.Phase := pjpNone;
+    Assert.IsTrue(Index.Mark(Job, Job.Sources[0]) = smNone);
+  finally
+    Index.Free;
+  end;
+end;
 
 procedure TTestDualPanelJobRules.TestPredicates;
 begin

@@ -82,6 +82,7 @@ type
     /// workspace dir-link should set this; the other panel at the same path
     /// stays on disk.</summary>
     procedure SetWorkspaceReturnUri(const AURI: string);
+    function LongestNameWidth: Integer;
     property URI: string read GetURI;
     property PluginId: string read GetPluginId;
     property WindowId: Integer read GetWindowId write SetWindowId;
@@ -108,6 +109,8 @@ type
     FWindowId: Integer;
     FRawRows: TPanelRows;
     FRows: TPanelRows;
+    FNameWidth: Integer;
+    FWidthDirSlash, FWidthMarkLinks: Boolean;
     FLoading: Boolean;
     FLife: IModelLife;
     FGen: Cardinal;
@@ -181,11 +184,16 @@ type
     function ShowHidden: Boolean;
     function GetLastError: TVfsError;
     procedure SetWorkspaceReturnUri(const AURI: string);
+    function LongestNameWidth: Integer;
   end;
+
+function ModelColumnCount(AMode: TPanelColumnMode; AListWidth: Integer;
+  const AModel: IPanelModel): Integer;
 
 implementation
 
 uses
+  System.Math, uCharWidth, uDisplaySettings,
   System.JSON, System.Generics.Collections, uPanelColumns, uColorCoding, uMessageBus, uFileFind, uPanelPluginRegistry, uStrings,
   uPluginColumns, uVfsUtils;
 
@@ -316,6 +324,7 @@ begin
   FShowHidden := True;
   FLastError := TVfsError.Ok;
   SetLength(FRawRows, 0);
+  FNameWidth := -1;
   SetLength(FRows, 0);
 end;
 
@@ -444,6 +453,7 @@ var
   Moment: TDateTime;
   InPlugin, Hit: Boolean;
 begin
+  FNameWidth := -1;
   FRows := Copy(FRawRows);
   if not FShowHidden then
   begin
@@ -595,6 +605,7 @@ begin
   FNeedleFuzzy := AFuzzy;
   if FPreparedReady then
   begin
+    FNameWidth := -1;
     FRows := Copy(FPrepared);
     ApplyNeedle;
   end
@@ -708,6 +719,39 @@ begin
   FWindowId := AId;
 end;
 
+function TFilePanelModel.LongestNameWidth: Integer;
+var
+  I: Integer;
+begin
+  if (FNameWidth < 0) or (FWidthDirSlash <> GDirSlash) or
+     (FWidthMarkLinks <> GMarkLinks) then
+  begin
+    FWidthDirSlash := GDirSlash;
+    FWidthMarkLinks := GMarkLinks;
+    FNameWidth := 0;
+    for I := 0 to High(FRows) do
+      if not FRows[I].IsParent then
+        FNameWidth := Max(FNameWidth, TextDisplayWidth(PanelRowDisplayText(FRows[I])));
+  end;
+  Result := FNameWidth;
+end;
+
+function ModelColumnCount(AMode: TPanelColumnMode; AListWidth: Integer;
+  const AModel: IPanelModel): Integer;
+var
+  NameWidth: Integer;
+begin
+  if (AMode = pcmBrief) and GBriefAutoWidth and Assigned(AModel) then
+  begin
+    NameWidth := AModel.LongestNameWidth;
+    // N columns need N - 1 dividers. The configured width limits the count.
+    if NameWidth > 0 then
+      Exit(Min(BriefColumnCount(AListWidth),
+        Max(1, (AListWidth + 1) div (NameWidth + PanelIconReserve + 1))));
+  end;
+  Result := PanelListColumnCount(AMode, AListWidth);
+end;
+
 function TFilePanelModel.ItemCount: Integer;
 begin
   Result := Length(FRows);
@@ -743,6 +787,7 @@ begin
   FRowsURI := '';
   FLastError := TVfsError.Ok;
   SetLength(FRawRows, 0);
+  FNameWidth := -1;
   SetLength(FRows, 0);
   SetLength(FPrepared, 0);
   FPreparedReady := False;
@@ -782,6 +827,7 @@ begin
   FLoading := True;
   if not KeepVisual then
   begin
+    FNameWidth := -1;
     FRows := LoadingRows;
     NotifyChanged;
   end;
