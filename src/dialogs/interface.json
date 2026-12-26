@@ -152,7 +152,7 @@
       "col": 1,
       "row": 3,
       "width": 58,
-      "height": 6,
+      "height": 5,
       "tab": 1
     },
     {
@@ -170,11 +170,11 @@
       "type": "checkbox",
       "id": "show_column_headers",
       "hint": "The row of column titles above the file list.",
-      "text": "Show column headers",
+      "text": "Column headers",
       "checked": true,
       "col": 3,
       "row": 5,
-      "width": 53,
+      "width": 26,
       "height": 1,
       "tab": 1
     },
@@ -182,11 +182,11 @@
       "type": "checkbox",
       "id": "show_sort_letter",
       "hint": "A letter on the panel's frame shows the current sort mode.",
-      "text": "Show the sort mode letter",
+      "text": "Sort mode letter",
       "checked": true,
-      "col": 3,
-      "row": 6,
-      "width": 53,
+      "col": 30,
+      "row": 5,
+      "width": 26,
       "height": 1,
       "tab": 1
     },
@@ -197,7 +197,7 @@
       "text": "NDN footer: t&wo extra lines (totals, free space)",
       "checked": true,
       "col": 3,
-      "row": 7,
+      "row": 6,
       "width": 53,
       "height": 1,
       "tab": 1
@@ -208,9 +208,9 @@
       "id": "grp_names",
       "group": true,
       "col": 1,
-      "row": 9,
+      "row": 8,
       "width": 58,
-      "height": 7,
+      "height": 8,
       "tab": 1
     },
     {
@@ -220,7 +220,7 @@
       "text": "Show a slash after directory names",
       "checked": true,
       "col": 3,
-      "row": 10,
+      "row": 9,
       "width": 53,
       "height": 1,
       "tab": 1
@@ -232,7 +232,7 @@
       "text": "Mark links (symbolic links and junctions)",
       "checked": true,
       "col": 3,
-      "row": 11,
+      "row": 10,
       "width": 53,
       "height": 1,
       "tab": 1
@@ -244,7 +244,7 @@
       "text": "Cursor in the inacti&ve panel",
       "checked": true,
       "col": 3,
-      "row": 12,
+      "row": 11,
       "width": 53,
       "height": 1,
       "tab": 1
@@ -255,7 +255,7 @@
       "hint": "Totals of the selection show exact bytes instead of rounded units.",
       "text": "Show exact size in &bytes",
       "col": 3,
-      "row": 13,
+      "row": 12,
       "width": 53,
       "height": 1,
       "tab": 1
@@ -266,6 +266,17 @@
       "hint": "When off, clicking empty space activates the panel without moving the cursor.",
       "text": "Empty space click moves cursor to last item",
       "checked": true,
+      "col": 3,
+      "row": 13,
+      "width": 53,
+      "height": 1,
+      "tab": 1
+    },
+    {
+      "type": "checkbox",
+      "id": "wheel_scrolls_list",
+      "hint": "Scrolls three rows and keeps the current file. If all items fit, the wheel moves the cursor.",
+      "text": "Mouse wheel scrolls the list",
       "col": 3,
       "row": 14,
       "width": 53,

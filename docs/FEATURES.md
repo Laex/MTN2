@@ -6,7 +6,8 @@ A short overview of the features; details are in the help (F1), the other docume
 
 ## Panels and navigation
 
-- **Column modes and column sets** – two views: brief (names in equal columns sized automatically to the longest name in each panel or set manually (10–50 characters), details in the status line) and wide (built-in variants size, date, full, created, types plus your own sets); the Custom Columns dialog saves a selection, plugin columns included, under a name, each panel keeps its own columns, vertical lines between columns can be turned on in the settings, and the header row and the sort mode letter can be hidden.
+- **Brief view** – equal-width name columns with details in the status line. Options → Columns... sets the width to 10–50 characters. Automatic sizing uses that value as a minimum. Each panel measures the longest name in its entire filtered list, so scrolling leaves the width unchanged.
+- **Wide view** – size, date, full, created, types or a named set from Custom Columns. Sets can include plugin columns. Each panel remembers its own choice. Column separators, headers and the sort letter can be hidden.
 - **Plugin columns** – in custom mode plugins add their own columns (Docker, processes, services, image, MP3 and program metadata); sort by clicking the header or with `Ctrl+F12`.
 - **Sort modes** – `Ctrl+F12` menu and `Ctrl+F3`...`F9`: by name, extension, modification, creation or access date, size, or unsorted; choosing the same mode again reverses the direction, the letter in the corner of the panel shows the mode.
 - **List grouping** – `Ctrl+Alt+G`: groups by file type or modification date with captions and alternating background; the mode is kept per panel.
@@ -51,7 +52,8 @@ A short overview of the features; details are in the help (F1), the other docume
 
 ## File operations and background jobs
 
-- **Background copy, move and delete** – operations run as background jobs with a chip and progress in the tab bar; clicking a chip brings back the job window.
+- **Background jobs** – copy, move and delete jobs can run in the background. A chip in the tab bar shows progress. Clicking it reopens the job window.
+- **Source panel markers** – `×` means delete and `→` means move. The marker appears between the icon and the name. Pending names are dimmed and the current marker is highlighted. The panel refreshes in batches as files and folders leave the source folder.
 - **Copy and move destinations** – `F5` and `F6` list folders from tabs in the opposite panel and other workspaces before recent destinations.
 - **Job list** – `Ctrl+Shift+J`: columns, pause, queue order, copy speed limit; operations on the same disk run one after another; "When the queue ends" puts the computer to sleep, shuts it down or closes the program after the last job (30 seconds to cancel).
 - **Windows taskbar progress** – a bar on the program button colored by state; a notification when a job finishes.
@@ -243,7 +245,7 @@ A short overview of the features; details are in the help (F1), the other docume
 - **File and document access** – reading files through any scheme with the `vfs.read` permission, working with document text and panel rows.
 - **Git** – branch and change status in the status line, names colored by state, `Ctrl+Shift+G` for a file diff, file blame; from the Plugins menu, adding to and removing from the index, commit and branch switch. Click `?` in the Git status bar to see what the counters mean.
 - **File metadata** – image dimensions and camera, MP3 tags, program version and company in the status line and columns.
-- **Temporary panel** – a panel from command output (`rg -l`, `git ls-files`), duplicate file search by SHA-256 with marking of the spare copies by rule (newest, oldest, shortest path, a folder).
+- **Temporary panel** – `F5` adds files and folders from the opposite panel to the list without copying them. In the Temporary panel, `F7` removes entries after confirmation and `F8` deletes the files and folders themselves. The list can also come from command output (`rg -l`, `git ls-files`) or a SHA-256 duplicate search. Extra copies can be marked by date, path length or folder.
 - **Line filter** – `Ctrl+Alt+J` in the viewer or editor opens the lines matching a text or regular expression.
 - **Plugin services** – plugins offer and call each other's JSON-RPC services (file search, text extraction and others), including from WebAssembly plugins; calling another plugin's service needs the `services.call` permission. The Find dialog (`Alt+F7`) lets you choose the provider of each search stage among the available ones.
 - **Service bridge** – the Service bridge plugin connects external programs (any language, JSON messages over stdin/stdout) or HTTP addresses as providers of JSON-RPC services; a server is started or contacted only after its full command line or address is approved in the plugin settings.

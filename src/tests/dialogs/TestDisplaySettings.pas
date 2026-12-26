@@ -114,6 +114,7 @@ begin
   Result.LineSpacing := True;
   Result.MarkedRows := 'band';
   Result.EmptyClickToLast := False;
+  Result.WheelScrollsList := True;
   Result.DescriptionFiles := 'notes.lst, files.bbs';
   Result.FolderMasks := 'info.*, read.me';
   Result.PassiveCursor := False;
@@ -185,6 +186,7 @@ begin
     Assert.AreEqual('notes.lst, files.bbs', Loaded.DescriptionFiles);
     Assert.AreEqual('info.*, read.me', Loaded.FolderMasks);
     Assert.IsFalse(Loaded.EmptyClickToLast, 'emptyClickToLast saved');
+    Assert.IsTrue(Loaded.WheelScrollsList, 'wheelScrollsList saved');
     Assert.IsTrue(not Loaded.PassiveCursor, 'passiveCursor saved');
     Assert.IsTrue(Loaded.BriefAutoWidth);
     Assert.AreEqual(37, Loaded.BriefColumnWidth, 'manual width survives automatic mode');
@@ -268,6 +270,7 @@ begin
     if Assigned(Pair) then
       Pair.Free;
     Root.RemovePair('emptyClickToLast').Free;
+    Root.RemovePair('wheelScrollsList').Free;
     Root.RemovePair('descriptionFiles').Free;
     Root.RemovePair('folderMasks').Free;
     Pair := Root.RemovePair('passiveCursor');
@@ -362,7 +365,9 @@ begin
     Assert.AreEqual(DefaultDisplaySettings.DescriptionFiles, Sess.DescriptionFiles);
     Assert.AreEqual(DefaultDisplaySettings.FolderMasks, Sess.FolderMasks);
     Assert.IsTrue(DefaultDisplaySettings.EmptyClickToLast, 'empty click default');
+    Assert.IsFalse(DefaultDisplaySettings.WheelScrollsList, 'wheel default');
     Assert.IsTrue(Sess.EmptyClickToLast, 'missing emptyClickToLast defaults to enabled');
+    Assert.IsFalse(Sess.WheelScrollsList, 'missing wheelScrollsList defaults to disabled');
     Assert.IsTrue(Sess.PassiveCursor, 'missing passiveCursor -> shown');
     Assert.IsFalse(Sess.BriefAutoWidth, 'existing sessions keep manual width');
     Assert.IsTrue(not Sess.ColumnSeparators, 'missing columnSeparators -> no rules');

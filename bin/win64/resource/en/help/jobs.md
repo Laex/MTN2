@@ -1,6 +1,10 @@
 ## Background jobs
 
-<!--job-list-->Copying, moving and deleting run in the background. The progress window can be sent to the background; **Ctrl+Shift+J** – the job list (progress, cancel).
+<!--job-list-->Choose **Background** in the confirmation or progress window to keep using the panels during a copy, move or delete. **Ctrl+Shift+J** opens the job list.
+
+**Source panel markers.** A background delete marks each name with `×`, a move with `→`. With icons enabled, the marker fits between the icon and the name. Pending names are dimmed. The marker of the file or folder being processed is highlighted. Copy jobs leave names unmarked.
+
+The panel refreshes in batches. Files and folders disappear as they leave the source folder. Skipped items and items left after cancellation lose their markers. Cancelling does not undo completed moves or deletions.
 
 <!--stop-->A job can be stopped from the progress window with the **Cancel** button, **Esc** or a click outside the window; the Cancel and Cancel all buttons in the job list do the same.
 

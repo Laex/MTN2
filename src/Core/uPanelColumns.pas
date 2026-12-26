@@ -159,6 +159,9 @@ function BriefHitIndex(AScroll, ARelCol, ARelRow, AViewH, AListWidth, AColCount,
 function AlignBriefScroll(AScroll, AViewH: Integer): Integer;
 /// <summary>Columns for mode: Brief uses width; others always 1.</summary>
 function PanelListColumnCount(AMode: TPanelColumnMode; AListWidth: Integer): Integer;
+procedure ScrollPanelByWheel(var ATab: TTab; ARowCount, APageSize, ADelta: Integer);
+procedure SyncPanelViewport(var ATab: TTab; ARowCount, AViewH, AColCount: Integer;
+  AAllowWheelScroll: Boolean);
 /// <summary>Clamp cursor into the list and scroll so it stays in view.
 /// Brief (AColCount>1) snaps a jump to a column boundary and never leaves
 /// empty cells after the last item; AStep (a one-item move) scrolls by one item.</summary>
@@ -1177,11 +1180,36 @@ begin
     Result := 1;
 end;
 
+procedure ScrollPanelByWheel(var ATab: TTab; ARowCount, APageSize, ADelta: Integer);
+begin
+  if ARowCount <= APageSize then
+  begin
+    ATab.ScrollOffset := 0;
+    ATab.CursorIndex := EnsureRange(ATab.CursorIndex + Sign(ADelta), 0, Max(0, ARowCount - 1));
+    ATab.WheelScrolled := False;
+    Exit;
+  end;
+  ATab.ScrollOffset := EnsureRange(ATab.ScrollOffset + ADelta, 0, ARowCount - APageSize);
+  ATab.WheelScrolled := (ATab.CursorIndex < ATab.ScrollOffset) or
+    (ATab.CursorIndex >= ATab.ScrollOffset + APageSize);
+end;
+
+procedure SyncPanelViewport(var ATab: TTab; ARowCount, AViewH, AColCount: Integer;
+  AAllowWheelScroll: Boolean);
+begin
+  if AAllowWheelScroll and ATab.WheelScrolled and (ATab.CursorIndex >= 0) and
+     (ATab.CursorIndex < ARowCount) then
+    ScrollPanelByWheel(ATab, ARowCount, BriefPageSize(AViewH, AColCount), 0)
+  else
+    EnsurePanelCursorVisible(ATab, ARowCount, AViewH, AColCount);
+end;
+
 procedure EnsurePanelCursorVisible(var ATab: TTab; ARowCount, AViewH: Integer;
   AColCount: Integer; AStep: Boolean);
 var
   PageSize, MaxScroll, Need: Integer;
 begin
+  ATab.WheelScrolled := False;
   if ARowCount <= 0 then
   begin
     ATab.CursorIndex := 0;

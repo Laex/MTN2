@@ -17,8 +17,8 @@ Eine Landkarte des Programms nach Aufgaben: was man drückt und wo man mehr lies
 ### Dateien auswählen und bearbeiten
 
 - **Ins**, **Leertaste**, graue **+** / **-** / **\***, **Ctrl+M** (die letzte Auswahl zurückholen). Siehe [Dateien auswählen](selection.md).
-- **Ctrl+Alt+N** – viele Dateien nach Regeln umbenennen, mit Vorschau. Siehe [Dateioperationen](fileops.md#multi-rename).
-- Kopieren, Verschieben und Löschen laufen im Hintergrund; **Ctrl+Shift+J** zeigt die Auftragsliste mit Pause, Warteschlange und Tempolimit. Siehe [Hintergrundaufträge](jobs.md).
+- **Ctrl+Alt+N** – viele Dateien nach Regeln umbenennen, mit Vorschau. Siehe [Dateioperationen](fileops.md#mehrfach-umbenennen).
+- Kopieren, Verschieben und Löschen können im Hintergrund laufen. **Ctrl+Shift+J** öffnet die Auftragsliste mit Pause, Warteschlange und Tempolimit. Die Markierungen `×` und `→` neben den Namen stehen für [Löschen und Verschieben im Hintergrund](jobs.md).
 - **Enter** oder **Ctrl+PgDn** auf einem Archiv öffnet es wie einen Ordner; **F5** kopiert daraus. Siehe [Archive](archives.md).
 
 ### Suchen und vergleichen

@@ -469,6 +469,7 @@ begin
   Result.ShellOpenRegistered := FDualPanel.ShellOpenRegistered;
   Result.KeepPanelFocus := FDualPanel.KeepPanelFocus;
   Result.EmptyClickToLast := FDualPanel.EmptyClickToLast;
+  Result.WheelScrollsList := FDualPanel.WheelScrollsList;
   Result.DescriptionFiles := FDualPanel.DescriptionFiles;
   Result.FolderMasks := FDualPanel.FolderMasks;
   Result.CtrlEnterKeepFocus := FDualPanel.CtrlEnterKeepFocus;
@@ -568,6 +569,7 @@ begin
   FSession.ShellOpenRegistered := ASettings.ShellOpenRegistered;
   FSession.KeepPanelFocus := ASettings.KeepPanelFocus;
   FSession.EmptyClickToLast := ASettings.EmptyClickToLast;
+  FSession.WheelScrollsList := ASettings.WheelScrollsList;
   FSession.DescriptionFiles := ASettings.DescriptionFiles;
   FSession.FolderMasks := ASettings.FolderMasks;
   FSession.CtrlEnterKeepFocus := ASettings.CtrlEnterKeepFocus;
@@ -584,6 +586,7 @@ begin
   FDualPanel.ShellOpenRegistered := ASettings.ShellOpenRegistered;
   FDualPanel.KeepPanelFocus := ASettings.KeepPanelFocus;
   FDualPanel.EmptyClickToLast := ASettings.EmptyClickToLast;
+  FDualPanel.WheelScrollsList := ASettings.WheelScrollsList;
   FDualPanel.DescriptionFiles := ASettings.DescriptionFiles;
   FDualPanel.FolderMasks := ASettings.FolderMasks;
   FDualPanel.CtrlEnterKeepFocus := ASettings.CtrlEnterKeepFocus;
@@ -636,6 +639,7 @@ begin
   FDualPanel.ShellOpenRegistered := Sess.ShellOpenRegistered;
   FDualPanel.KeepPanelFocus := Sess.KeepPanelFocus;
   FDualPanel.EmptyClickToLast := Sess.EmptyClickToLast;
+  FDualPanel.WheelScrollsList := Sess.WheelScrollsList;
   FDualPanel.DescriptionFiles := Sess.DescriptionFiles;
   FDualPanel.FolderMasks := Sess.FolderMasks;
   FDualPanel.CtrlEnterKeepFocus := Sess.CtrlEnterKeepFocus;
@@ -760,6 +764,7 @@ begin
   Sess.ShellOpenRegistered := FDualPanel.ShellOpenRegistered;
   Sess.KeepPanelFocus := FDualPanel.KeepPanelFocus;
   Sess.EmptyClickToLast := FDualPanel.EmptyClickToLast;
+  Sess.WheelScrollsList := FDualPanel.WheelScrollsList;
   Sess.DescriptionFiles := FDualPanel.DescriptionFiles;
   Sess.FolderMasks := FDualPanel.FolderMasks;
   Sess.CtrlEnterKeepFocus := FDualPanel.CtrlEnterKeepFocus;

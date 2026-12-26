@@ -31,6 +31,7 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
   - **Ctrl+L** zeigt die erste passende Datei im gegenüberliegenden Ordner aus `file_id.diz, read.me, readme.txt, readme.md, read*.*`. Masken erlauben `*` und `?`. Das Mausrad scrollt. Nach Tab zum Infopanel scrollen auch die Pfeiltasten und Bild auf/ab. F3 öffnet die Datei zum Lesen, F4 zum Bearbeiten.
 - Die **Oberflächensprache** (English / Русский / Deutsch / 简体中文) und Popup-Hinweise.
 - Die **Titelleiste, Menüleiste, F-Tastenleiste und Statuszeile.** Eine ausgeblendete Zeile geht an die Panels.
+- Ein Klick auf die freie Fläche hinter dem letzten Eintrag setzt den Cursor standardmäßig auf diesen Eintrag. Ist diese Option auf der Registerkarte **Panels** ausgeschaltet, aktiviert der Klick das Panel und der Cursor bleibt an seiner Position.
 - **Dateien mit der Maus ziehen** (abschaltbar), das **Menü bei einzelnem Alt** (abschaltbar), den Cursor im inaktiven Panel und den **automatischen Einzug im Editor bei Enter** (abschaltbar).
 
 **Ausgeblendete Fensterzeilen**

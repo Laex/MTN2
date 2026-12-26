@@ -25,6 +25,12 @@
 | Alt+Shift+Ins | copy the full path to the clipboard |
 | Ctrl+Shift+Ins | copy only the name (no path) to the clipboard |
 
+Creating a file (Shift+F4) or a folder (F7): quotes make one part of the name. Dots inside the quotes stay in that part, and the quote marks are not written into the name. The last dot outside quotes separates the extension (`file.pdf.txt` and `"file.pdf"."txt"` become the name `file.pdf` with extension `txt`; `"file.pdf.txt"` and `"AquaSnap Pro 1.24.1 Portable"` are names without an extension). Without quotes, `AquaSnap Pro 1.24.1 Portable` is the name `AquaSnap Pro 1.24` with extension `1 Portable`.
+
+Pasting one file or folder into the folder it is already in opens the same name dialog as Shift+F5, with the first free name filled in. A file keeps its extension (`report.pdf (2).txt`); a folder gets the number at the end of its name (`Folder.Name (2)`). Enter starts the copy. Several items, and a paste into another folder, still open the Copy dialog.
+
+The `×` and `→` markers beside names indicate [background deletes and moves](jobs.md).
+
 **Alt+Shift+Ins** and **Ctrl+Shift+Ins** take the selected items (one per line) or, with nothing selected, the item under the cursor; on `..` – the current folder. Paste the result anywhere with **Shift+Ins** / **Ctrl+V**. A short notice in the bottom right corner confirms the copy (or says there is nothing to copy); it can be turned off in **Options → User interface...**.
 
 Under **Behavior**, **Initial name** controls the name suggested for **F7** and **Shift+F4**. Each dialog uses the last name from its own history by default. An empty history leaves the field blank. Other options always leave it blank, use the name under the cursor (blank on `..`), or suggest `New folder` and `new.txt`.
@@ -48,7 +54,13 @@ The same dialog has the other file flags: **Compressed**, **Encrypted**, **Not i
 
 Only for files and folders on disk: archives, SFTP, the Recycle Bin and search results have no Windows menu.
 
-<!--multi-rename-->**Multi-rename (Ctrl+Alt+N).** Files > Multi-rename... renames the selected items of one folder in one go. The name and extension masks understand `[N]` (old name), `[E]` (old extension), `[C]` (counter with start, step and digits), `[Date]`, `[Time]`, `[Year]`, `[Month]`, `[Day]`, `[Parent]`, `[Size]` and the metadata values `[Dim]`, `[Camera]`, `[Artist]`, `[Title]`; other text stays as typed. Search and Replace (optionally a regular expression with `$1`, `$2`) and the letter case apply to the new name. The list under the fields shows the “old -> new” pairs as you type; a name that is empty, invalid, used twice or already taken is marked with `!`, and **Rename** does nothing while any is left. The renaming runs as a background job.
+### Multi-rename
+
+<!--multi-rename-->**Ctrl+Alt+N** – Files > Multi-rename... renames the selected items of one folder in one go. The name and extension masks understand `[N]` (old name), `[E]` (old extension), `[C]` (counter with start, step and digits), `[Date]`, `[Time]`, `[Year]`, `[Month]`, `[Day]`, `[Parent]`, `[Size]` and the metadata values `[Dim]`, `[Camera]`, `[Artist]`, `[Title]`; other text stays as typed. Search and Replace (optionally a regular expression with `$1`, `$2`) and the letter case apply to the new name. The list under the fields shows the “old -> new” pairs as you type; a name that is empty, invalid, used twice or already taken is marked with `!`, and **Rename** does nothing while any is left. The renaming runs as a background job.
+
+### Copy and move
+
+The F5/F6 destination drop-down lists folders from the opposite panel first, then other workspaces and recent destinations. Picking a folder changes only the destination field.
 
 <!--copy-->The copy/move dialog lets you keep all timestamps, copy only newer files, copy the contents of symbolic links and set an exclusion mask. On a name conflict the program asks what to do (overwrite, skip, rename, for all…).
 

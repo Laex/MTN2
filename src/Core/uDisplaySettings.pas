@@ -203,6 +203,7 @@ type
     /// takes it only on Ctrl+Down or a click.</summary>
     KeepPanelFocus: Boolean;
     EmptyClickToLast: Boolean;
+    WheelScrollsList: Boolean;
     DescriptionFiles, FolderMasks: string;
     /// <summary>Ctrl+Enter (and the full path variant) puts the item into the
     /// command line while the focus stays on the file panel.</summary>
@@ -505,6 +506,7 @@ begin
   Result.ShellOpenRegistered := False;
   Result.KeepPanelFocus := False;
   Result.EmptyClickToLast := True;
+  Result.WheelScrollsList := False;
   Result.DescriptionFiles := cDescriptionFiles;
   Result.FolderMasks := cFolderMasks;
   Result.CtrlEnterKeepFocus := False;

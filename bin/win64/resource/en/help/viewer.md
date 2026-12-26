@@ -1,5 +1,7 @@
 ## Viewing and editing files
 
+**PE viewer** – the `mtn.devtools` plugin displays headers, sections, imports, exports and resources in EXE, DLL and BPL files without executing them. Choose Plugins > Developer tools > PE viewer for the file under the cursor or the open document. The report opens in a new tab. A certificate table does not establish signature validity or publisher trust. Neither is checked.
+
 **F3** – view, **F4** – edit, **F6** – switch viewer ↔ editor without closing the file.
 
 **Alt+F3** / **Alt+F4** – open the cursor file in the external viewer / editor. The commands are set in **Options → External viewer/editor...**; without them Alt+F3 opens the file with its Windows program and Alt+F4 with the Windows “Edit” command, or Notepad if there is none. Files on disk only.
@@ -29,6 +31,7 @@
 | Alt+→ / Alt+← | shift the selected lines (the current line without a selection) right / left |
 | Alt+Shift+arrows (and Home / End / PgUp / PgDn), Alt+mouse | select a rectangular block – the same columns of several lines; Del, Backspace, typing and Ctrl+X / Ctrl+C / Ctrl+V act on every line of the block, a copied block is pasted as a block |
 | Enter (editor) | the new line starts with the indent of the line it continues (the blanks left of the cursor); the mode is switched on and off with **Ctrl+Alt+I**, in the Edit menu and in the settings (User interface) |
+| Ctrl+Shift+8 | show or hide spaces (·), tabs (→), non-breaking spaces (°), line breaks (¶) and other control characters (□) in text mode |
 | Ctrl+F2 | set / clear the bookmark of the cursor line (the line is marked with ■ in the frame on the left) |
 | Ctrl+Shift+F2 / Ctrl+Alt+F2 | go to the next / previous bookmark (wrapping around) |
 | Ctrl+Alt+B | list of the bookmarks (line number and text): Enter goes to the chosen one |

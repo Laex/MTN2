@@ -4,7 +4,7 @@
 | --- | --- |
 | Alt+F7 | find files (mask, contents, subfolders, case, whole words, regular expressions) |
 | Ctrl+I | panel filter: a dialog with a list of ready-made filters and a line for your own mask; Enter or a double click on the list applies the filter, Clear removes it; Del in the list deletes a recently used mask, Shift+Del all of them; in plugin lists (services, processes) a word without * and ? is found anywhere in the row |
-| Ctrl+B | flat view: all files of the subtree in one list |
+| Ctrl+B | flat view: all files of the subtree in one list; again, the folder of the file under the cursor, and on .. the previous place |
 | Alt+letter | quick search by name |
 
 ### Find files (Alt+F7)
@@ -47,6 +47,10 @@ Options (Settings – Interface):
 Search results open as a panel – the usual operations work on them.
 
 Esc while a search runs asks “Stop the search?”: **Stop** ends the search, **Continue** (Esc) lets it keep running.
+
+**Operations on search results.** Before copying, moving or deleting an item from a results panel, MTN2 compares its type, size, modification time and file identity. If it changed, disappeared or cannot be verified, Refresh reads its metadata again and skips it in this job. Skip leaves the result unchanged. Proceed acts on the current item at that path. Cancel stops the job. A file can still change between verification and the operation.
+
+In the Temporary panel, **F7** removes entries from the list after confirmation. **F8** deletes the actual files and folders from disk. [Drives and special places](drives.md)
 
 ---
 

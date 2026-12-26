@@ -25,6 +25,12 @@
 | Alt+Shift+Ins | den vollständigen Pfad in die Zwischenablage kopieren |
 | Ctrl+Shift+Ins | nur den Namen (ohne Pfad) in die Zwischenablage kopieren |
 
+Beim Erstellen einer Datei (Shift+F4) oder eines Ordners (F7) fassen Anführungszeichen einen Teil des Namens zusammen. Punkte innerhalb der Anführungszeichen bleiben in diesem Teil; die Anführungszeichen selbst gehören nicht zum Namen. Der letzte Punkt außerhalb trennt die Erweiterung (`file.pdf.txt` und `"file.pdf"."txt"` ergeben den Namen `file.pdf` mit Erweiterung `txt`; `"file.pdf.txt"` und `"AquaSnap Pro 1.24.1 Portable"` sind Namen ohne Erweiterung). Ohne Anführungszeichen ist `AquaSnap Pro 1.24.1 Portable` der Name `AquaSnap Pro 1.24` mit Erweiterung `1 Portable`.
+
+Einfügen einer einzelnen Datei oder eines Ordners in den Ordner, in dem sie schon liegen, öffnet denselben Namensdialog wie Shift+F5 und trägt den ersten freien Namen ein. Eine Datei behält ihre Erweiterung (`bericht.pdf (2).txt`); ein Ordner erhält die Nummer am Ende des Namens (`Ordner.Name (2)`). Enter startet das Kopieren. Mehrere Elemente und Einfügen in einen anderen Ordner öffnen weiter den Kopieren-Dialog.
+
+Die Markierungen `×` und `→` neben den Namen stehen für [Löschen und Verschieben im Hintergrund](jobs.md).
+
 **Alt+Shift+Ins** und **Ctrl+Shift+Ins** übernehmen die ausgewählten Elemente (eines pro Zeile) oder, ohne Auswahl, das Element unter dem Cursor; bei `..` – den aktuellen Ordner. Das Ergebnis lässt sich überall mit **Shift+Ins** / **Ctrl+V** einfügen. Ein kurzer Hinweis unten rechts bestätigt das Kopieren (oder meldet, dass nichts zu kopieren ist); er lässt sich unter **Optionen → Oberfläche...** ausschalten.
 
 Unter **Verhalten** bestimmt **Neuer Name** die Vorgabe für **F7** und **Shift+F4**. Jeder Dialog schlägt standardmäßig den letzten Namen aus seinem eigenen Verlauf vor. Bei leerem Verlauf bleibt das Feld leer. Alternativ bleibt es immer leer, übernimmt den Namen unter dem Cursor (leer bei `..`) oder zeigt `New folder` bzw. `new.txt` an.
@@ -48,7 +54,11 @@ Derselbe Dialog enthält die übrigen Dateiattribute: **Komprimiert**, **Verschl
 
 Nur für Dateien und Ordner auf der Festplatte: Archive, SFTP, Papierkorb und Suchergebnisse haben kein Windows-Menü.
 
-<!--multi-rename-->**Mehrfach-Umbenennen (Ctrl+Alt+N).** Dateien > Mehrfach-Umbenennen... benennt die ausgewählten Elemente eines Ordners in einem Zug um. Die Masken für Name und Erweiterung verstehen `[N]` (alter Name), `[E]` (alte Erweiterung), `[C]` (Zähler mit Start, Schritt und Stellenzahl), `[Date]`, `[Time]`, `[Year]`, `[Month]`, `[Day]`, `[Parent]`, `[Size]` sowie die Metadatenwerte `[Dim]`, `[Camera]`, `[Artist]`, `[Title]`; anderer Text bleibt wie getippt. Suchen und Ersetzen (wahlweise als regulärer Ausdruck mit `$1`, `$2`) und die Groß-/Kleinschreibung gelten für den neuen Namen. Die Liste unter den Feldern zeigt beim Tippen die Paare „alt -> neu“; ein leerer, ungültiger, doppelter oder bereits belegter Name wird mit `!` markiert, und **Umbenennen** tut nichts, solange einer übrig ist. Das Umbenennen läuft als Hintergrundauftrag.
+### Mehrfach-Umbenennen
+
+<!--multi-rename-->**Ctrl+Alt+N** – Dateien > Mehrfach-Umbenennen... benennt die ausgewählten Elemente eines Ordners in einem Zug um. Die Masken für Name und Erweiterung verstehen `[N]` (alter Name), `[E]` (alte Erweiterung), `[C]` (Zähler mit Start, Schritt und Stellenzahl), `[Date]`, `[Time]`, `[Year]`, `[Month]`, `[Day]`, `[Parent]`, `[Size]` sowie die Metadatenwerte `[Dim]`, `[Camera]`, `[Artist]`, `[Title]`; anderer Text bleibt wie getippt. Suchen und Ersetzen (wahlweise als regulärer Ausdruck mit `$1`, `$2`) und die Groß-/Kleinschreibung gelten für den neuen Namen. Die Liste unter den Feldern zeigt beim Tippen die Paare „alt -> neu“; ein leerer, ungültiger, doppelter oder bereits belegter Name wird mit `!` markiert, und **Umbenennen** tut nichts, solange einer übrig ist. Das Umbenennen läuft als Hintergrundauftrag.
+
+### Kopieren und Verschieben
 
 <!--copy-->Im Dialog Kopieren/Verschieben lassen sich alle Zeitstempel beibehalten, nur neuere Dateien kopieren, der Inhalt symbolischer Links kopieren und eine Ausschlussmaske festlegen. Bei einem Namenskonflikt fragt das Programm, was zu tun ist (überschreiben, überspringen, umbenennen, für alle…).
 

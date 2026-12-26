@@ -150,6 +150,7 @@ type
     /// <summary>Typing on a file panel keeps the focus there (see TDisplaySettings).</summary>
     KeepPanelFocus: Boolean;
     EmptyClickToLast: Boolean;
+    WheelScrollsList: Boolean;
     DescriptionFiles, FolderMasks: string;
     /// <summary>Ctrl+Enter keeps the focus on the panel (see TDisplaySettings).</summary>
     CtrlEnterKeepFocus: Boolean;
@@ -766,6 +767,7 @@ begin
       Root.AddPair('shellOpenRegistered', TJSONBool.Create(ASession.ShellOpenRegistered));
       Root.AddPair('keepPanelFocus', TJSONBool.Create(ASession.KeepPanelFocus));
       Root.AddPair('emptyClickToLast', TJSONBool.Create(ASession.EmptyClickToLast));
+      Root.AddPair('wheelScrollsList', TJSONBool.Create(ASession.WheelScrollsList));
       Root.AddPair('descriptionFiles', ASession.DescriptionFiles);
       Root.AddPair('folderMasks', ASession.FolderMasks);
       Root.AddPair('ctrlEnterKeepFocus', TJSONBool.Create(ASession.CtrlEnterKeepFocus));
@@ -887,6 +889,7 @@ begin
   ASession.ShellOpenRegistered := False;
   ASession.KeepPanelFocus := False;
   ASession.EmptyClickToLast := True;
+  ASession.WheelScrollsList := False;
   ASession.DescriptionFiles := cDescriptionFiles;
   ASession.FolderMasks := cFolderMasks;
   ASession.CtrlEnterKeepFocus := False;
@@ -1032,6 +1035,7 @@ begin
       ASession.ShellOpenRegistered := JsonBool(Root, 'shellOpenRegistered', False);
       ASession.KeepPanelFocus := JsonBool(Root, 'keepPanelFocus', False);
       ASession.EmptyClickToLast := JsonBool(Root, 'emptyClickToLast', True);
+      ASession.WheelScrollsList := JsonBool(Root, 'wheelScrollsList', False);
       ASession.DescriptionFiles := DescriptionList(JsonStr(Root, 'descriptionFiles', ''), False);
       ASession.FolderMasks := DescriptionList(JsonStr(Root, 'folderMasks', ''), True);
       ASession.CtrlEnterKeepFocus := JsonBool(Root, 'ctrlEnterKeepFocus', False);

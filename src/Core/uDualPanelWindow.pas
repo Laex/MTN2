@@ -228,6 +228,7 @@ type
     FShellOpenRegistered: Boolean;
     FKeepPanelFocus: Boolean;
     FEmptyClickToLast: Boolean;
+    FWheelScrollsList: Boolean;
     FCtrlEnterKeepFocus: Boolean;
     /// <summary>Blinking cursor phase: True = cursor shown, False = cursor hidden.</summary>
     FCursorVisible: Boolean;
@@ -1070,6 +1071,7 @@ type
     function ListWidthForSide(ASide: TPanelSide): Integer;
     function ListColCountForSide(ASide: TPanelSide): Integer;
     procedure SyncPanelScrollAfterLayout;
+    procedure ScrollFilePanelByWheel(ASide: TPanelSide; ADelta: Integer);
     procedure MoveCursor(ADelta: Integer);
     procedure SwitchSide;
     procedure SwapPanels;
@@ -1643,6 +1645,7 @@ type
     property DescriptionFiles: string read FDescriptionFiles write FDescriptionFiles;
     property FolderMasks: string read FFolderMasks write FFolderMasks;
     property EmptyClickToLast: Boolean read FEmptyClickToLast write FEmptyClickToLast;
+    property WheelScrollsList: Boolean read FWheelScrollsList write FWheelScrollsList;
     /// <summary>See TDisplaySettings.CtrlEnterKeepFocus.</summary>
     property CtrlEnterKeepFocus: Boolean read FCtrlEnterKeepFocus write FCtrlEnterKeepFocus;
     property StickyQuickSearch: Boolean read GetStickyQuickSearch write SetStickyQuickSearch;
@@ -1967,6 +1970,7 @@ var
 begin
   inherited Create(ATheme, AId);
   FEmptyClickToLast := True;
+  FWheelScrollsList := False;
   FDescriptionFiles := cDescriptionFiles;
   FFolderMasks := cFolderMasks;
   FEnterViewPos := TDictionary<string, Integer>.Create;
@@ -10145,6 +10149,36 @@ begin
     NotifyChanged;
 end;
 
+procedure TDualPanelWindow.ScrollFilePanelByWheel(ASide: TPanelSide; ADelta: Integer);
+var
+  Ws: TDualPanelWorkspaceTab;
+  Panel: TPanelState;
+  Tab: TTab;
+  RowCount, PageSize: Integer;
+  Model: IPanelModel;
+begin
+  Model := ModelForSide(ASide);
+  if not Assigned(Model) or Model.IsLoading then
+    Exit;
+  Ws := ActiveWorkspace;
+  if ASide = psLeft then
+    Panel := Ws.State.LeftPanel
+  else
+    Panel := Ws.State.RightPanel;
+  Tab := ActiveTab(Panel);
+  RowCount := Model.ItemCount;
+  PageSize := BriefPageSize(Max(ListViewHeight, 1), ListColCountForSide(ASide));
+  ScrollPanelByWheel(Tab, RowCount, PageSize, ADelta);
+  if (RowCount <= PageSize) and (ASide = Ws.State.ActiveSide) then
+    FShiftSelect.Clear;
+  if ASide = psLeft then
+    SetActiveTab(Ws.State.LeftPanel, Tab)
+  else
+    SetActiveTab(Ws.State.RightPanel, Tab);
+  SaveActiveWorkspace(Ws);
+  NotifyChanged;
+end;
+
 function TDualPanelWindow.HandleMouseWheelAt(ALocalCol, ALocalRow,
   AWheelDelta: Integer): Boolean;
 var
@@ -10196,9 +10230,13 @@ begin
         FQuickText.ScrollBy(MouseWheelScrollDelta(AWheelDelta));
         Exit(True);
       end;
-  else
-    Result := False;
   end;
+  Result := FWheelScrollsList and (ActiveWorkspace.Kind = wkPanels) and
+    not (FConsoleMode or HasOpenDialog or TopMenuOpen or HelpVisible or FolderTreeShown) and
+    HitPanelSide(IsPanelVisible(psLeft), FLeftBounds, IsPanelVisible(psRight),
+      FRightBounds, ALocalCol, ALocalRow, Side) and (PanelViewKind(Side) = pvkFiles);
+  if Result then
+    ScrollFilePanelByWheel(Side, MouseWheelScrollDelta(AWheelDelta));
 end;
 
 function TDualPanelWindow.QuickViewVisible: Boolean;
@@ -11789,6 +11827,7 @@ var
   Tab: TTab;
   RowCount: Integer;
   OldScroll, OldCursor: Integer;
+  OldWheelScrolled: Boolean;
   Changed: Boolean;
   M: IPanelModel;
 begin
@@ -11818,8 +11857,10 @@ begin
       RowCount := M.ItemCount
     else
       RowCount := 0;
-    EnsureCursorVisible(Tab, RowCount, ViewH, Cols);
-    if (Tab.ScrollOffset <> OldScroll) or (Tab.CursorIndex <> OldCursor) then
+    OldWheelScrolled := Tab.WheelScrolled;
+    SyncPanelViewport(Tab, RowCount, ViewH, Cols, FWheelScrollsList);
+    if (Tab.ScrollOffset <> OldScroll) or (Tab.CursorIndex <> OldCursor) or
+       (Tab.WheelScrolled <> OldWheelScrolled) then
     begin
       SetActiveTab(Panel, Tab);
       if Side = psLeft then

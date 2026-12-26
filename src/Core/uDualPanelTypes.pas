@@ -74,6 +74,7 @@ type
     /// row. Empty when nothing is waiting to be restored.</summary>
     CursorName: string;
     ScrollOffset: Integer;
+    WheelScrolled: Boolean; // Keep an off-screen cursor until navigation resumes.
     SelectedURIs: TArray<string>; // multi-select by row URI
     /// <summary>The selection as it was before it was last cleared (Ctrl+M).</summary>
     PrevSelectedURIs: TArray<string>;

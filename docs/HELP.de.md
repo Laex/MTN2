@@ -143,8 +143,8 @@ Eine Landkarte des Programms nach Aufgaben: was man drückt und wo man mehr lies
 ### Dateien auswählen und bearbeiten
 
 - **Ins**, **Leertaste**, graue **+** / **-** / **\***, **Ctrl+M** (die letzte Auswahl zurückholen). Siehe [Dateien auswählen](#dateien-auswählen).
-- **Ctrl+Alt+N** – viele Dateien nach Regeln umbenennen, mit Vorschau. Siehe [Dateioperationen](#multi-rename).
-- Kopieren, Verschieben und Löschen laufen im Hintergrund; **Ctrl+Shift+J** zeigt die Auftragsliste mit Pause, Warteschlange und Tempolimit. Siehe [Hintergrundaufträge](#hintergrundaufträge).
+- **Ctrl+Alt+N** – viele Dateien nach Regeln umbenennen, mit Vorschau. Siehe [Dateioperationen](#mehrfach-umbenennen).
+- Kopieren, Verschieben und Löschen können im Hintergrund laufen. **Ctrl+Shift+J** öffnet die Auftragsliste mit Pause, Warteschlange und Tempolimit. Die Markierungen `×` und `→` neben den Namen stehen für [Löschen und Verschieben im Hintergrund](#hintergrundaufträge).
 - **Enter** oder **Ctrl+PgDn** auf einem Archiv öffnet es wie einen Ordner; **F5** kopiert daraus. Siehe [Archive](#archive).
 
 ### Suchen und vergleichen
@@ -193,7 +193,7 @@ Mit **Ins** oder **Leertaste** auswählen, **F5** drücken, bestätigen. Das Kop
 
 ### Viele Dateien auf einmal umbenennen
 
-Dateien auswählen, **Ctrl+Alt+N** drücken, Regeln festlegen und vor dem Anwenden die Vorschau ansehen. Siehe [Dateioperationen](#multi-rename).
+Dateien auswählen, **Ctrl+Alt+N** drücken, Regeln festlegen und vor dem Anwenden die Vorschau ansehen. Siehe [Dateioperationen](#mehrfach-umbenennen).
 
 ### Zwei Ordner angleichen
 
@@ -399,7 +399,11 @@ Beim Erstellen einer Datei (Shift+F4) oder eines Ordners (F7) fassen Anführungs
 
 Einfügen einer einzelnen Datei oder eines Ordners in den Ordner, in dem sie schon liegen, öffnet denselben Namensdialog wie Shift+F5 und trägt den ersten freien Namen ein. Eine Datei behält ihre Erweiterung (`bericht.pdf (2).txt`); ein Ordner erhält die Nummer am Ende des Namens (`Ordner.Name (2)`). Enter startet das Kopieren. Mehrere Elemente und Einfügen in einen anderen Ordner öffnen weiter den Kopieren-Dialog.
 
+Die Markierungen `×` und `→` neben den Namen stehen für [Löschen und Verschieben im Hintergrund](#hintergrundaufträge).
+
 **Alt+Shift+Ins** und **Ctrl+Shift+Ins** übernehmen die ausgewählten Elemente (eines pro Zeile) oder, ohne Auswahl, das Element unter dem Cursor; bei `..` – den aktuellen Ordner. Das Ergebnis lässt sich überall mit **Shift+Ins** / **Ctrl+V** einfügen. Ein kurzer Hinweis unten rechts bestätigt das Kopieren (oder meldet, dass nichts zu kopieren ist); er lässt sich unter **Optionen → Oberfläche...** ausschalten.
+
+Unter **Verhalten** bestimmt **Neuer Name** die Vorgabe für **F7** und **Shift+F4**. Jeder Dialog schlägt standardmäßig den letzten Namen aus seinem eigenen Verlauf vor. Bei leerem Verlauf bleibt das Feld leer. Alternativ bleibt es immer leer, übernimmt den Namen unter dem Cursor (leer bei `..`) oder zeigt `New folder` bzw. `new.txt` an.
 
 <!--attributes-->Im Dialog **Ctrl+A** werden Datumsangaben im Systemformat eingegeben, die Zeit als `hh:mm:ss` (Sekunden und Zeitteil sind optional).
 - Ein leeres Feld behält das Datum: so werden Datumsangaben angezeigt, die sich zwischen den ausgewählten Dateien unterscheiden.
@@ -420,7 +424,11 @@ Derselbe Dialog enthält die übrigen Dateiattribute: **Komprimiert**, **Verschl
 
 Nur für Dateien und Ordner auf der Festplatte: Archive, SFTP, Papierkorb und Suchergebnisse haben kein Windows-Menü.
 
-<!--multi-rename-->**Mehrfach-Umbenennen (Ctrl+Alt+N).** Dateien > Mehrfach-Umbenennen... benennt die ausgewählten Elemente eines Ordners in einem Zug um. Die Masken für Name und Erweiterung verstehen `[N]` (alter Name), `[E]` (alte Erweiterung), `[C]` (Zähler mit Start, Schritt und Stellenzahl), `[Date]`, `[Time]`, `[Year]`, `[Month]`, `[Day]`, `[Parent]`, `[Size]` sowie die Metadatenwerte `[Dim]`, `[Camera]`, `[Artist]`, `[Title]`; anderer Text bleibt wie getippt. Suchen und Ersetzen (wahlweise als regulärer Ausdruck mit `$1`, `$2`) und die Groß-/Kleinschreibung gelten für den neuen Namen. Die Liste unter den Feldern zeigt beim Tippen die Paare „alt -> neu“; ein leerer, ungültiger, doppelter oder bereits belegter Name wird mit `!` markiert, und **Umbenennen** tut nichts, solange einer übrig ist. Das Umbenennen läuft als Hintergrundauftrag.
+### Mehrfach-Umbenennen
+
+<!--multi-rename-->**Ctrl+Alt+N** – Dateien > Mehrfach-Umbenennen... benennt die ausgewählten Elemente eines Ordners in einem Zug um. Die Masken für Name und Erweiterung verstehen `[N]` (alter Name), `[E]` (alte Erweiterung), `[C]` (Zähler mit Start, Schritt und Stellenzahl), `[Date]`, `[Time]`, `[Year]`, `[Month]`, `[Day]`, `[Parent]`, `[Size]` sowie die Metadatenwerte `[Dim]`, `[Camera]`, `[Artist]`, `[Title]`; anderer Text bleibt wie getippt. Suchen und Ersetzen (wahlweise als regulärer Ausdruck mit `$1`, `$2`) und die Groß-/Kleinschreibung gelten für den neuen Namen. Die Liste unter den Feldern zeigt beim Tippen die Paare „alt -> neu“; ein leerer, ungültiger, doppelter oder bereits belegter Name wird mit `!` markiert, und **Umbenennen** tut nichts, solange einer übrig ist. Das Umbenennen läuft als Hintergrundauftrag.
+
+### Kopieren und Verschieben
 
 <!--copy-->Im Dialog Kopieren/Verschieben lassen sich alle Zeitstempel beibehalten, nur neuere Dateien kopieren, der Inhalt symbolischer Links kopieren und eine Ausschlussmaske festlegen. Bei einem Namenskonflikt fragt das Programm, was zu tun ist (überschreiben, überspringen, umbenennen, für alle…).
 
@@ -447,7 +455,7 @@ Nur für Dateien und Ordner auf der Festplatte: Archive, SFTP, Papierkorb und Su
 **Alt+F1 / Alt+F2** – Laufwerk für das linke / rechte Panel wählen. Unter der Laufwerksliste stehen besondere Orte (Auswahl per Ziffer, Enter oder Klick):
 1. **Systemordner** – Desktop, Dokumente, Downloads und andere.
 2. **Papierkorb** – durchsuchen; **Ctrl+Alt+R** stellt ein Element wieder her, **F8** löscht es endgültig. Schneller Sprung – **Ctrl+Alt+F8**.
-3. **Temporär** – ein temporäres Panel, wenn das Plugin „Temporär“ installiert ist.
+3. **Temporär** – ein temporäres Panel, wenn das Plugin „Temporär“ installiert ist. Öffnen Sie das temporäre Panel gegenüber dem Quellpanel. **F5** im Quellpanel fügt Dateien und Ordner der Liste hinzu, ohne sie zu kopieren. Im temporären Panel entfernt **F7** nach Bestätigung Einträge aus der Liste. **F8** löscht die Dateien und Ordner auf dem Datenträger.
 4. **Arbeitsbereich** – ein Panel mit Verknüpfungen zu Dateien und Ordnern (keine Kopien): **F5** fügt eine Verknüpfung hinzu, **F8** entfernt sie, **F7** erstellt eine Gruppe.
 
 Nach den Laufwerken zeigt die Liste Netzwerkfreigaben wie `\\Server\Freigabe`, in denen gerade ein Panel geöffnet ist oder die kürzlich geöffnet waren (bis zu acht). Enter öffnet die Freigabe, die Freigabe des aktiven Panels ist mit einem Sternchen markiert.
@@ -495,7 +503,7 @@ Der Eintrag **..** in den Systemordnern und im Papierkorb führt dorthin zurück
 | Ctrl+F3 / F4 / F5 / F6 | nach Name / Erweiterung / Änderungsdatum / Größe sortieren |
 | Ctrl+F7 / F8 / F9 | unsortiert / nach Erstellungsdatum / nach Zugriffsdatum |
 
-Die erneute Wahl derselben Sortierung kehrt die Richtung um. Der Buchstabe in der linken oberen Ecke des Panels zeigt die Sortierung (Großbuchstabe – absteigend). Das Panel hat zwei Ansichtsarten: **Kurz** (nur Namen, in mehreren Spalten; die Breite einer Spalte (10–50 Zeichen, standardmäßig 28; das Panel nimmt so viele Spalten auf, wie passen) wird unter **Optionen → Spalten...** festgelegt („Kurzansicht“, für alle Panels gleich), die Angaben zur Datei stehen in der Statuszeile) und **Breit** (eine Spalte mit Namen plus die gewählten Spalten; das Menü listet die eingebauten Varianten Größe, Datum, voll, erstellt und Typen, danach die eigenen Spaltensätze). Die Spalten einer breiten Variante, auch die von Plugins hinzugefügten (unter dem Namen des Plugins angezeigt), werden unter **Optionen → Spalten...** festgelegt; der Dialog speichert sie als benannten Satz. Zeilenfarben nach Maske – **Optionen → Farbgruppen...**.
+Die erneute Wahl derselben Sortierung kehrt die Richtung um. Der Buchstabe in der linken oberen Ecke des Panels zeigt die Sortierung (Großbuchstabe – absteigend). Das Panel hat zwei Ansichtsarten: **Kurz** (nur Namen, in mehreren Spalten; die Breite einer Spalte (10–50 Zeichen, standardmäßig 28; das Panel nimmt so viele Spalten auf, wie passen) wird unter **Optionen → Spalten...** festgelegt („Kurzansicht“). Mit automatischer Spaltenbreite richtet sich die Breite aller Spalten in jedem Panel nach dem längsten Namen der gefilterten Liste, auch über 50 Zeichen hinaus. Die eingestellte Breite der Kurzansicht dient als Mindestbreite. Die Angaben zur Datei stehen in der Statuszeile) und **Breit** (eine Spalte mit Namen plus die gewählten Spalten; das Menü listet die eingebauten Varianten Größe, Datum, voll, erstellt und Typen, danach die eigenen Spaltensätze). Die Spalten einer breiten Variante, auch die von Plugins hinzugefügten (unter dem Namen des Plugins angezeigt), werden unter **Optionen → Spalten...** festgelegt; der Dialog speichert sie als benannten Satz. Zeilenfarben nach Maske – **Optionen → Farbgruppen...**.
 
 ---
 
@@ -506,7 +514,7 @@ Die erneute Wahl derselben Sortierung kehrt die Richtung um. Der Buchstabe in de
 | Taste | Aktion |
 | --- | --- |
 | Alt+F7 | Dateien suchen (Maske, Inhalt, Unterordner, Groß-/Kleinschreibung, ganze Wörter, reguläre Ausdrücke) |
-| Ctrl+I | Panel-Filter: ein Dialog mit einer Liste fertiger Filter und einer Zeile für die eigene Maske; Enter oder ein Doppelklick auf die Liste wendet den Filter an, Löschen entfernt ihn |
+| Ctrl+I | Panel-Filter: ein Dialog mit einer Liste fertiger Filter und einer Zeile für die eigene Maske; Enter oder ein Doppelklick auf die Liste wendet den Filter an, Löschen entfernt ihn; Entf in der Liste löscht eine zuletzt benutzte Maske, Umschalt+Entf alle; in Plugin-Listen (Dienste, Prozesse) wird ein Wort ohne * und ? überall in der Zeile gefunden |
 | Ctrl+B | flache Ansicht: alle Dateien des Teilbaums in einer Liste; erneut der Ordner der Datei unter dem Cursor, auf .. der vorherige Ort |
 | Alt+Buchstabe | Schnellsuche nach Name |
 
@@ -550,6 +558,8 @@ Optionen (Einstellungen – Oberfläche):
 Suchergebnisse öffnen sich als Panel – die üblichen Operationen funktionieren damit.
 
 Esc während einer laufenden Suche fragt „Suche beenden?“: **Stopp** beendet die Suche, **Fortsetzen** (Esc) lässt sie weiterlaufen.
+
+Im temporären Panel entfernt **F7** nach Bestätigung Einträge aus der Liste. **F8** löscht die Dateien und Ordner auf dem Datenträger. [Laufwerke und besondere Orte](#laufwerke-und-besondere-orte)
 
 ---
 
@@ -818,7 +828,7 @@ Ein Wert wird hinzugefügt, wenn der Dialog bestätigt wird.
 - Unter **Plugins** ist ein einzelner Befehl direkt erreichbar. Mehrere Befehle stehen im Untermenü des Plugins. Nicht verfügbare Befehle sind grau. **Rechts** oder **Enter** öffnet das Untermenü, **Links** oder **Esc** geht eine Ebene zurück. Das Mausrad scrollt durch die Liste.
 - Pfeile bewegen, **Enter** führt aus, **Esc** schließt.
 - Der hervorgehobene (Akzent-)Buchstabe eines Eintrags führt ihn sofort aus – in jeder Tastaturbelegung: bei offenem Untermenü wird der Buchstabe unter dessen Einträgen gesucht, sonst unter den Kategorien.
-- Die Tasten der Einträge stehen rechts neben den Einträgen. Im aktuellen Modus nicht verfügbare Einträge sind grau.
+- Die Tasten der Einträge stehen rechts neben den Einträgen. Im aktuellen Modus nicht verfügbare Einträge sind grau. Einträge, die zur Art des Panels nicht passen, fehlen: In einer Plugin-Liste (Prozesse, Dienste, Docker usw.) hat das Menü Dateien keine Attribute, Links, Archive, kein Windows-Kontextmenü und kein Starten von Programmen, und Aus dem Papierkorb wiederherstellen erscheint nur im Papierkorb. Hat ein Plugin eine F-Taste abgeschaltet, bleibt ihr Eintrag (Ansehen F3 ... Löschen F8) an seinem Platz, ist aber grau.
 - Passt ein Menü nicht ins Fenster, wird es gescrollt: am rechten Rand zeigt eine Leiste mit ▲ ▼, dass mehr Einträge folgen, der gewählte Eintrag bleibt sichtbar, das Mausrad bewegt die Auswahl.
 
 **Umschalt+F9** (oder „Befehl suchen...“ im Menü ≡) öffnet die Befehlspalette, eine Suche in den Menüeinträgen.
@@ -961,7 +971,11 @@ Einzelheiten des Vergleichs:
 
 ## Hintergrundaufträge
 
-<!--job-list-->Kopieren, Verschieben und Löschen laufen im Hintergrund. Das Fortschrittsfenster lässt sich in den Hintergrund schicken; **Ctrl+Shift+J** – die Auftragsliste (Fortschritt, Abbrechen).
+<!--job-list-->Mit **Hintergrund** im Bestätigungs- oder Fortschrittsfenster bleiben die Panels beim Kopieren, Verschieben oder Löschen bedienbar. **Ctrl+Shift+J** öffnet die Auftragsliste.
+
+**Markierungen im Quellpanel.** Beim Löschen im Hintergrund steht `×` vor dem Namen, beim Verschieben `→`. Bei eingeblendeten Symbolen steht die Markierung zwischen Symbol und Name. Wartende Einträge erscheinen abgeblendet. Die Markierung des gerade bearbeiteten Eintrags ist hervorgehoben. Beim Kopieren erscheinen keine Markierungen.
+
+Das Panel aktualisiert die Liste in Abständen. Dateien und Ordner verschwinden, sobald sie im Quellordner fehlen. Übersprungene und nach einem Abbruch verbliebene Einträge verlieren ihre Markierungen. Ein Abbruch macht abgeschlossene Vorgänge nicht rückgängig.
 
 <!--stop-->Ein Auftrag lässt sich im Fortschrittsfenster mit der Schaltfläche **Abbrechen**, mit **Esc** oder mit einem Klick außerhalb des Fensters stoppen; die Schaltflächen „Abbrechen“ und „Alle abbrechen“ in der Auftragsliste tun dasselbe.
 
@@ -1058,7 +1072,16 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
 - **h** – übergeordneter Ordner; **l** – öffnen;
 - **g / G** – erste / letzte Zeile;
 - **/** – Schnellsuche; **:** – zur Befehlszeile.
-<!--columns-->- **Spalten...** – die Spaltenbreite der Kurzansicht und die Spalten der breiten Ansichten.
+<!--columns-->- **Spalten...** legt die Spaltenbreite der Kurzansicht und die Felder der breiten Ansicht fest.
+
+**Kurzansicht, Breite (10-50)** bestimmt, wie viele Spalten ins Panel passen. Der Standardwert beträgt 28 Zeichen. Ein kleinerer Wert lässt mehr Spalten zu.
+
+Bei **Kurzansicht, Breite automatisch** gilt der Wert als Mindestbreite. Jedes Panel richtet die Spaltenbreite nach dem längsten Datei- oder Ordnernamen der gesamten gefilterten Liste aus. Auch Namen außerhalb des sichtbaren Bereichs zählen. Die Breite kann 50 Zeichen überschreiten und bleibt beim Scrollen gleich. Passt nur eine Spalte ins Panel, nutzt sie die gesamte Listenbreite.
+
+Bei der voreingestellten Mindestbreite belegt ein Name mit 42 Zeichen samt Symbol und Abstand 45 Zellen. Zwei solche Spalten passen in 91 Zellen, da nur eine Trennlinie dazwischen liegt (45 + 1 + 45).
+
+**Breite Ansicht** zeigt die ausgewählten Spalten einschließlich der verfügbaren Plugin-Spalten. Mit einem Namen und **OK** lässt sich die Auswahl als Spaltensatz im Menü der Spaltenmodi speichern.
+
 <!--console-->- **Konsole...** – die Scrollback-Größe von Konsole und Terminals, Bestätigung beim mehrzeiligen Einfügen, Entfernen von Leerzeichen am Zeilenende beim Kopieren und Einfügen, Rückkehr zu den Panels, wenn ein Befehl aus der Befehlszeile endet (mehr in der Hilfe zur Befehlszeile).
 <!--save-settings-->- **Einstellungen speichern** – schreibt die Einstellungen, die Panels und die Tabs sofort in die Einstellungsdatei und nicht erst beim Beenden des Programms; ein Hinweis bestätigt es oder nennt das Problem. In Dialogen geänderte Optionen gelten sofort; dieser Punkt stellt sicher, dass sie auf dem Datenträger liegen, zum Beispiel bevor der Einstellungsordner kopiert wird.
 <!--settings-file-->- **Einstellungen exportieren... / Einstellungen importieren...** – die Einstellungen als eine Zip-Datei.
@@ -1094,6 +1117,7 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
 - **Berechtigungen...** öffnet einen Dialog: dem Plugin erlauben, eingebaute Handler zu ersetzen (`[replaces .zip: on]`) und was sein Manifest anfordert, zum Beispiel Dateien über das Programm zu lesen (`[needs vfs.read: on]`) oder, bei einem WebAssembly-Plugin, die Dienste anderer Plugins aufzurufen (`services.call`).
 - **Ctrl+Up** und **Ctrl+Down** ändern die Reihenfolge der Plugins: bei gleicher Priorität wird das weiter oben stehende zuerst gefragt, und die neue Reihenfolge gilt sofort.
 - **Info** zeigt, wofür das Plugin da ist und was es hinzugefügt hat (Befehle, Tasten, Dateitypen, Schemata), und öffnet seine Hilfeseite, wenn es eine hat.
+- Die Schaltfläche **Entf** (oder die Taste Entf in der Liste) löscht den Ordner des gewählten Plugins nach einer Bestätigung. Sind seine Dateien in Gebrauch (das Plugin ist geladen), schalten Sie es aus, starten Sie das Programm neu und versuchen Sie es noch einmal.
 <!--external-tools-->- **Externer Viewer/Editor...** – die Befehle Alt+F3 / Alt+F4; `%1` ist der Dateipfad (ohne `%1` wird der Pfad am Ende angehängt), z. B. `"C:\Program Files\Notepad++\notepad++.exe" %1`.
 - **Umgebungsprofile...** – Variablen, die über die Umgebung neuer Shells gelegt werden; siehe [Umgebungsprofile](#umgebungsprofile).
 <!--markdown-colors-->- **Markdown-Farben...** – Farben der Markdown-Ansicht (F3 auf einer `.md`-Datei): Vordergrund und Hintergrund (`#RRGGBB`) und ein **Textstil** für jedes Element.

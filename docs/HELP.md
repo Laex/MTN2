@@ -145,7 +145,7 @@ A map of the program by task: what to press and where to read more. Keys are for
 
 - **Ins**, **Space**, Gray **+** / **-** / **\***, **Ctrl+M** (bring back the last selection). See [Selecting files](#selecting-files).
 - **Ctrl+Alt+N** – rename many files by rules, with a preview. See [File operations](#multi-rename).
-- Copy, move and delete run in the background; **Ctrl+Shift+J** shows the job list with pause, queue and speed limit. See [Background jobs](#background-jobs).
+- Copy, move and delete jobs can run in the background. **Ctrl+Shift+J** opens the job list with pause, queue and speed controls. The `×` and `→` markers beside names indicate [background deletes and moves](#background-jobs).
 - **Enter** or **Ctrl+PgDn** on an archive opens it like a folder; **F5** copies out of it. See [Archives](#archives).
 
 ### Search and compare
@@ -402,7 +402,11 @@ Creating a file (Shift+F4) or a folder (F7): quotes make one part of the name. D
 
 Pasting one file or folder into the folder it is already in opens the same name dialog as Shift+F5, with the first free name filled in. A file keeps its extension (`report.pdf (2).txt`); a folder gets the number at the end of its name (`Folder.Name (2)`). Enter starts the copy. Several items, and a paste into another folder, still open the Copy dialog.
 
+The `×` and `→` markers beside names indicate [background deletes and moves](#background-jobs).
+
 **Alt+Shift+Ins** and **Ctrl+Shift+Ins** take the selected items (one per line) or, with nothing selected, the item under the cursor; on `..` – the current folder. Paste the result anywhere with **Shift+Ins** / **Ctrl+V**. A short notice in the bottom right corner confirms the copy (or says there is nothing to copy); it can be turned off in **Options → User interface...**.
+
+Under **Behavior**, **Initial name** controls the name suggested for **F7** and **Shift+F4**. Each dialog uses the last name from its own history by default. An empty history leaves the field blank. Other options always leave it blank, use the name under the cursor (blank on `..`), or suggest `New folder` and `new.txt`.
 
 <!--attributes-->In the **Ctrl+A** dialog dates are typed in the system date format, time as `hh:mm:ss` (seconds and the time part are optional).
 - An empty field keeps the date: that is how dates that differ between the selected files are shown.
@@ -423,7 +427,13 @@ The same dialog has the other file flags: **Compressed**, **Encrypted**, **Not i
 
 Only for files and folders on disk: archives, SFTP, the Recycle Bin and search results have no Windows menu.
 
-<!--multi-rename-->**Multi-rename (Ctrl+Alt+N).** Files > Multi-rename... renames the selected items of one folder in one go. The name and extension masks understand `[N]` (old name), `[E]` (old extension), `[C]` (counter with start, step and digits), `[Date]`, `[Time]`, `[Year]`, `[Month]`, `[Day]`, `[Parent]`, `[Size]` and the metadata values `[Dim]`, `[Camera]`, `[Artist]`, `[Title]`; other text stays as typed. Search and Replace (optionally a regular expression with `$1`, `$2`) and the letter case apply to the new name. The list under the fields shows the “old -> new” pairs as you type; a name that is empty, invalid, used twice or already taken is marked with `!`, and **Rename** does nothing while any is left. The renaming runs as a background job.
+### Multi-rename
+
+<!--multi-rename-->**Ctrl+Alt+N** – Files > Multi-rename... renames the selected items of one folder in one go. The name and extension masks understand `[N]` (old name), `[E]` (old extension), `[C]` (counter with start, step and digits), `[Date]`, `[Time]`, `[Year]`, `[Month]`, `[Day]`, `[Parent]`, `[Size]` and the metadata values `[Dim]`, `[Camera]`, `[Artist]`, `[Title]`; other text stays as typed. Search and Replace (optionally a regular expression with `$1`, `$2`) and the letter case apply to the new name. The list under the fields shows the “old -> new” pairs as you type; a name that is empty, invalid, used twice or already taken is marked with `!`, and **Rename** does nothing while any is left. The renaming runs as a background job.
+
+### Copy and move
+
+The F5/F6 destination drop-down lists folders from the opposite panel first, then other workspaces and recent destinations. Picking a folder changes only the destination field.
 
 <!--copy-->The copy/move dialog lets you keep all timestamps, copy only newer files, copy the contents of symbolic links and set an exclusion mask. On a name conflict the program asks what to do (overwrite, skip, rename, for all…).
 
@@ -450,7 +460,7 @@ Only for files and folders on disk: archives, SFTP, the Recycle Bin and search r
 **Alt+F1 / Alt+F2** – choose the drive for the left / right panel. Below the drive list are special places (choose by digit, Enter or a click):
 1. **System folders** – Desktop, Documents, Downloads and others.
 2. **Recycle bin** – browse it; **Ctrl+Alt+R** restores an item, **F8** deletes it permanently. Quick jump – **Ctrl+Alt+F8**.
-3. **Temporary** – a temporary panel, if the Temporary plugin is installed.
+3. **Temporary** – a temporary panel, if the Temporary plugin is installed. Open the Temporary panel opposite the source panel and press **F5** in the source panel to add files and folders to the list without copying them. In the Temporary panel, **F7** removes entries from the list after confirmation. **F8** deletes the actual files and folders from disk.
 4. **Workspace** – a panel of links to files and folders (not copies): **F5** adds a link, **F8** removes it, **F7** creates a group.
 
 After the drives the list shows network shares such as `\\server\share` in which a panel is open now or was open lately (up to eight). Enter opens the share, the share of the active panel is marked with an asterisk.
@@ -483,10 +493,6 @@ The Commands menu duplicates a tab with its history, cursor and selection, reope
 
 The Commands menu sets or resets the panel tab name and selects one of six colors or the theme default. Names and colors survive navigation and restart. With multiple tabs, `*` marks the active tab. `!` marks a locked tab and `#` with a number marks a linked one.
 
-The F5/F6 destination drop-down lists folders from the opposite panel first, then other workspaces and recent destinations. Picking a folder changes only the destination field.
-
-**Operations on search results.** Before copying, moving or deleting an item from a results panel, MTN2 compares its type, size, modification time and file identity. If it changed, disappeared or cannot be verified, Refresh reads its metadata again and skips it in this job. Skip leaves the result unchanged. Proceed acts on the current item at that path. Cancel stops the job. A file can still change between verification and the operation.
-
 <!--workspaces-->**Workspaces** – the tabs of the top row (**Ctrl+Shift+W** creates one, **Ctrl+Alt+PgDn** / **Ctrl+Alt+PgUp** switch). Each one holds its own pair of panels or a terminal. A double click on a tab renames it; the **[+]** button right after the last tab creates a new one.
 
 <!--saved-->**Saved workspaces** – **Ctrl+Shift+D** (list, jump, delete), **Ctrl+Alt+Shift+D** – save the current one.
@@ -518,7 +524,7 @@ Choosing the same sort order again reverses the direction. The letter in the top
 | Key | Action |
 | --- | --- |
 | Alt+F7 | find files (mask, contents, subfolders, case, whole words, regular expressions) |
-| Ctrl+I | panel filter: a dialog with a list of ready-made filters and a line for your own mask; Enter or a double click on the list applies the filter, Clear removes it |
+| Ctrl+I | panel filter: a dialog with a list of ready-made filters and a line for your own mask; Enter or a double click on the list applies the filter, Clear removes it; Del in the list deletes a recently used mask, Shift+Del all of them; in plugin lists (services, processes) a word without * and ? is found anywhere in the row |
 | Ctrl+B | flat view: all files of the subtree in one list; again, the folder of the file under the cursor, and on .. the previous place |
 | Alt+letter | quick search by name |
 
@@ -562,6 +568,10 @@ Options (Settings – Interface):
 Search results open as a panel – the usual operations work on them.
 
 Esc while a search runs asks “Stop the search?”: **Stop** ends the search, **Continue** (Esc) lets it keep running.
+
+**Operations on search results.** Before copying, moving or deleting an item from a results panel, MTN2 compares its type, size, modification time and file identity. If it changed, disappeared or cannot be verified, Refresh reads its metadata again and skips it in this job. Skip leaves the result unchanged. Proceed acts on the current item at that path. Cancel stops the job. A file can still change between verification and the operation.
+
+In the Temporary panel, **F7** removes entries from the list after confirmation. **F8** deletes the actual files and folders from disk. [Drives and special places](#drives-and-special-places)
 
 ---
 
@@ -975,7 +985,11 @@ Details of the comparison:
 
 ## Background jobs
 
-<!--job-list-->Copying, moving and deleting run in the background. The progress window can be sent to the background; **Ctrl+Shift+J** – the job list (progress, cancel).
+<!--job-list-->Choose **Background** in the confirmation or progress window to keep using the panels during a copy, move or delete. **Ctrl+Shift+J** opens the job list.
+
+**Source panel markers.** A background delete marks each name with `×`, a move with `→`. With icons enabled, the marker fits between the icon and the name. Pending names are dimmed. The marker of the file or folder being processed is highlighted. Copy jobs leave names unmarked.
+
+The panel refreshes in batches. Files and folders disappear as they leave the source folder. Skipped items and items left after cancellation lose their markers. Cancelling does not undo completed moves or deletions.
 
 <!--stop-->A job can be stopped from the progress window with the **Cancel** button, **Esc** or a click outside the window; the Cancel and Cancel all buttons in the job list do the same.
 
@@ -1120,7 +1134,7 @@ For example, with the default minimum, a 42-character name and an icon with its 
 - **Ctrl+Up** and **Ctrl+Down** change the order of the plugins: between plugins of equal priority the higher one is asked first, and the new order applies at once.
 - **Info** shows what the plugin is for and what it added (commands, keys, file types, schemes) and opens its help page when it has one.
 - **Add...** installs a plugin from a folder or a `.zip` file (it must contain `plugin.json`; the folder is named after its `id`). An installed plugin is switched off: turn it on with Space and press **OK**. A plugin with the same `id` is replaced after a confirmation; a loaded plugin keeps its old version until the next start. An archive with paths outside the plugin folder is refused.
-- **Remove** deletes the folder of the selected plugin after a confirmation. If its files are in use (the plugin is loaded), switch it off, restart the program and try again.
+- **Remove** (or Del in the list) deletes the folder of the selected plugin after a confirmation. If its files are in use (the plugin is loaded), switch it off, restart the program and try again.
 <!--external-tools-->- **External viewer/editor...** – the Alt+F3 / Alt+F4 commands; `%1` is the file path (without `%1` the path is added at the end), e.g. `"C:\Program Files\Notepad++\notepad++.exe" %1`.
 - **Environment profiles...** – variables laid over the environment of new shells; see [Environment profiles](#environment-profiles).
 <!--markdown-colors-->- **Markdown colors...** – colors of the Markdown view (F3 on a `.md` file): a foreground and a background (`#RRGGBB`) and a **text style** for every element.

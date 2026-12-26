@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.4 – 2026-12-26
+
+### Added
+
+- The optional “Mouse wheel scrolls the list” setting under Interface → Panels scrolls the panel under the pointer by three rows without changing the current file or focus. When the whole list fits, the wheel moves the cursor by one item.
+
 ## Dev v0.6.1.3 – 2026-12-25
 
 ### Changed

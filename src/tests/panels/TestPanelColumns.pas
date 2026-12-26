@@ -23,6 +23,8 @@ type
     [Test] procedure TestNumericNameSort;
     [Test] procedure TestPriorityRanksRowsBeforeTheColumn;
     [Test] procedure TestEnsureCursorVisible;
+    [Test] procedure WheelKeepsFileAcrossRepaint;
+    [Test] procedure WheelMovesCursorWhenListFits;
     [Test] procedure TestColumnGapOffsets;
   end;
 
@@ -304,6 +306,46 @@ begin
   Rows[2].SortPriority := 0;
   SortPanelRows(Rows, pscNone, False, True);
   Assert.AreEqual('a.tmp', Rows[Length(Rows) - 1].Text, 'priorities apply with no sort column');
+end;
+
+procedure TTestPanelColumns.WheelKeepsFileAcrossRepaint;
+var
+  Tab: TTab;
+begin
+  Tab := Default(TTab);
+  ScrollPanelByWheel(Tab, 18, BriefPageSize(5, 2), 3);
+  SyncPanelViewport(Tab, 18, 5, 2, True);
+  Assert.AreEqual(3, Tab.ScrollOffset);
+  Assert.AreEqual(0, Tab.CursorIndex);
+  ScrollPanelByWheel(Tab, 18, 10, 3);
+  ScrollPanelByWheel(Tab, 18, 10, 3);
+  Assert.AreEqual(8, Tab.ScrollOffset);
+  Inc(Tab.CursorIndex);
+  EnsurePanelCursorVisible(Tab, 18, 5, 2, True);
+  Assert.AreEqual(0, Tab.ScrollOffset);
+  Assert.IsFalse(Tab.WheelScrolled);
+  Tab.CursorIndex := 17;
+  Tab.ScrollOffset := 8;
+  ScrollPanelByWheel(Tab, 18, 10, -3);
+  SyncPanelViewport(Tab, 18, 10, 1, True);
+  Assert.AreEqual(5, Tab.ScrollOffset);
+  Assert.AreEqual(17, Tab.CursorIndex);
+  SyncPanelViewport(Tab, 18, 10, 1, False);
+  Assert.AreEqual(8, Tab.ScrollOffset);
+end;
+
+procedure TTestPanelColumns.WheelMovesCursorWhenListFits;
+var
+  Tab: TTab;
+begin
+  Tab := Default(TTab);
+  ScrollPanelByWheel(Tab, 10, BriefPageSize(5, 2), 3);
+  Assert.AreEqual(1, Tab.CursorIndex);
+  Assert.AreEqual(0, Tab.ScrollOffset);
+  ScrollPanelByWheel(Tab, 4, 10, -3);
+  Assert.AreEqual(0, Tab.CursorIndex);
+  ScrollPanelByWheel(Tab, 0, 10, -3);
+  Assert.AreEqual(0, Tab.CursorIndex);
 end;
 
 procedure TestEnsureCursorVisible;

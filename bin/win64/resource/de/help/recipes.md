@@ -12,7 +12,7 @@ Mit **Ins** oder **Leertaste** auswählen, **F5** drücken, bestätigen. Das Kop
 
 ### Viele Dateien auf einmal umbenennen
 
-Dateien auswählen, **Ctrl+Alt+N** drücken, Regeln festlegen und vor dem Anwenden die Vorschau ansehen. Siehe [Dateioperationen](fileops.md#multi-rename).
+Dateien auswählen, **Ctrl+Alt+N** drücken, Regeln festlegen und vor dem Anwenden die Vorschau ansehen. Siehe [Dateioperationen](fileops.md#mehrfach-umbenennen).
 
 ### Zwei Ordner angleichen
 

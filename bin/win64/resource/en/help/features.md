@@ -18,7 +18,7 @@ A map of the program by task: what to press and where to read more. Keys are for
 
 - **Ins**, **Space**, Gray **+** / **-** / **\***, **Ctrl+M** (bring back the last selection). See [Selecting files](selection.md).
 - **Ctrl+Alt+N** – rename many files by rules, with a preview. See [File operations](fileops.md#multi-rename).
-- Copy, move and delete run in the background; **Ctrl+Shift+J** shows the job list with pause, queue and speed limit. See [Background jobs](jobs.md).
+- Copy, move and delete jobs can run in the background. **Ctrl+Shift+J** opens the job list with pause, queue and speed controls. The `×` and `→` markers beside names indicate [background deletes and moves](jobs.md).
 - **Enter** or **Ctrl+PgDn** on an archive opens it like a folder; **F5** copies out of it. See [Archives](archives.md).
 
 ### Search and compare

@@ -1,6 +1,10 @@
 ## Hintergrundaufträge
 
-<!--job-list-->Kopieren, Verschieben und Löschen laufen im Hintergrund. Das Fortschrittsfenster lässt sich in den Hintergrund schicken; **Ctrl+Shift+J** – die Auftragsliste (Fortschritt, Abbrechen).
+<!--job-list-->Mit **Hintergrund** im Bestätigungs- oder Fortschrittsfenster bleiben die Panels beim Kopieren, Verschieben oder Löschen bedienbar. **Ctrl+Shift+J** öffnet die Auftragsliste.
+
+**Markierungen im Quellpanel.** Beim Löschen im Hintergrund steht `×` vor dem Namen, beim Verschieben `→`. Bei eingeblendeten Symbolen steht die Markierung zwischen Symbol und Name. Wartende Einträge erscheinen abgeblendet. Die Markierung des gerade bearbeiteten Eintrags ist hervorgehoben. Beim Kopieren erscheinen keine Markierungen.
+
+Das Panel aktualisiert die Liste in Abständen. Dateien und Ordner verschwinden, sobald sie im Quellordner fehlen. Übersprungene und nach einem Abbruch verbliebene Einträge verlieren ihre Markierungen. Ein Abbruch macht abgeschlossene Vorgänge nicht rückgängig.
 
 <!--stop-->Ein Auftrag lässt sich im Fortschrittsfenster mit der Schaltfläche **Abbrechen**, mit **Esc** oder mit einem Klick außerhalb des Fensters stoppen; die Schaltflächen „Abbrechen“ und „Alle abbrechen“ in der Auftragsliste tun dasselbe.
 

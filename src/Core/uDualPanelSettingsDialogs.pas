@@ -449,6 +449,7 @@ begin
   DialogSetCheckbox(Result, 'shell_open_registered', ACur.ShellOpenRegistered);
   DialogSetCheckbox(Result, 'keep_panel_focus', ACur.KeepPanelFocus);
   DialogSetCheckbox(Result, 'empty_click_to_last', ACur.EmptyClickToLast);
+  DialogSetCheckbox(Result, 'wheel_scrolls_list', ACur.WheelScrollsList);
   DialogSetInputValue(Result, 'description_files', ACur.DescriptionFiles);
   DialogSetInputValue(Result, 'folder_masks', ACur.FolderMasks);
   DialogSetCheckbox(Result, 'ctrl_enter_keep_focus', ACur.CtrlEnterKeepFocus);
@@ -1114,6 +1115,7 @@ begin
   Disp.ShellOpenRegistered := FDialog.GetCheckbox('shell_open_registered');
   Disp.KeepPanelFocus := FDialog.GetCheckbox('keep_panel_focus');
   Disp.EmptyClickToLast := FDialog.GetCheckbox('empty_click_to_last');
+  Disp.WheelScrollsList := FDialog.GetCheckbox('wheel_scrolls_list');
   Disp.DescriptionFiles := DescriptionList(FDialog.GetInputValue('description_files'), False);
   Disp.FolderMasks := DescriptionList(FDialog.GetInputValue('folder_masks'), True);
   Disp.CtrlEnterKeepFocus := FDialog.GetCheckbox('ctrl_enter_keep_focus');
