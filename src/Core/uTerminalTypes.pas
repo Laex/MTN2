@@ -26,12 +26,13 @@ type
   TCellEdgeSpan = (esFull, esUpper, esLower);
 
   TCharCell = record
-    CharValue: Char;
     FgColor: TAlphaColor;
     BgColor: TAlphaColor;
-    Attributes: TCharCellAttributes;
     /// <summary>Shell icon cache id (0 = none). Drawn by TTerminalRenderer.</summary>
     IconId: Integer;
+    EdgeColor: TAlphaColor;
+    CharValue: Char;
+    Attributes: TCharCellAttributes;
     /// <summary>Lines drawn along the edges of the cell, over its text, by hosts that
     /// paint pixels (the others ignore them). Empty for a cell that has none.</summary>
     Edges: TCellEdges;
@@ -39,11 +40,12 @@ type
     /// underline), or 0 for as thick as the host draws box-drawing lines, so the
     /// edges join frame characters; meaningful only while Edges is not empty.</summary>
     EdgeThick: Byte;
-    EdgeColor: TAlphaColor;
     EdgeSpan: TCellEdgeSpan;
     class function Make(const AChar: Char; AFg, ABg: TAlphaColor;
       AAttributes: TCharCellAttributes = []): TCharCell; static;
   end;
+
+  TCellEdgeRectBuf = array[0..3] of TRect;
 
   TTerminalRow = TArray<TCharCell>;
   TTerminalGrid = TArray<TTerminalRow>;
@@ -143,6 +145,11 @@ function FrameLineChar(ACorner: Char): Char;
 /// of a frame character centred on AMidPx (the middle of the cell when negative).</summary>
 function CellEdgeRects(AEdges: TCellEdges; ALeft, ATop, ARight, ABottom,
   AThickPx: Integer; ASpan: TCellEdgeSpan = esFull; AMidPx: Integer = -1): TArray<TRect>;
+/// <summary>Stack-allocated variant of CellEdgeRects: fills ARects[0..Result-1]
+/// without heap allocation.</summary>
+function FillCellEdgeRects(AEdges: TCellEdges; ALeft, ATop, ARight, ABottom,
+  AThickPx: Integer; out ARects: TCellEdgeRectBuf; ASpan: TCellEdgeSpan = esFull;
+  AMidPx: Integer = -1): Integer;
 
 /// <summary>Mark a cell for an insert caret (drawn after glyphs): a 2-px bar at
 /// its left edge, or a bottom bar when GCaretUnderline is on.</summary>
@@ -192,13 +199,14 @@ begin
   end;
 end;
 
-function CellEdgeRects(AEdges: TCellEdges; ALeft, ATop, ARight, ABottom,
-  AThickPx: Integer; ASpan: TCellEdgeSpan; AMidPx: Integer): TArray<TRect>;
+function FillCellEdgeRects(AEdges: TCellEdges; ALeft, ATop, ARight, ABottom,
+  AThickPx: Integer; out ARects: TCellEdgeRectBuf; ASpan: TCellEdgeSpan;
+  AMidPx: Integer): Integer;
 var
   T, SideTop, SideBottom, Mid: Integer;
 begin
-  SetLength(Result, 0);
-  if (ARight <= ALeft) or (ABottom <= ATop) then
+  Result := 0;
+  if (AEdges = []) or (ARight <= ALeft) or (ABottom <= ATop) then
     Exit;
   T := AThickPx;
   if T < 1 then
@@ -217,13 +225,38 @@ begin
     esLower: SideTop := Mid - T div 2;
   end;
   if ceLeft in AEdges then
-    Result := Result + [TRect.Create(ALeft, SideTop, ALeft + T, SideBottom)];
+  begin
+    ARects[Result] := TRect.Create(ALeft, SideTop, ALeft + T, SideBottom);
+    Inc(Result);
+  end;
   if ceRight in AEdges then
-    Result := Result + [TRect.Create(ARight - T, SideTop, ARight, SideBottom)];
+  begin
+    ARects[Result] := TRect.Create(ARight - T, SideTop, ARight, SideBottom);
+    Inc(Result);
+  end;
   if ceTop in AEdges then
-    Result := Result + [TRect.Create(ALeft, ATop, ARight, ATop + T)];
+  begin
+    ARects[Result] := TRect.Create(ALeft, ATop, ARight, ATop + T);
+    Inc(Result);
+  end;
   if ceBottom in AEdges then
-    Result := Result + [TRect.Create(ALeft, ABottom - T, ARight, ABottom)];
+  begin
+    ARects[Result] := TRect.Create(ALeft, ABottom - T, ARight, ABottom);
+    Inc(Result);
+  end;
+end;
+
+function CellEdgeRects(AEdges: TCellEdges; ALeft, ATop, ARight, ABottom,
+  AThickPx: Integer; ASpan: TCellEdgeSpan; AMidPx: Integer): TArray<TRect>;
+var
+  Buf: TCellEdgeRectBuf;
+  Count, I: Integer;
+begin
+  Count := FillCellEdgeRects(AEdges, ALeft, ATop, ARight, ABottom, AThickPx,
+    Buf, ASpan, AMidPx);
+  SetLength(Result, Count);
+  for I := 0 to Count - 1 do
+    Result[I] := Buf[I];
 end;
 
 class function TCharCell.Make(const AChar: Char; AFg, ABg: TAlphaColor;
@@ -272,25 +305,9 @@ begin
   end;
 end;
 
-procedure PutTerminalText(var AGrid: TTerminalGrid; AX, AY: Integer;
-  const AText: string; AFg, ABg: TAlphaColor;
-  AAttributes: TCharCellAttributes);
-var
-  I, X, Rows: Integer;
-begin
-  Rows := Length(AGrid);
-  if (Rows = 0) or (AY < 0) or (AY >= Rows) then
-    Exit;
-  X := AX;
-  for I := 1 to Length(AText) do
-  begin
-    DrawGridChar(AGrid, X, AY, AText[I], AFg, ABg, AAttributes);
-    Inc(X, CharDisplayWidth(AText[I]));
-  end;
-end;
-
-procedure DrawGridChar(const AGrid: TTerminalGrid; AX, AY: Integer;
-  const ACh: Char; AFg, ABg: TAlphaColor; AAttr: TCharCellAttributes);
+procedure DrawGridCharWithWidth(const AGrid: TTerminalGrid; AX, AY: Integer;
+  const ACh: Char; AWidth: Integer; AFg, ABg: TAlphaColor;
+  AAttr: TCharCellAttributes); inline;
 var
   OldAttr: TCharCellAttributes;
 begin
@@ -306,7 +323,7 @@ begin
     AGrid[AY][AX - 1] := TCharCell.Make(' ', AGrid[AY][AX - 1].FgColor,
       AGrid[AY][AX - 1].BgColor);
   AAttr := AAttr - [ccaWide, ccaWideTail];
-  if CharDisplayWidth(ACh) = 2 then
+  if AWidth = 2 then
   begin
     if AX < High(AGrid[AY]) then
     begin
@@ -327,6 +344,30 @@ begin
   AGrid[AY][AX] := TCharCell.Make(ACh, AFg, ABg, AAttr);
 end;
 
+procedure PutTerminalText(var AGrid: TTerminalGrid; AX, AY: Integer;
+  const AText: string; AFg, ABg: TAlphaColor;
+  AAttributes: TCharCellAttributes);
+var
+  I, X, W, Rows: Integer;
+begin
+  Rows := Length(AGrid);
+  if (Rows = 0) or (AY < 0) or (AY >= Rows) then
+    Exit;
+  X := AX;
+  for I := 1 to Length(AText) do
+  begin
+    W := CharDisplayWidth(AText[I]);
+    DrawGridCharWithWidth(AGrid, X, AY, AText[I], W, AFg, ABg, AAttributes);
+    Inc(X, W);
+  end;
+end;
+
+procedure DrawGridChar(const AGrid: TTerminalGrid; AX, AY: Integer;
+  const ACh: Char; AFg, ABg: TAlphaColor; AAttr: TCharCellAttributes);
+begin
+  DrawGridCharWithWidth(AGrid, AX, AY, ACh, CharDisplayWidth(ACh), AFg, ABg, AAttr);
+end;
+
 procedure DrawGridIcon(const AGrid: TTerminalGrid; AX, AY, AIconId: Integer;
   const AFallback: Char; AFg, ABg: TAlphaColor);
 var
@@ -344,23 +385,25 @@ end;
 procedure FillGridRect(const AGrid: TTerminalGrid;
   ALeft, ATop, ARight, ABottom: Integer; const ACh: Char; AFg, ABg: TAlphaColor);
 var
-  X, Y: Integer;
+  X, Y, W: Integer;
 begin
+  W := CharDisplayWidth(ACh);
   for Y := ATop to ABottom do
     for X := ALeft to ARight do
-      DrawGridChar(AGrid, X, Y, ACh, AFg, ABg);
+      DrawGridCharWithWidth(AGrid, X, Y, ACh, W, AFg, ABg, []);
 end;
 
 procedure PutGridText(const AGrid: TTerminalGrid; AX, AY: Integer;
   const AText: string; AFg, ABg: TAlphaColor; AAttr: TCharCellAttributes);
 var
-  I, X: Integer;
+  I, X, W: Integer;
 begin
   X := AX;
   for I := 1 to Length(AText) do
   begin
-    DrawGridChar(AGrid, X, AY, AText[I], AFg, ABg, AAttr);
-    Inc(X, CharDisplayWidth(AText[I]));
+    W := CharDisplayWidth(AText[I]);
+    DrawGridCharWithWidth(AGrid, X, AY, AText[I], W, AFg, ABg, AAttr);
+    Inc(X, W);
   end;
 end;
 
@@ -375,7 +418,7 @@ begin
     W := CharDisplayWidth(AText[I]);
     if X + W - 1 > AMaxX then
       Break;
-    DrawGridChar(AGrid, X, AY, AText[I], AFg, ABg, AAttr);
+    DrawGridCharWithWidth(AGrid, X, AY, AText[I], W, AFg, ABg, AAttr);
     Inc(X, W);
   end;
 end;

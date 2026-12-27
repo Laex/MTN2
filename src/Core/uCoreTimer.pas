@@ -47,6 +47,9 @@ type
 /// nil restores the polled default.</summary>
 procedure SetCoreTimerBackendFactory(const AFactory: TCoreTimerBackendFactory);
 
+/// <summary>True when a host timer backend (such as FMX TTimer) is installed.</summary>
+function CoreTimerHasHostBackend: Boolean;
+
 /// <summary>Runs the polled timers that are due. Main thread only.</summary>
 procedure ProcessCoreTimers;
 
@@ -119,17 +122,36 @@ begin
   GFactory := AFactory;
 end;
 
+function CoreTimerHasHostBackend: Boolean;
+begin
+  Result := Assigned(GFactory);
+end;
+
 procedure ProcessCoreTimers;
 var
   Snapshot: TArray<TPolledBackend>;
   Now64: UInt64;
   B: TPolledBackend;
   Keep: ICoreTimerBackend;
+  I: Integer;
+  AnyDue: Boolean;
 begin
   if (GPolled = nil) or (GPolled.Count = 0) then
     Exit;
-  Snapshot := GPolled.ToArray;
   Now64 := PlatformTickCount64;
+  AnyDue := False;
+  for I := 0 to GPolled.Count - 1 do
+  begin
+    B := GPolled[I];
+    if B.Enabled and (Now64 >= B.Due) then
+    begin
+      AnyDue := True;
+      Break;
+    end;
+  end;
+  if not AnyDue then
+    Exit;
+  Snapshot := GPolled.ToArray;
   for B in Snapshot do
   begin
     // A tick may free timers; only a backend still registered is polled, and

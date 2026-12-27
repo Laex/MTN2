@@ -150,6 +150,7 @@ end;
 procedure TPrimaryScreenGrid.ScrollUpOne(AFg, ABg: TAlphaColor);
 var
   Y: Integer;
+  OldTop: TTerminalRow;
   BlankCell: TCharCell;
 begin
   if Assigned(FOnArchiveRow) then
@@ -159,9 +160,12 @@ begin
     ClearTerminalGrid(FGrid, AFg, ABg);
     Exit;
   end;
+  OldTop := FGrid[0];
   for Y := 0 to FRows - 2 do
     FGrid[Y] := FGrid[Y + 1];
-  SetLength(FGrid[FRows - 1], FCols);
+  FGrid[FRows - 1] := OldTop;
+  if Length(FGrid[FRows - 1]) <> FCols then
+    SetLength(FGrid[FRows - 1], FCols);
   BlankCell := TCharCell.Make(' ', AFg, ABg);
   for Y := 0 to FCols - 1 do
     FGrid[FRows - 1][Y] := BlankCell;

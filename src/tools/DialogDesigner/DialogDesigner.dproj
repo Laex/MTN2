@@ -171,7 +171,7 @@
         <DCCReference Include="..\..\Core\uThemeSpec.pas"/>
         <DCCReference Include="..\..\Core\uDataTheme.pas"/>
         <DCCReference Include="..\..\Core\uThemeRegistry.pas"/>
-        <DCCReference Include="..\..\Core\uTerminalRenderer.pas"/>
+        <DCCReference Include="..\..\Hosts\Fmx\uTerminalRenderer.pas"/>
         <DCCReference Include="uDialogDesignerForm.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

@@ -128,8 +128,13 @@
     },
     "DIALOG_COLUMNSCONFIG": {
       "$title": "Настраиваемые колонки",
-      "brief_auto": "Краткий вид, авто&ширина колонок",
-      "lbl_brief_width": "Краткий вид, ширина (10-50):",
+      "lbl_brief_mode": "Краткий вид:",
+      "brief_mode_items": {
+        "Manual": "Ручной",
+        "Automatic": "Автоматический",
+        "Auto with minimum": "Авто с минимумом"
+      },
+      "lbl_brief_width": "Ширина (10-50):",
       "col_ext": "&Расширение",
       "col_size": "Ра&змер",
       "col_modified": "Дата &изменения",
@@ -1540,6 +1545,7 @@
     "hotlist.groupNamePrompt": "Имя группы:",
     "hotlist.groupPrompt": "Группа (пусто - без группы):",
 
+    "briefMinimum": "Минимум (10-50):",
     "tmpRemove.title": "Удаление из списка",
     "tmpRemove.one": "Убрать «%s» с временной панели?",
     "tmpRemove.many": "Убрать выбранные элементы с временной панели (%d)?",

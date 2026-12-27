@@ -383,7 +383,7 @@
         <DCCReference Include="Core\uThemeRegistry.pas"/>
         <DCCReference Include="Core\uThemeController.pas"/>
         <DCCReference Include="Core\uThemeProxy.pas"/>
-        <DCCReference Include="Core\uTerminalRenderer.pas"/>
+        <DCCReference Include="Hosts\Fmx\uTerminalRenderer.pas"/>
         <DCCReference Include="Core\uFileClip.pas"/>
         <DCCReference Include="Core\uCoreTimer.pas"/>
         <DCCReference Include="Hosts\Fmx\uFmxTimer.pas"/>

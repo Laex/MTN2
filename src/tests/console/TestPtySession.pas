@@ -10,6 +10,7 @@ type
   TTestPtySession = class
   public
     [Test] procedure Run;
+    [Test] procedure TestCreatePtySessionInterface;
   end;
 
 implementation
@@ -141,6 +142,21 @@ end;
 procedure TTestPtySession.Run;
 begin
   RunTests;
+end;
+
+procedure TTestPtySession.TestCreatePtySessionInterface;
+var
+  Session: IPtySession;
+begin
+  Session := CreatePtySession;
+  Assert.IsTrue(Assigned(Session), 'CreatePtySession should return a session');
+  Assert.IsFalse(Session.IsRunning, 'Fresh session should not be running');
+  Assert.IsFalse(Session.Persistent, 'Fresh session should not be persistent');
+  Assert.AreEqual('', Session.LastError, 'Fresh session should have no error');
+  Session.ProfileId := 'cmd';
+  Assert.AreEqual('cmd', Session.ProfileId, 'ProfileId round-trips through IPtySession');
+  Session.Terminate;
+  Session := nil;
 end;
 
 initialization

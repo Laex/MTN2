@@ -131,39 +131,11 @@ var
   Val: TJSONValue;
   Arr: TJSONArray;
   Obj: TJSONObject;
+  Pair: TJSONPair;
   List: TList<TVfsEntry>;
   I: Integer;
   E: TVfsEntry;
-
-  function GetBool(const AName: string): Boolean;
-  var
-    V: TJSONValue;
-  begin
-    V := Obj.Values[AName];
-    Result := (V is TJSONBool) and TJSONBool(V).AsBoolean;
-  end;
-
-  function GetInt64(const AName: string): Int64;
-  var
-    V: TJSONValue;
-  begin
-    V := Obj.Values[AName];
-    if V is TJSONNumber then
-      Result := TJSONNumber(V).AsInt64
-    else
-      Result := 0;
-  end;
-
-  function GetStr(const AName: string): string;
-  var
-    V: TJSONValue;
-  begin
-    V := Obj.Values[AName];
-    if V is TJSONString then
-      Result := TJSONString(V).Value
-    else
-      Result := '';
-  end;
+  Key: string;
 
   function UnixToDateTime(ASeconds: Int64): TDateTime;
   begin
@@ -171,6 +143,27 @@ var
       Result := 0
     else
       Result := System.DateUtils.UnixToDateTime(ASeconds, False);
+  end;
+
+  function AsBool(AV: TJSONValue): Boolean; inline;
+  begin
+    Result := (AV is TJSONBool) and TJSONBool(AV).AsBoolean;
+  end;
+
+  function AsInt64(AV: TJSONValue): Int64; inline;
+  begin
+    if AV is TJSONNumber then
+      Result := TJSONNumber(AV).AsInt64
+    else
+      Result := 0;
+  end;
+
+  function AsStr(AV: TJSONValue): string; inline;
+  begin
+    if AV is TJSONString then
+      Result := TJSONString(AV).Value
+    else
+      Result := '';
   end;
 
 begin
@@ -182,31 +175,37 @@ begin
       if Val is TJSONArray then
       begin
         Arr := TJSONArray(Val);
+        List.Capacity := Arr.Count;
         for I := 0 to Arr.Count - 1 do
         begin
           if not (Arr.Items[I] is TJSONObject) then
             Continue;
           Obj := TJSONObject(Arr.Items[I]);
-          E.Name := GetStr('name');
-          E.Extension := GetStr('ext');
-          E.Size := GetInt64('size');
-          E.IsDirectory := GetBool('isDir');
-          E.IsHidden := GetBool('isHidden');
-          E.IsReadOnly := GetBool('isReadOnly');
-          E.IsSystem := GetBool('isSystem');
-          E.IsArchive := GetBool('isArchive');
-          E.IsCompressed := GetBool('isCompressed');
-          E.IsEncrypted := GetBool('isEncrypted');
-          E.IsTemporary := GetBool('isTemporary');
-          E.IsOffline := GetBool('isOffline');
-          E.IsLink := GetBool('isLink');
-          E.UnixMode := Cardinal(GetInt64('unixMode'));
-          E.CreationTime := UnixToDateTime(GetInt64('created'));
-          E.ModificationTime := UnixToDateTime(GetInt64('modified'));
-          E.AccessTime := UnixToDateTime(GetInt64('accessed'));
-          E.TargetURI := GetStr('targetUri');
-          E.DisplayText := GetStr('label');
-          E.Extra := ExtraFromJson(Obj.GetValue('extra'));
+          E := Default(TVfsEntry);
+          for Pair in Obj do
+          begin
+            Key := Pair.JsonString.Value;
+            if Key = 'name' then E.Name := AsStr(Pair.JsonValue)
+            else if Key = 'ext' then E.Extension := AsStr(Pair.JsonValue)
+            else if Key = 'size' then E.Size := AsInt64(Pair.JsonValue)
+            else if Key = 'isDir' then E.IsDirectory := AsBool(Pair.JsonValue)
+            else if Key = 'isHidden' then E.IsHidden := AsBool(Pair.JsonValue)
+            else if Key = 'isReadOnly' then E.IsReadOnly := AsBool(Pair.JsonValue)
+            else if Key = 'isSystem' then E.IsSystem := AsBool(Pair.JsonValue)
+            else if Key = 'isArchive' then E.IsArchive := AsBool(Pair.JsonValue)
+            else if Key = 'isCompressed' then E.IsCompressed := AsBool(Pair.JsonValue)
+            else if Key = 'isEncrypted' then E.IsEncrypted := AsBool(Pair.JsonValue)
+            else if Key = 'isTemporary' then E.IsTemporary := AsBool(Pair.JsonValue)
+            else if Key = 'isOffline' then E.IsOffline := AsBool(Pair.JsonValue)
+            else if Key = 'isLink' then E.IsLink := AsBool(Pair.JsonValue)
+            else if Key = 'unixMode' then E.UnixMode := Cardinal(AsInt64(Pair.JsonValue))
+            else if Key = 'created' then E.CreationTime := UnixToDateTime(AsInt64(Pair.JsonValue))
+            else if Key = 'modified' then E.ModificationTime := UnixToDateTime(AsInt64(Pair.JsonValue))
+            else if Key = 'accessed' then E.AccessTime := UnixToDateTime(AsInt64(Pair.JsonValue))
+            else if Key = 'targetUri' then E.TargetURI := AsStr(Pair.JsonValue)
+            else if Key = 'label' then E.DisplayText := AsStr(Pair.JsonValue)
+            else if Key = 'extra' then E.Extra := ExtraFromJson(Pair.JsonValue);
+          end;
           List.Add(E);
         end;
       end;

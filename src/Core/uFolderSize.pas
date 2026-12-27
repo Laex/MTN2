@@ -22,7 +22,7 @@ implementation
 
 uses
   System.IOUtils, System.Generics.Collections,
-  uZipVfs;
+  uZipVfs, uPlatformFileOps;
 
 procedure CalculateLocalFolderSize(const APath: string; ACancel: IJobCancelToken;
   AOnProgress: TFolderSizeProgressCallback; out ABytes: Int64;
@@ -91,7 +91,7 @@ begin
     begin
       Dir := Stack.Pop;
       EmitProgress(Dir);
-      Code := FindFirst(SafeCombinePath(Dir, '*'), faAnyFile, SR);
+      Code := FindFirst(WinApiPath(SafeCombinePath(Dir, '*')), faAnyFile, SR);
       try
         while Code = 0 do
         begin
@@ -104,7 +104,8 @@ begin
             if (SR.Attr and faDirectory) <> 0 then
             begin
               Inc(Folders);
-              Stack.Push(Full);
+              if not PlatformIsDirectoryLink(SR) then
+                Stack.Push(Full);
             end
             else
             begin

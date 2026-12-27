@@ -111,6 +111,8 @@ type
     FQuitConfirmed: Boolean;
     /// <summary>Settings were imported: PersistSession keeps the imported files.</summary>
     FSettingsImported: Boolean;
+    FRecomposePending: Boolean;
+    procedure FlushRecompose;
     procedure PrepareForSystemShutdown;
     function ConsoleBusyLines: TArray<string>;
     procedure ReleaseTaskbarButton;
@@ -1315,16 +1317,15 @@ procedure TMainForm.SyncRenderer;
 begin
   if not Assigned(FRenderer) then
     Exit;
-  FRenderer.Resize(ClientWidth, ClientHeight, Canvas);
-  UpdateCaption;
-  // The title and the maximize glyph live in the grid while the native
-  // title bar is hidden.
+  // Update title bar state before Resize so the single compose pass sees it.
   if Assigned(FDualPanel) and not GShowTitleBar then
   begin
     FDualPanel.WindowMaximized := WindowState = System.UITypes.TWindowState.wsMaximized;
     SyncChromeHover;
-    Recompose;
   end;
+  UpdateCaption;
+  FRenderer.Resize(ClientWidth, ClientHeight, Canvas);
+  FRecomposePending := False;
   Invalidate;
 end;
 
@@ -1708,7 +1709,7 @@ begin
   Result.ShowColumnHeaders := GShowColumnHeaders;
   Result.ShowSortLetter := GShowSortLetter;
   Result.BriefColumnWidth := GBriefColumnWidth;
-  Result.BriefAutoWidth := GBriefAutoWidth;
+  Result.BriefWidthMode := GBriefWidthMode;
   Result.EdgeBorders := GEdgeBorders;
   Result.ShowKeyBar := GShowKeyBar;
   Result.ShowStatusLine := GShowStatusLine;
@@ -1803,13 +1804,13 @@ begin
   FSession.ShowColumnHeaders := ASettings.ShowColumnHeaders;
   FSession.ShowSortLetter := ASettings.ShowSortLetter;
   FSession.BriefColumnWidth := ASettings.BriefColumnWidth;
-  FSession.BriefAutoWidth := ASettings.BriefAutoWidth;
+  FSession.BriefWidthMode := ASettings.BriefWidthMode;
   FSession.EdgeBorders := ASettings.EdgeBorders;
   GColumnSeparators := ASettings.ColumnSeparators;
   GShowColumnHeaders := ASettings.ShowColumnHeaders;
   GShowSortLetter := ASettings.ShowSortLetter;
   GBriefColumnWidth := ASettings.BriefColumnWidth;
-  GBriefAutoWidth := ASettings.BriefAutoWidth;
+  GBriefWidthMode := ASettings.BriefWidthMode;
   GEdgeBorders := ASettings.EdgeBorders;
   FSession.ShowKeyBar := ASettings.ShowKeyBar;
   FSession.ShowStatusLine := ASettings.ShowStatusLine;
@@ -1988,7 +1989,7 @@ begin
   GShowColumnHeaders := Sess.ShowColumnHeaders;
   GShowSortLetter := Sess.ShowSortLetter;
   GBriefColumnWidth := ClampBriefColumnWidth(Sess.BriefColumnWidth);
-  GBriefAutoWidth := Sess.BriefAutoWidth;
+  GBriefWidthMode := Sess.BriefWidthMode;
   GEdgeBorders := Sess.EdgeBorders;
   ApplyChromeRows(Sess.ShowMenuBar, Sess.ShowKeyBar, Sess.ShowStatusLine);
   GMenuHighlight := Sess.MenuHighlight;
@@ -2134,7 +2135,7 @@ begin
   Sess.ShowColumnHeaders := GShowColumnHeaders;
   Sess.ShowSortLetter := GShowSortLetter;
   Sess.BriefColumnWidth := GBriefColumnWidth;
-  Sess.BriefAutoWidth := GBriefAutoWidth;
+  Sess.BriefWidthMode := GBriefWidthMode;
   Sess.EdgeBorders := GEdgeBorders;
   Sess.ShowKeyBar := GShowKeyBar;
   Sess.ShowStatusLine := GShowStatusLine;
@@ -3058,7 +3059,7 @@ begin
   FSession.ShowColumnHeaders := True;
   FSession.ShowSortLetter := True;
   FSession.BriefColumnWidth := cBriefColumnWidthDefault;
-  FSession.BriefAutoWidth := False;
+  FSession.BriefWidthMode := bwmManual;
   FSession.EdgeBorders := True;
   FSession.ShowKeyBar := True;
   FSession.ShowStatusLine := True;
@@ -3312,14 +3313,23 @@ begin
   ARow := Trunc(Y / FRenderer.CellHeight);
 end;
 
-procedure TMainForm.Recompose;
+procedure TMainForm.FlushRecompose;
 begin
-  if (csDestroying in ComponentState) or not Assigned(FRenderer) then
+  if not FRecomposePending or (csDestroying in ComponentState) or
+     not Assigned(FRenderer) then
     Exit;
+  FRecomposePending := False;
   SyncChromeHover;
   UpdateCaption;
   UpdateTaskbarProgress;
   FRenderer.Recompose;
+end;
+
+procedure TMainForm.Recompose;
+begin
+  if (csDestroying in ComponentState) or not Assigned(FRenderer) then
+    Exit;
+  FRecomposePending := True;
   Invalidate;
 end;
 
@@ -3386,6 +3396,7 @@ end;
 
 procedure TMainForm.PaintFrame(Canvas: TCanvas);
 begin
+  FlushRecompose;
   if (Canvas.Scale > 0) and (Canvas.Scale <> FLastScale) then
   begin
     FLastScale := Canvas.Scale;

@@ -30,6 +30,7 @@ type
   TGlyphCache = class
   private
     FMap: TDictionary<TGlyphKey, TBitmap>;
+    FOrder: TQueue<TGlyphKey>;
     FFontName: string;
     FFontSize: Single;
     FCellW: Single;
@@ -37,11 +38,15 @@ type
     FScale: Single;
     FGlyphTop: Single;
     FContrast: Integer;
+    FEmojiFontInstalled: Integer;
     procedure SetContrast(ALevel: Integer);
+    function EmojiFontAvailable: Boolean;
   public
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
+    procedure EnsureSettings(ACellW, ACellH, AScale, AGlyphTop: Single;
+      const AFontName: string; AFontSize: Single);
     /// <summary>0 = off; 1..3 draw the glyph a second time with growing
     /// opacity, which fills in the faint anti-aliased fringe: thin light text
     /// on a dark background reads firmer. Changing it clears the cache.</summary>
@@ -51,6 +56,9 @@ type
     function GetGlyph(const ACh: Char; AFgColor: TAlphaColor; AStyle: TFontStyles;
       ACellW, ACellH, AScale, AGlyphTop: Single; const AFontName: string;
       AFontSize: Single; AWide: Boolean = False; ALow: Char = #0): TBitmap;
+    /// <summary>Fast lookup using the parameters already established by EnsureSettings.</summary>
+    function GetGlyphFast(const ACh: Char; AFgColor: TAlphaColor; AStyle: TFontStyles;
+      AWide: Boolean = False; ALow: Char = #0): TBitmap;
   end;
 
   /// <summary>Device pixels an italic glyph's bitmap extends past the cell on each
@@ -103,10 +111,14 @@ type
     // MeasureInk result for this font/size/scale: Resize re-runs the metrics
     // on every window resize, the ink probe only has to run when these change.
     FInkKey: string;
+    FMetricsKey: string;
     FInkTop, FInkBottom: Single;
     FInkOk: Boolean;
     FSceneScale: Single;
     FNeedRebuildBuffer: Boolean;
+    FFullRedrawNeeded: Boolean;
+    FPrevGrid: TTerminalGrid;
+    FPrevDefaultBg: TAlphaColor;
     FDefaultFg: TAlphaColor;
     FDefaultBg: TAlphaColor;
     FOnCompose: TComposeEvent;
@@ -121,19 +133,24 @@ type
     function FrontFrame: TBitmap; inline;
     function BackFrame: TBitmap; inline;
     procedure FlipFrames; inline;
+    function RowDiffersFromPrev(AY: Integer): Boolean;
+    procedure SyncPrevRow(AY: Integer);
     procedure RenderGridToBitmap;
     procedure RasterizeGrid;
-    procedure PaintBackgrounds(ACanvas: TCanvas);
-    procedure PaintWideGlyph(ACanvas: TCanvas; const AMatrix: TMatrix;
+    procedure PaintRowBackground(ACanvas: TCanvas; AY: Integer; AFillDefault: Boolean);
+    procedure PaintWideGlyph(ACanvas: TCanvas;
       X, Y: Integer; const ACell: TCharCell; ALow: Char);
-    function PaintShellIcon(ACanvas: TCanvas; const AMatrix: TMatrix;
+    function PaintShellIcon(ACanvas: TCanvas;
       const ARow: TTerminalRow; X, Y, ALastX: Integer): Integer;
-    procedure PaintHalfBlock(ACanvas: TCanvas; const AMatrix: TMatrix;
+    procedure PaintHalfBlock(ACanvas: TCanvas;
       X, Y: Integer; const ACell: TCharCell);
     function PaintTextRun(ACanvas: TCanvas; const ARow: TTerminalRow;
       X, Y, ALastX: Integer): Integer;
-    procedure PaintGlyphs(ACanvas: TCanvas);
-    procedure PaintDecorations(ACanvas: TCanvas);
+    function PaintBoxHRun(ACanvas: TCanvas; const ARow: TTerminalRow;
+      X, Y, ALastX: Integer): Integer;
+    procedure PaintRowGlyphs(ACanvas: TCanvas; AY: Integer);
+    procedure PaintRowDecorations(ACanvas: TCanvas; AY: Integer;
+      ASc: Single; AUlDev, ACaretDev: Integer);
     procedure DrawBoxGlyph(ACanvas: TCanvas; ACol, ARow, N, S, E, W: Integer;
       AColor: TAlphaColor);
     function EffectiveFontSize: Single;
@@ -238,17 +255,27 @@ constructor TGlyphCache.Create;
 begin
   inherited Create;
   FMap := TDictionary<TGlyphKey, TBitmap>.Create(TEqualityComparer<TGlyphKey>.Construct(GlyphKeyEquals, GlyphKeyHash));
+  FOrder := TQueue<TGlyphKey>.Create;
   FFontName := '';
   FFontSize := 0;
   FCellW := 0;
   FCellH := 0;
+  FEmojiFontInstalled := -1;
 end;
 
 destructor TGlyphCache.Destroy;
 begin
   Clear;
+  FOrder.Free;
   FMap.Free;
   inherited Destroy;
+end;
+
+function TGlyphCache.EmojiFontAvailable: Boolean;
+begin
+  if FEmojiFontInstalled < 0 then
+    FEmojiFontInstalled := Ord(FontFamilyInstalled('Segoe UI Emoji'));
+  Result := FEmojiFontInstalled <> 0;
 end;
 
 procedure TGlyphCache.SetContrast(ALevel: Integer);
@@ -267,6 +294,26 @@ begin
   for Pair in FMap do
     Pair.Value.Free;
   FMap.Clear;
+  FOrder.Clear;
+end;
+
+procedure TGlyphCache.EnsureSettings(ACellW, ACellH, AScale, AGlyphTop: Single;
+  const AFontName: string; AFontSize: Single);
+begin
+  if AScale <= 0 then
+    AScale := 1.0;
+  if (FFontName <> AFontName) or (FFontSize <> AFontSize) or
+     (FCellW <> ACellW) or (FCellH <> ACellH) or
+     (FScale <> AScale) or (FGlyphTop <> AGlyphTop) then
+  begin
+    Clear;
+    FFontName := AFontName;
+    FFontSize := AFontSize;
+    FCellW := ACellW;
+    FCellH := ACellH;
+    FScale := AScale;
+    FGlyphTop := AGlyphTop;
+  end;
 end;
 
 function FitGlyphLine(ALineH, AInkTop, AInkBottom, AScale: Single;
@@ -367,31 +414,22 @@ end;
 function TGlyphCache.GetGlyph(const ACh: Char; AFgColor: TAlphaColor; AStyle: TFontStyles;
   ACellW, ACellH, AScale, AGlyphTop: Single; const AFontName: string;
   AFontSize: Single; AWide: Boolean; ALow: Char): TBitmap;
+begin
+  EnsureSettings(ACellW, ACellH, AScale, AGlyphTop, AFontName, AFontSize);
+  Result := GetGlyphFast(ACh, AFgColor, AStyle, AWide, ALow);
+end;
+
+function TGlyphCache.GetGlyphFast(const ACh: Char; AFgColor: TAlphaColor;
+  AStyle: TFontStyles; AWide: Boolean; ALow: Char): TBitmap;
 var
-  Key: TGlyphKey;
+  Key, OldKey: TGlyphKey;
   GlyphText: string;
-  Bmp: TBitmap;
+  Bmp, OldBmp: TBitmap;
   W, H, PadDev, Margin: Integer;
   Emoji: Boolean;
   Source: TBitmap;
   R: TRectF;
 begin
-  if AScale <= 0 then
-    AScale := 1.0;
-  if (FFontName <> AFontName) or (FFontSize <> AFontSize) or
-     (FCellW <> ACellW) or (FCellH <> ACellH) or
-     (FScale <> AScale) or (FGlyphTop <> AGlyphTop) then
-  begin
-    Clear;
-    FFontName := AFontName;
-    FFontSize := AFontSize;
-    FCellW := ACellW;
-    FCellH := ACellH;
-    FScale := AScale;
-    FGlyphTop := AGlyphTop;
-  end;
-
-  FillChar(Key, SizeOf(Key), 0);
   Key.Ch := Ord(ACh);
   if IsUtf16Pair(ACh, ALow) then
     Key.Ch := $10000 + ((Ord(ACh) - $D800) shl 10) + Ord(ALow) - $DC00;
@@ -402,19 +440,26 @@ begin
   if FMap.TryGetValue(Key, Result) then
     Exit;
 
-  // CJK text brings thousands of distinct glyphs.
-  if FMap.Count > 4096 then
-    Clear;
+  // Bounded FIFO eviction avoids full-cache stutter on CJK-heavy screens.
+  while (FMap.Count >= 4096) and (FOrder.Count > 0) do
+  begin
+    OldKey := FOrder.Dequeue;
+    if FMap.TryGetValue(OldKey, OldBmp) then
+    begin
+      FMap.Remove(OldKey);
+      OldBmp.Free;
+    end;
+  end;
 
-  // Device pixels: the cell is snapped to them, so this is exactly the size
+  // Device pixels: the cell is snapped to them, so this is the size
   // of the glyph's DestRect on the frame.
-  W := Max(Round(ACellW * AScale), 1);
+  W := Max(Round(FCellW * FScale), 1);
   if AWide then
     W := W * 2;
-  H := Max(Round(ACellH * AScale), 1);
+  H := Max(Round(FCellH * FScale), 1);
   PadDev := 0;
   if TFontStyle.fsItalic in AStyle then
-    PadDev := ItalicGlyphPadDev(ACellW, AScale);
+    PadDev := ItalicGlyphPadDev(FCellW, FScale);
   W := W + 2 * PadDev;
 
   GlyphText := ACh;
@@ -425,26 +470,26 @@ begin
   if Emoji then
   begin
     // Emoji fonts have their own baseline. Leave room on all sides for the ink.
-    Margin := Max(1, Ceil(AFontSize * AScale));
+    Margin := Max(1, Ceil(FFontSize * FScale));
     Bmp.SetSize(4 * Margin, 4 * Margin);
-    R := RectF(0, Margin / AScale, Bmp.Width / AScale, Bmp.Height / AScale);
+    R := RectF(0, Margin / FScale, Bmp.Width / FScale, Bmp.Height / FScale);
   end
   else
   begin
     Bmp.SetSize(W, H);
     // A tall layout rect keeps FillText from dropping a line at the cell edge.
-    R := RectF(0, AGlyphTop, W / AScale, AGlyphTop + 3 * ACellH);
+    R := RectF(0, FGlyphTop, W / FScale, FGlyphTop + 3 * FCellH);
   end;
-  Bmp.BitmapScale := AScale;
+  Bmp.BitmapScale := FScale;
   if Bmp.Canvas.BeginScene then
   begin
     try
       Bmp.Canvas.Clear($00000000);
-      if Emoji and FontFamilyInstalled('Segoe UI Emoji') then
+      if Emoji and EmojiFontAvailable then
         Bmp.Canvas.Font.Family := 'Segoe UI Emoji'
       else
-        Bmp.Canvas.Font.Family := AFontName;
-      Bmp.Canvas.Font.Size := AFontSize;
+        Bmp.Canvas.Font.Family := FFontName;
+      Bmp.Canvas.Font.Size := FFontSize;
       Bmp.Canvas.Font.Style := AStyle;
       Bmp.Canvas.Fill.Kind := TBrushKind.Solid;
       Bmp.Canvas.Fill.Color := AFgColor;
@@ -468,6 +513,7 @@ begin
     end;
   end;
   FMap.Add(Key, Bmp);
+  FOrder.Enqueue(Key);
   Result := Bmp;
 end;
 
@@ -505,6 +551,7 @@ begin
   FDefaultBg := $FF000080;
   FGlyphCache := TGlyphCache.Create;
   FNeedRebuildBuffer := True;
+  FFullRedrawNeeded := True;
 end;
 
 destructor TTerminalRenderer.Destroy;
@@ -542,11 +589,13 @@ begin
     begin
       Frame.SetSize(AWidth, AHeight);
       FNeedRebuildBuffer := True;
+      FFullRedrawNeeded := True;
     end;
     if Frame.BitmapScale <> FSceneScale then
     begin
       Frame.BitmapScale := FSceneScale;
       FNeedRebuildBuffer := True;
+      FFullRedrawNeeded := True;
     end;
   end;
 end;
@@ -564,15 +613,23 @@ procedure TTerminalRenderer.CalculateCellMetrics(ACanvas: TCanvas);
 var
   Layout: TTextLayout;
   R: TRectF;
-  InkTop, InkBottom, Extra: Single;
-  InkKey: string;
+  InkTop, InkBottom, Extra, EffSize: Single;
+  InkKey, MetricsKey: string;
 begin
+  if FSceneScale <= 0 then
+    FSceneScale := 1.0;
+  EffSize := EffectiveFontSize;
+  MetricsKey := Format('%s|%g|%g|%d|%d|%d|%d', [FFontName, EffSize, FSceneScale,
+    Ord(FLineSpacing), FCellWidthExtra, FCellHeightExtra, Ord(Assigned(ACanvas))]);
+  if MetricsKey = FMetricsKey then
+    Exit;
+
   Layout := TTextLayoutManager.DefaultTextLayout.Create;
   try
     Layout.BeginUpdate;
     try
       Layout.Font.Family := FFontName;
-      Layout.Font.Size := EffectiveFontSize;
+      Layout.Font.Size := EffSize;
       Layout.WordWrap := False;
       Layout.HorizontalAlign := TTextAlign.Leading;
       Layout.VerticalAlign := TTextAlign.Leading;
@@ -587,14 +644,14 @@ begin
     if Assigned(ACanvas) then
     begin
       ACanvas.Font.Family := FFontName;
-      ACanvas.Font.Size := EffectiveFontSize;
+      ACanvas.Font.Size := EffSize;
       FCellWidth := Max(ACanvas.TextWidth('M'), FCellWidth);
       FCellHeight := Max(ACanvas.TextHeight('Wyg'), FCellHeight);
     end;
   finally
     Layout.Free;
   end;
-  // Natural glyph advance (before snapping). Box-drawing glyphs fill exactly
+  // Natural glyph advance (before snapping). Box-drawing glyphs fill
   // this advance, which is usually fractional (e.g. 7.7 px).
   FGlyphAdvW := Max(FCellWidth, 1);
   FGlyphAdvH := Max(FCellHeight, 1);
@@ -602,10 +659,8 @@ begin
   // Snap cell size to whole DEVICE pixels. The height also has to hold the
   // font's real ink: some fonts (Ubuntu Mono) draw descenders below the
   // reported line height, which would cut 1 px off g/j/p/q/y/[/]/_.
-  if FSceneScale <= 0 then
-    FSceneScale := 1.0;
   FCellWidth := (Max(Round(FCellWidth * FSceneScale), 1) + FCellWidthExtra) / FSceneScale;
-  InkKey := Format('%s|%g|%g|%g|%g', [FFontName, EffectiveFontSize, FSceneScale,
+  InkKey := Format('%s|%g|%g|%g|%g', [FFontName, EffSize, FSceneScale,
     FGlyphAdvW, FGlyphAdvH]);
   if InkKey <> FInkKey then
   begin
@@ -620,11 +675,13 @@ begin
     InkBottom := FGlyphAdvH;
   end;
   if FLineSpacing then
-    Extra := EffectiveFontSize * cLineSpacingEm
+    Extra := EffSize * cLineSpacingEm
   else
     Extra := 0;
   Extra := Extra + FCellHeightExtra / FSceneScale;
   FCellHeight := FitGlyphLine(FGlyphAdvH, InkTop, InkBottom, FSceneScale, FGlyphTop, Extra);
+  FMetricsKey := MetricsKey;
+  FFullRedrawNeeded := True;
 end;
 
 function TTerminalRenderer.MeasureInk(ALineH: Single; out AInkTop, AInkBottom: Single): Boolean;
@@ -719,6 +776,7 @@ begin
     else
       FillDemoContent;
     FNeedRebuildBuffer := True;
+    FFullRedrawNeeded := True;
   end;
 end;
 
@@ -859,6 +917,7 @@ end;
 procedure TTerminalRenderer.Invalidate;
 begin
   FNeedRebuildBuffer := True;
+  FFullRedrawNeeded := True;
 end;
 
 procedure TTerminalRenderer.Present;
@@ -1045,56 +1104,93 @@ begin
   FOnRasterized(TStopwatch.GetTimeStamp - T0);
 end;
 
-procedure TTerminalRenderer.PaintBackgrounds(ACanvas: TCanvas);
+function TTerminalRenderer.RowDiffersFromPrev(AY: Integer): Boolean;
 var
-  X, Y, RunX, LastX: Integer;
+  X, LastX: Integer;
+  CurRow, PrevRow: TTerminalRow;
+begin
+  if (AY < 0) or (AY >= Length(FGrid)) or (AY >= Length(FPrevGrid)) then
+    Exit(True);
+  CurRow := FGrid[AY];
+  PrevRow := FPrevGrid[AY];
+  if Length(CurRow) <> Length(PrevRow) then
+    Exit(True);
+  LastX := Min(FCols, Length(CurRow)) - 1;
+  for X := 0 to LastX do
+    if not SameCharCell(CurRow[X], PrevRow[X]) then
+      Exit(True);
+  Result := False;
+end;
+
+procedure TTerminalRenderer.SyncPrevRow(AY: Integer);
+var
+  Len: Integer;
+begin
+  if (AY < 0) or (AY >= Length(FGrid)) then
+    Exit;
+  if Length(FPrevGrid) <> Length(FGrid) then
+    SetLength(FPrevGrid, Length(FGrid));
+  Len := Length(FGrid[AY]);
+  if Length(FPrevGrid[AY]) <> Len then
+    SetLength(FPrevGrid[AY], Len);
+  if Len > 0 then
+    Move(FGrid[AY][0], FPrevGrid[AY][0], Len * SizeOf(TCharCell));
+end;
+
+procedure TTerminalRenderer.PaintRowBackground(ACanvas: TCanvas; AY: Integer;
+  AFillDefault: Boolean);
+var
+  X, RunX, LastX: Integer;
   Row: TTerminalRow;
   RunBg: TAlphaColor;
 begin
-  // Backgrounds are aligned to physical pixels (crisp cell borders).
-  for Y := 0 to Min(FRows, Length(FGrid)) - 1 do
+  Row := FGrid[AY];
+  LastX := Min(FCols, Length(Row)) - 1;
+  X := 0;
+  while X <= LastX do
   begin
-    Row := FGrid[Y];
-    LastX := Min(FCols, Length(Row)) - 1;
-    X := 0;
-    while X <= LastX do
+    RunBg := Row[X].BgColor;
+    RunX := X + 1;
+    while (RunX <= LastX) and (Row[RunX].BgColor = RunBg) do
+      Inc(RunX);
+    if AFillDefault then
     begin
-      RunBg := Row[X].BgColor;
-      RunX := X + 1;
-      while (RunX <= LastX) and (Row[RunX].BgColor = RunBg) do
-        Inc(RunX);
-      if (RunBg <> FDefaultBg) and ((RunBg and $FF000000) <> 0) then
-      begin
-        ACanvas.Fill.Color := RunBg;
-        ACanvas.FillRect(RectF(FXLeft[X], FYTop[Y], FXLeft[RunX], FYTop[Y + 1]),
-          0, 0, [], 1);
-      end;
-      X := RunX;
+      if (RunBg and $FF000000) <> 0 then
+        ACanvas.Fill.Color := RunBg
+      else
+        ACanvas.Fill.Color := FDefaultBg;
+      ACanvas.FillRect(RectF(FXLeft[X], FYTop[AY], FXLeft[RunX], FYTop[AY + 1]),
+        0, 0, [], 1);
+    end
+    else if (RunBg <> FDefaultBg) and ((RunBg and $FF000000) <> 0) then
+    begin
+      ACanvas.Fill.Color := RunBg;
+      ACanvas.FillRect(RectF(FXLeft[X], FYTop[AY], FXLeft[RunX], FYTop[AY + 1]),
+        0, 0, [], 1);
     end;
+    X := RunX;
   end;
 end;
 
 procedure TTerminalRenderer.PaintWideGlyph(ACanvas: TCanvas;
-  const AMatrix: TMatrix; X, Y: Integer; const ACell: TCharCell; ALow: Char);
+  X, Y: Integer; const ACell: TCharCell; ALow: Char);
 var
   Style: TFontStyles;
   GlyphBmp: TBitmap;
 begin
-  // No italic slant: a wide glyph fills its two cells exactly.
+  // No italic slant: a wide glyph fills its two cells.
   Style := [];
   if ccaBold in ACell.Attributes then
     Include(Style, TFontStyle.fsBold);
-  GlyphBmp := FGlyphCache.GetGlyph(ACell.CharValue, ACell.FgColor, Style,
-    FCellWidth, FCellHeight, FSceneScale, FGlyphTop, FFontFamily,
-    EffectiveFontSize, True, ALow);
-  ACanvas.SetMatrix(AMatrix);
+  GlyphBmp := FGlyphCache.GetGlyphFast(ACell.CharValue, ACell.FgColor, Style,
+    True, ALow);
   if Assigned(GlyphBmp) and (GlyphBmp.Width > 0) and (GlyphBmp.Height > 0) then
     ACanvas.DrawBitmap(GlyphBmp, RectF(0, 0, GlyphBmp.Width, GlyphBmp.Height),
       RectF(FXLeft[X], FYTop[Y], FXLeft[X + 2], FYTop[Y + 1]), 1.0, True);
 end;
 
 function TTerminalRenderer.PaintShellIcon(ACanvas: TCanvas;
-  const AMatrix: TMatrix; const ARow: TTerminalRow; X, Y, ALastX: Integer): Integer;
+  const ARow: TTerminalRow; X, Y, ALastX: Integer): Integer;
 var
   Cell: TCharCell;
   IconBmp: TBitmap;
@@ -1106,7 +1202,6 @@ begin
   IconBmp := ShellIconBitmap(Cell.IconId);
   if IconBmp = nil then
     Exit;
-  ACanvas.SetMatrix(AMatrix);
   IconSpan := 1;
   while (X + IconSpan <= ALastX) and (IconSpan < cShellIconCells) and
         (ARow[X + IconSpan].IconId = 0) and
@@ -1133,12 +1228,11 @@ begin
 end;
 
 procedure TTerminalRenderer.PaintHalfBlock(ACanvas: TCanvas;
-  const AMatrix: TMatrix; X, Y: Integer; const ACell: TCharCell);
+  X, Y: Integer; const ACell: TCharCell);
 var
   CellRect: TRectF;
 begin
-  // Fills the exact half-cell (button shadows); font glyphs leave gaps.
-  ACanvas.SetMatrix(AMatrix);
+  // Fills the half-cell (button shadows); font glyphs leave gaps.
   ACanvas.Fill.Kind := TBrushKind.Solid;
   ACanvas.Fill.Color := ACell.FgColor;
   if ACell.CharValue = chLowerHalf then
@@ -1148,6 +1242,53 @@ begin
     CellRect := RectF(FXLeft[X], FYTop[Y],
       FXLeft[X + 1], FYTop[Y] + FCellHeight * 0.5);
   ACanvas.FillRect(CellRect, 0, 0, [], 1);
+end;
+
+function TTerminalRenderer.PaintBoxHRun(ACanvas: TCanvas;
+  const ARow: TTerminalRow; X, Y, ALastX: Integer): Integer;
+var
+  Ch: Char;
+  Color: TAlphaColor;
+  Sc, minCellDev: Single;
+  L, T, R, B, CYd, tDev, offDev, half, Weight: Integer;
+begin
+  Ch := ARow[X].CharValue;
+  Color := ARow[X].FgColor;
+  if Ch = chBoxH then
+    Weight := 1
+  else
+    Weight := 2;
+  Result := X + 1;
+  while (Result <= ALastX) and (ARow[Result].IconId = 0) and
+        (ARow[Result].CharValue = Ch) and (ARow[Result].FgColor = Color) do
+    Inc(Result);
+
+  Sc := FSceneScale;
+  if Sc <= 0 then
+    Sc := 1.0;
+  ACanvas.Fill.Kind := TBrushKind.Solid;
+  ACanvas.Fill.Color := Color;
+
+  L := Round(X * FCellWidth * Sc);
+  T := Round(Y * FCellHeight * Sc);
+  R := Round(Result * FCellWidth * Sc);
+  B := Round((Y + 1) * FCellHeight * Sc);
+  CYd := (T + B) div 2;
+  minCellDev := Min(Round((X + 1) * FCellWidth * Sc) - L, B - T);
+  tDev := Max(1, Round(minCellDev * 0.11));
+  half := tDev div 2;
+  offDev := tDev;
+
+  if Weight = 1 then
+    ACanvas.FillRect(RectF(L / Sc, (CYd - half) / Sc, R / Sc, (CYd - half + tDev) / Sc),
+      0, 0, [], 1)
+  else
+  begin
+    ACanvas.FillRect(RectF(L / Sc, (CYd - offDev - half) / Sc, R / Sc, (CYd - offDev - half + tDev) / Sc),
+      0, 0, [], 1);
+    ACanvas.FillRect(RectF(L / Sc, (CYd + offDev - half) / Sc, R / Sc, (CYd + offDev - half + tDev) / Sc),
+      0, 0, [], 1);
+  end;
 end;
 
 function TTerminalRenderer.PaintTextRun(ACanvas: TCanvas;
@@ -1160,7 +1301,7 @@ var
   GlyphBmp: TBitmap;
   DestRect: TRectF;
   PadPx: Single;
-  Sub: TCharCell;
+  Ch: Char;
 begin
   // Contiguous characters of the same color and style form a run.
   // ccaInsertCaret is a post-glyph overlay and must not split the run.
@@ -1169,14 +1310,14 @@ begin
   Result := X;
   while Result <= ALastX do
   begin
-    Sub := ARow[Result];
-    if (Result < ALastX) and IsUtf16Pair(Sub.CharValue, ARow[Result + 1].CharValue) then
+    Ch := ARow[Result].CharValue;
+    if (Result < ALastX) and IsUtf16Pair(Ch, ARow[Result + 1].CharValue) then
       Break;
-    if (Sub.IconId > 0) or (Sub.FgColor <> RunFg) or
-       ((Sub.Attributes - [ccaInsertCaret]) <> RunAttr) or
-       (Sub.CharValue <= #32) or
-       (Sub.CharValue = chLowerHalf) or (Sub.CharValue = chUpperHalf) or
-       ((Sub.CharValue >= #$2500) and ClassifyBoxChar(Sub.CharValue, BN, BS, BE, BW)) then
+    if (ARow[Result].IconId > 0) or (ARow[Result].FgColor <> RunFg) or
+       ((ARow[Result].Attributes - [ccaInsertCaret]) <> RunAttr) or
+       (Ch <= #32) or
+       (Ch = chLowerHalf) or (Ch = chUpperHalf) or
+       ((Ch >= #$2500) and ClassifyBoxChar(Ch, BN, BS, BE, BW)) then
       Break;
     Inc(Result);
   end;
@@ -1194,9 +1335,7 @@ begin
 
   for I := X to Result - 1 do
   begin
-    GlyphBmp := FGlyphCache.GetGlyph(ARow[I].CharValue, RunFg, Style,
-      FCellWidth, FCellHeight, FSceneScale, FGlyphTop, FFontFamily,
-      EffectiveFontSize);
+    GlyphBmp := FGlyphCache.GetGlyphFast(ARow[I].CharValue, RunFg, Style);
     if Assigned(GlyphBmp) and (GlyphBmp.Width > 0) and (GlyphBmp.Height > 0) then
     begin
       DestRect := RectF(FXLeft[I] - PadPx, FYTop[Y], FXLeft[I + 1] + PadPx, FYTop[Y + 1]);
@@ -1206,160 +1345,170 @@ begin
   end;
 end;
 
-procedure TTerminalRenderer.PaintGlyphs(ACanvas: TCanvas);
+procedure TTerminalRenderer.PaintRowGlyphs(ACanvas: TCanvas; AY: Integer);
 var
-  X, Y, LastX, Next: Integer;
+  X, LastX, Next: Integer;
   BN, BS, BE, BW: Integer;
   Row: TTerminalRow;
-  Cell: TCharCell;
-  SavedMatrix: TMatrix;
+  Ch: Char;
 begin
-  SavedMatrix := ACanvas.Matrix;
-  for Y := 0 to Min(FRows, Length(FGrid)) - 1 do
+  Row := FGrid[AY];
+  LastX := Min(FCols, Length(Row)) - 1;
+  X := 0;
+  while X <= LastX do
   begin
-    Row := FGrid[Y];
-    LastX := Min(FCols, Length(Row)) - 1;
-    X := 0;
-    while X <= LastX do
+    Ch := Row[X].CharValue;
+
+    if (X < LastX) and (Row[X].IconId = 0) and (Ch > ' ') and
+       ((ccaWide in Row[X].Attributes) or IsUtf16Pair(Ch, Row[X + 1].CharValue)) then
     begin
-      Cell := Row[X];
-
-      if (X < LastX) and (Cell.IconId = 0) and (Cell.CharValue > ' ') and
-         ((ccaWide in Cell.Attributes) or IsUtf16Pair(Cell.CharValue, Row[X + 1].CharValue)) then
-      begin
-        PaintWideGlyph(ACanvas, SavedMatrix, X, Y, Cell, Row[X + 1].CharValue);
-        Inc(X, 2);
-        Continue;
-      end;
-
-      if Cell.IconId > 0 then
-      begin
-        Next := PaintShellIcon(ACanvas, SavedMatrix, Row, X, Y, LastX);
-        if Next > X then
-        begin
-          X := Next;
-          Continue;
-        end;
-      end;
-
-      if Cell.CharValue <= ' ' then
-      begin
-        Inc(X);
-        Continue;
-      end;
-
-      if (Cell.CharValue = chLowerHalf) or (Cell.CharValue = chUpperHalf) then
-      begin
-        PaintHalfBlock(ACanvas, SavedMatrix, X, Y, Cell);
-        Inc(X);
-        Continue;
-      end;
-
-      if (Cell.CharValue >= #$2500) and ClassifyBoxChar(Cell.CharValue, BN, BS, BE, BW) then
-      begin
-        ACanvas.SetMatrix(SavedMatrix);
-        DrawBoxGlyph(ACanvas, X, Y, BN, BS, BE, BW, Cell.FgColor);
-        Inc(X);
-        Continue;
-      end;
-
-      Next := PaintTextRun(ACanvas, Row, X, Y, LastX);
-      if Next > X then
-        X := Next
-      else
-        Inc(X);
+      PaintWideGlyph(ACanvas, X, AY, Row[X], Row[X + 1].CharValue);
+      Inc(X, 2);
+      Continue;
     end;
+
+    if Row[X].IconId > 0 then
+    begin
+      Next := PaintShellIcon(ACanvas, Row, X, AY, LastX);
+      if Next > X then
+      begin
+        X := Next;
+        Continue;
+      end;
+    end;
+
+    if Ch <= ' ' then
+    begin
+      Inc(X);
+      Continue;
+    end;
+
+    if (Ch = chLowerHalf) or (Ch = chUpperHalf) then
+    begin
+      PaintHalfBlock(ACanvas, X, AY, Row[X]);
+      Inc(X);
+      Continue;
+    end;
+
+    if (Ch = chBoxH) or (Ch = chDblH) then
+    begin
+      X := PaintBoxHRun(ACanvas, Row, X, AY, LastX);
+      Continue;
+    end;
+
+    if (Ch >= #$2500) and ClassifyBoxChar(Ch, BN, BS, BE, BW) then
+    begin
+      DrawBoxGlyph(ACanvas, X, AY, BN, BS, BE, BW, Row[X].FgColor);
+      Inc(X);
+      Continue;
+    end;
+
+    Next := PaintTextRun(ACanvas, Row, X, AY, LastX);
+    if Next > X then
+      X := Next
+    else
+      Inc(X);
   end;
-  ACanvas.SetMatrix(SavedMatrix);
 end;
 
-procedure TTerminalRenderer.PaintDecorations(ACanvas: TCanvas);
+procedure TTerminalRenderer.PaintRowDecorations(ACanvas: TCanvas; AY: Integer;
+  ASc: Single; AUlDev, ACaretDev: Integer);
 var
-  X, Y, LastX, DevL, DevR, DevT, DevB, UlDev, CaretDev, BoxT: Integer;
-  Sc: Single;
+  X, RunEnd, LastX, DevL, DevR, DevT, DevB, BoxT, EdgeCount, EIdx: Integer;
   Row: TTerminalRow;
   Attrs: TCharCellAttributes;
-  EdgeRect: TRect;
+  Fg: TAlphaColor;
+  EdgeBuf: TCellEdgeRectBuf;
 begin
-  Sc := FSceneScale;
-  if Sc <= 0 then
-    Sc := 1.0;
-  ACanvas.Fill.Kind := TBrushKind.Solid;
-  UlDev := Max(1, Round(Sc));
-  CaretDev := Max(2, Round(2 * Sc));
+  Row := FGrid[AY];
+  LastX := Min(FCols, Length(Row)) - 1;
 
-  for Y := 0 to Min(FRows, Length(FGrid)) - 1 do
+  // Batched underline runs
+  X := 0;
+  while X <= LastX do
   begin
-    Row := FGrid[Y];
-    LastX := Min(FCols, Length(Row)) - 1;
-    for X := 0 to LastX do
+    if not (ccaUnderline in Row[X].Attributes) then
     begin
-      Attrs := Row[X].Attributes;
-      if (Attrs * [ccaUnderline, ccaStrike, ccaInsertCaret] = []) and
-         (Row[X].Edges = []) then
-        Continue;
-      DevL := Round(FXLeft[X] * Sc);
+      Inc(X);
+      Continue;
+    end;
+    Fg := Row[X].FgColor;
+    RunEnd := X + 1;
+    while (RunEnd <= LastX) and (ccaUnderline in Row[RunEnd].Attributes) and
+          (Row[RunEnd].FgColor = Fg) do
+      Inc(RunEnd);
+    DevL := Round(FXLeft[X] * ASc);
+    DevR := Round(FXLeft[RunEnd] * ASc);
+    DevB := Round(FYTop[AY + 1] * ASc) - Max(1, Round(FCellHeight * ASc * 0.08));
+    ACanvas.Fill.Color := Fg;
+    ACanvas.FillRect(RectF(DevL / ASc, (DevB - AUlDev) / ASc, DevR / ASc, DevB / ASc),
+      0, 0, [], 1);
+    X := RunEnd;
+  end;
 
-      // Underline (Markdown links, ANSI SGR 4): a 1 CSS-px bar in the glyph
-      // colour just above the cell's bottom edge, spaces included so a
-      // multi-word link reads as one underlined run.
-      if ccaUnderline in Attrs then
+  // Batched strikethrough runs
+  X := 0;
+  while X <= LastX do
+  begin
+    if not (ccaStrike in Row[X].Attributes) then
+    begin
+      Inc(X);
+      Continue;
+    end;
+    Fg := Row[X].FgColor;
+    RunEnd := X + 1;
+    while (RunEnd <= LastX) and (ccaStrike in Row[RunEnd].Attributes) and
+          (Row[RunEnd].FgColor = Fg) do
+      Inc(RunEnd);
+    DevL := Round(FXLeft[X] * ASc);
+    DevR := Round(FXLeft[RunEnd] * ASc);
+    DevT := Round((FYTop[AY] + FCellHeight * 0.55) * ASc);
+    ACanvas.Fill.Color := Fg;
+    ACanvas.FillRect(RectF(DevL / ASc, DevT / ASc, DevR / ASc, (DevT + AUlDev) / ASc),
+      0, 0, [], 1);
+    X := RunEnd;
+  end;
+
+  // Per-cell insert caret and edge borders
+  for X := 0 to LastX do
+  begin
+    Attrs := Row[X].Attributes;
+    if not (ccaInsertCaret in Attrs) and (Row[X].Edges = []) then
+      Continue;
+    DevL := Round(FXLeft[X] * ASc);
+
+    if ccaInsertCaret in Attrs then
+    begin
+      DevT := Round(FYTop[AY] * ASc);
+      DevB := Round(FYTop[AY + 1] * ASc);
+      ACanvas.Fill.Color := InsertCaretColor(Row[X].BgColor);
+      if GCaretUnderline then
       begin
-        DevR := Round(FXLeft[X + 1] * Sc);
-        DevB := Round(FYTop[Y + 1] * Sc) - Max(1, Round(FCellHeight * Sc * 0.08));
-        ACanvas.Fill.Color := Row[X].FgColor;
-        ACanvas.FillRect(RectF(DevL / Sc, (DevB - UlDev) / Sc, DevR / Sc, DevB / Sc),
+        DevR := Round(FXLeft[X + 1] * ASc);
+        ACanvas.FillRect(RectF(DevL / ASc,
+          (DevB - Max(ACaretDev, Round(FCellHeight * ASc * 0.18))) / ASc,
+          DevR / ASc, DevB / ASc), 0, 0, [], 1);
+      end
+      else
+        ACanvas.FillRect(RectF(DevL / ASc, DevT / ASc, (DevL + ACaretDev) / ASc, DevB / ASc),
           0, 0, [], 1);
-      end;
+    end;
 
-      // Strikethrough (Markdown ~~text~~): a 1 CSS-px bar in the glyph colour
-      // through the middle of the cell, spaces included.
-      if ccaStrike in Attrs then
-      begin
-        DevR := Round(FXLeft[X + 1] * Sc);
-        DevT := Round((FYTop[Y] + FCellHeight * 0.55) * Sc);
-        ACanvas.Fill.Color := Row[X].FgColor;
-        ACanvas.FillRect(RectF(DevL / Sc, DevT / Sc, DevR / Sc, (DevT + UlDev) / Sc),
-          0, 0, [], 1);
-      end;
-
-      // Insert caret (2 CSS-px bar at the left edge of the marked cell), drawn
-      // after glyphs so space cells still get a caret.
-      if ccaInsertCaret in Attrs then
-      begin
-        DevT := Round(FYTop[Y] * Sc);
-        DevB := Round(FYTop[Y + 1] * Sc);
-        ACanvas.Fill.Color := InsertCaretColor(Row[X].BgColor);
-        if GCaretUnderline then
-        begin
-          DevR := Round(FXLeft[X + 1] * Sc);
-          ACanvas.FillRect(RectF(DevL / Sc,
-            (DevB - Max(CaretDev, Round(FCellHeight * Sc * 0.18))) / Sc,
-            DevR / Sc, DevB / Sc), 0, 0, [], 1);
-        end
-        else
-          ACanvas.FillRect(RectF(DevL / Sc, DevT / Sc, (DevL + CaretDev) / Sc, DevB / Sc),
-            0, 0, [], 1);
-      end;
-
-      // Edge lines along the outer sides of the cell, over its text; the cell's
-      // own pixels, so neighbouring cells' lines meet without gaps.
-      if Row[X].Edges <> [] then
-      begin
-        ACanvas.Fill.Color := Row[X].EdgeColor;
-        DevT := Round(Y * FCellHeight * Sc);
-        DevB := Round((Y + 1) * FCellHeight * Sc);
-        DevR := Round((X + 1) * FCellWidth * Sc);
-        // The box-drawing line weight and middle line of DrawBoxGlyph.
-        BoxT := Max(1, Round(Min(DevR - Round(X * FCellWidth * Sc), DevB - DevT) * 0.11));
-        if Row[X].EdgeThick > 0 then
-          BoxT := Row[X].EdgeThick * UlDev;
-        for EdgeRect in CellEdgeRects(Row[X].Edges, DevL, Round(FYTop[Y] * Sc),
-          Round(FXLeft[X + 1] * Sc), Round(FYTop[Y + 1] * Sc),
-          BoxT, Row[X].EdgeSpan, (DevT + DevB) div 2) do
-          ACanvas.FillRect(RectF(EdgeRect.Left / Sc, EdgeRect.Top / Sc,
-            EdgeRect.Right / Sc, EdgeRect.Bottom / Sc), 0, 0, [], 1);
-      end;
+    if Row[X].Edges <> [] then
+    begin
+      ACanvas.Fill.Color := Row[X].EdgeColor;
+      DevT := Round(AY * FCellHeight * ASc);
+      DevB := Round((AY + 1) * FCellHeight * ASc);
+      DevR := Round((X + 1) * FCellWidth * ASc);
+      BoxT := Max(1, Round(Min(DevR - Round(X * FCellWidth * ASc), DevB - DevT) * 0.11));
+      if Row[X].EdgeThick > 0 then
+        BoxT := Row[X].EdgeThick * AUlDev;
+      EdgeCount := FillCellEdgeRects(Row[X].Edges, DevL, Round(FYTop[AY] * ASc),
+        Round(FXLeft[X + 1] * ASc), Round(FYTop[AY + 1] * ASc),
+        BoxT, EdgeBuf, Row[X].EdgeSpan, (DevT + DevB) div 2);
+      for EIdx := 0 to EdgeCount - 1 do
+        ACanvas.FillRect(RectF(EdgeBuf[EIdx].Left / ASc, EdgeBuf[EIdx].Top / ASc,
+          EdgeBuf[EIdx].Right / ASc, EdgeBuf[EIdx].Bottom / ASc), 0, 0, [], 1);
     end;
   end;
 end;
@@ -1368,27 +1517,91 @@ procedure TTerminalRenderer.RasterizeGrid;
 var
   Target: TBitmap;
   Canvas: TCanvas;
+  RowCount, Y, DirtyCount, UlDev, CaretDev: Integer;
+  DirtyRows: TArray<Boolean>;
+  Sc, EffSize: Single;
+  FullRedraw: Boolean;
 begin
-  Target := BackFrame;
+  RowCount := Min(FRows, Length(FGrid));
+  FullRedraw := FFullRedrawNeeded or (FDefaultBg <> FPrevDefaultBg) or
+    (Length(FPrevGrid) <> Length(FGrid));
+
+  DirtyCount := 0;
+  if not FullRedraw then
+  begin
+    SetLength(DirtyRows, RowCount);
+    for Y := 0 to RowCount - 1 do
+    begin
+      DirtyRows[Y] := RowDiffersFromPrev(Y);
+      if DirtyRows[Y] then
+        Inc(DirtyCount);
+    end;
+    if DirtyCount = 0 then
+    begin
+      FNeedRebuildBuffer := False;
+      Exit;
+    end;
+    // Full frame redraw when every row changed uses BackFrame + flip.
+    if DirtyCount >= RowCount then
+      FullRedraw := True;
+  end;
+
+  if FullRedraw then
+    Target := BackFrame
+  else
+    Target := FrontFrame;
+
   if (Target.Width < 1) or (Target.Height < 1) then
     Exit;
+
+  Sc := FSceneScale;
+  if Sc <= 0 then
+    Sc := 1.0;
+  EffSize := EffectiveFontSize;
+  FGlyphCache.EnsureSettings(FCellWidth, FCellHeight, Sc, FGlyphTop, FFontFamily, EffSize);
+  UlDev := Max(1, Round(Sc));
+  CaretDev := Max(2, Round(2 * Sc));
+
   if not Target.Canvas.BeginScene then
     Exit;
   try
     Canvas := Target.Canvas;
-    Canvas.Clear(FDefaultBg);
+    if FullRedraw then
+      Canvas.Clear(FDefaultBg);
     Canvas.Font.Family := FFontFamily;
-    Canvas.Font.Size := EffectiveFontSize;
+    Canvas.Font.Size := EffSize;
     Canvas.Fill.Kind := TBrushKind.Solid;
 
-    PaintBackgrounds(Canvas);
-    PaintGlyphs(Canvas);
-    PaintDecorations(Canvas);
+    if FullRedraw then
+    begin
+      for Y := 0 to RowCount - 1 do
+      begin
+        PaintRowBackground(Canvas, Y, False);
+        PaintRowGlyphs(Canvas, Y);
+        PaintRowDecorations(Canvas, Y, Sc, UlDev, CaretDev);
+        SyncPrevRow(Y);
+      end;
+    end
+    else
+    begin
+      for Y := 0 to RowCount - 1 do
+      begin
+        if not DirtyRows[Y] then
+          Continue;
+        PaintRowBackground(Canvas, Y, True);
+        PaintRowGlyphs(Canvas, Y);
+        PaintRowDecorations(Canvas, Y, Sc, UlDev, CaretDev);
+        SyncPrevRow(Y);
+      end;
+    end;
   finally
     Target.Canvas.EndScene;
   end;
 
-  FlipFrames;
+  if FullRedraw then
+    FlipFrames;
+  FPrevDefaultBg := FDefaultBg;
+  FFullRedrawNeeded := False;
   FNeedRebuildBuffer := False;
 end;
 

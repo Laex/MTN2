@@ -28,6 +28,8 @@ type
     [Test] procedure TestHeaderHitFindsPluginColumn;
     [Test] procedure TestHeaderSortCyclesPerPluginColumn;
     [Test] procedure TestColumnsDialogListsPluginColumns;
+    [Test] procedure BriefWidthModeControlsInput;
+    [Test] procedure BriefFieldsStayInsideFrame;
     [Test] procedure TestColumnsDialogOkSwitchesToCustomModeOnlyWhenChanged;
     [Test] procedure TestColumnSetButtonsKeepTheDialogOpen;
     [Test] procedure TestPluginRestrictsBuiltinColumns;
@@ -43,6 +45,7 @@ implementation
 uses
   System.SysUtils, System.IOUtils,
   uVfsTypes, uVfsCdeclAdapter, uDialogTypes, uDialogBuilders, uDualPanelTypes, uPanelColumns, uPluginColumns, uPluginServices, uStrings,
+  System.UITypes, uThemeTypes, uDisplaySettings, uDialogV2Layout,
   uDialogLocaleLayout, uSession, uDialogHost, uDualPanelUiTypes,
   uDualPanelSettingsDialogs, uColumnSets;
 
@@ -364,10 +367,10 @@ begin
   Assert.AreEqual<Integer>(Length(Plain.Controls) + 3 + 1, Length(Decl.Controls),
     'one checkbox per declared column and a heading for their plugin');
   Assert.IsTrue(Decl.Height >= Plain.Height, 'the dialog never gets shorter');
-  Assert.IsTrue(ControlById(Decl, 'brief_auto').Kind = dckCheckbox);
-  Assert.AreEqual<Integer>(ControlById(Decl, 'brief_width').Row + 1,
-    ControlById(Decl, 'brief_auto').Row, 'auto width follows the manual width');
-  Assert.IsTrue(ControlById(Decl, 'brief_auto').Row < ControlById(Decl, 'ok').Row,
+  Assert.IsTrue(ControlById(Decl, 'brief_mode').Kind = dckDropDown);
+  Assert.AreEqual<Integer>(ControlById(Decl, 'brief_mode').Row + 1,
+    ControlById(Decl, 'brief_width').Row, 'width follows the mode');
+  Assert.IsTrue(ControlById(Decl, 'brief_width').Row < ControlById(Decl, 'ok').Row,
     'the Brief view options stay above the buttons');
   Assert.IsTrue(ControlById(Decl, 'pcol_0').Checked, 'a default column is checked');
   Assert.IsTrue(ControlById(Decl, 'pcol_1').Checked);
@@ -383,6 +386,98 @@ begin
   Decl := BuildColumnsConfigDialog(False, True, True, False, False, False, True, cScheme);
   Assert.IsFalse(ControlById(Decl, 'pcol_0').Checked, 'the saved choice is shown');
   Assert.IsTrue(ControlById(Decl, 'pcol_2').Checked);
+end;
+
+procedure TTestPluginColumns.BriefFieldsStayInsideFrame;
+var
+  Locale: string;
+  Decl: TDialogDeclaration;
+  Frame: TRectI;
+  Layout: TDialogV2Layout;
+  I: Integer;
+begin
+  try
+    for Locale in ['', 'ru', 'de', 'zh'] do
+    begin
+      SetLocale(Locale);
+      Decl := BuildColumnsConfigDialog(False, True, True, False, False, False, True, cScheme);
+      Frame := TRectI.Make(0, 0, Decl.Width - 1, Decl.Height - 1);
+      Layout := LayoutDialogV2(Decl.Controls, Frame, -1, 0, -1);
+      Assert.IsFalse(DialogCaptionsOverflow(Decl), Locale);
+      for I := 0 to High(Decl.Controls) do
+        if (Decl.Controls[I].Id = 'brief_width') or (Decl.Controls[I].Id = 'brief_mode') then
+        begin
+          Assert.IsTrue(Layout.Bounds[I].Width >= 8, Decl.Controls[I].Id);
+          Assert.IsTrue(Layout.Bounds[I].Right < Frame.Right - 1, Locale + ' right margin');
+        end;
+    end;
+  finally
+    SetLocale('');
+  end;
+end;
+
+procedure TTestPluginColumns.BriefWidthModeControlsInput;
+var
+  Host: TDialogHost;
+  Settings: TSettingsDialogController;
+  SavedMode: TBriefWidthMode;
+  SavedWidth: Integer;
+
+  procedure Press(AKey: Word);
+  var
+    Ch: Char;
+  begin
+    Ch := #0;
+    Host.HandleInput(AKey, [], Ch);
+  end;
+
+begin
+  SavedMode := GBriefWidthMode;
+  SavedWidth := GBriefColumnWidth;
+  Host := TDialogHost.Create(nil);
+  Settings := TSettingsDialogController.Create(Host, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+    nil, nil, nil);
+  try
+    Host.OnValueChanged :=
+      procedure(const AId: string)
+      begin
+        if AId = 'brief_mode' then
+          Settings.UpdateBriefWidthField;
+      end;
+    GBriefWidthMode := bwmManual;
+    GBriefColumnWidth := 38;
+    Settings.OpenColumns(DefaultCustomColumnsConfig);
+    Host.FocusControlById('brief_mode');
+    Press(vkDown);
+    Assert.AreEqual('10', Host.GetInputValue('brief_width'));
+    Press(vkTab);
+    Assert.AreNotEqual('brief_width', Host.FocusedControlId);
+    Settings.DispatchColumnsCommand(cDlgCmdOk);
+    Assert.IsTrue(GBriefWidthMode = bwmAuto);
+    Assert.AreEqual(38, GBriefColumnWidth);
+    Settings.OpenColumns(DefaultCustomColumnsConfig);
+    Assert.AreEqual('10', Host.GetInputValue('brief_width'));
+    Host.FocusControlById('brief_mode');
+    Press(vkDown);
+    Press(vkTab);
+    Assert.AreEqual('brief_width', Host.FocusedControlId);
+    Assert.AreEqual('38', Host.GetInputValue('brief_width'));
+    Host.SetInputValue('brief_width', '32');
+    Settings.DispatchColumnsCommand(cDlgCmdOk);
+    Assert.IsTrue(GBriefWidthMode = bwmAutoMin);
+    Assert.AreEqual(32, GBriefColumnWidth);
+    Settings.OpenColumns(DefaultCustomColumnsConfig);
+    Host.FocusControlById('brief_mode');
+    Press(vkUp);
+    Settings.DispatchColumnsCommand(cDlgCmdCancel);
+    Assert.IsTrue(GBriefWidthMode = bwmAutoMin);
+    Assert.AreEqual(32, GBriefColumnWidth);
+  finally
+    GBriefWidthMode := SavedMode;
+    GBriefColumnWidth := SavedWidth;
+    Settings.Free;
+    Host.Free;
+  end;
 end;
 
 procedure TTestPluginColumns.TestColumnsDialogOkSwitchesToCustomModeOnlyWhenChanged;

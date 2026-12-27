@@ -6269,11 +6269,17 @@ begin
     DrawMarkdownContent
   else if FDoc.Ready then
   begin
+    if FWordWrap and FViewOnly and (TextW > 0) then
+      MapDisplayRowToLine(FTopLine, TextW, LineIdx, CharOffset)
+    else
+    begin
+      LineIdx := FTopLine;
+      CharOffset := FLeftCol;
+    end;
     for Y := 0 to ViewH - 1 do
     begin
       if FWordWrap and FViewOnly and (TextW > 0) then
       begin
-        MapDisplayRowToLine(FTopLine + Y, TextW, LineIdx, CharOffset);
         Line := DocLineOrEmpty(LineIdx);
         Origin := 0;
       end
@@ -6328,6 +6334,17 @@ begin
 
         if CaretHere and (DrawCol >= 0) and (DrawCol < TextW) then
           MarkGridInsertCaret(Buffer, 1 + DrawCol, 1 + Y);
+      end;
+
+      if FWordWrap and FViewOnly and (TextW > 0) then
+      begin
+        if (LineIdx >= 0) and (CharOffset + Length(Vis) < Length(Line)) and (Length(Vis) > 0) then
+          Inc(CharOffset, Length(Vis))
+        else
+        begin
+          Inc(LineIdx);
+          CharOffset := 0;
+        end;
       end;
     end;
   end;

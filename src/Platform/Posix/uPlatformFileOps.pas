@@ -8,11 +8,17 @@ unit uPlatformFileOps;
 interface
 
 uses
-  System.SysUtils, uVfsTypes;
+  System.SysUtils, System.Generics.Collections, uVfsTypes;
 
 /// <summary>Fills the attribute flags and times of AEntry from a directory
 /// scan record; Name, Extension, Size and IsDirectory are set by the caller.</summary>
 procedure PlatformFillEntry(const SR: TSearchRec; var AEntry: TVfsEntry);
+
+function PlatformCollectDirectoryEntries(const APath: string;
+  AList: TList<TVfsEntry>; const AIsCancelled: TFunc<Boolean>;
+  out AAccessDenied, ACancelled: Boolean): Boolean;
+
+function PlatformStatPath(const APath: string; var AEntry: TVfsEntry): Boolean;
 
 /// <summary>Fills the attribute flags of AEntry from the file at APath.</summary>
 procedure PlatformFillEntryByPath(const APath: string; var AEntry: TVfsEntry);
@@ -147,6 +153,94 @@ begin
   AEntry.IsReadOnly := (Attr and faReadOnly) <> 0;
   AEntry.IsLink := (Attr and faSymLink) <> 0;
   {$WARN SYMBOL_PLATFORM ON}
+end;
+
+function SafeFileExtLower(const AName: string): string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := Length(AName) downto 2 do
+    if AName[I] = '.' then
+      Exit(LowerCase(Copy(AName, I, Length(AName) - I + 1)));
+end;
+
+function PlatformCollectDirectoryEntries(const APath: string;
+  AList: TList<TVfsEntry>; const AIsCancelled: TFunc<Boolean>;
+  out AAccessDenied, ACancelled: Boolean): Boolean;
+var
+  SR: TSearchRec;
+  Entry: TVfsEntry;
+  Code: Integer;
+begin
+  Result := True;
+  AAccessDenied := False;
+  ACancelled := False;
+  Code := FindFirst(IncludeTrailingPathDelimiter(APath) + '*', faAnyFile, SR);
+  if PlatformSearchDenied(Code) then
+  begin
+    AAccessDenied := True;
+    Exit(False);
+  end;
+  if Code <> 0 then
+    Exit;
+  try
+    while Code = 0 do
+    begin
+      if Assigned(AIsCancelled) and AIsCancelled() then
+      begin
+        ACancelled := True;
+        Result := False;
+        Break;
+      end;
+      if (SR.Name <> '.') and (SR.Name <> '..') then
+      begin
+        Entry := Default(TVfsEntry);
+        Entry.Name := SR.Name;
+        Entry.IsDirectory := (SR.Attr and faDirectory) <> 0;
+        PlatformFillEntry(SR, Entry);
+        if Entry.IsDirectory then
+        begin
+          Entry.Size := -1;
+          Entry.Extension := '';
+        end
+        else
+        begin
+          Entry.Size := SR.Size;
+          Entry.Extension := SafeFileExtLower(SR.Name);
+        end;
+        AList.Add(Entry);
+      end;
+      Code := FindNext(SR);
+    end;
+  finally
+    System.SysUtils.FindClose(SR);
+  end;
+end;
+
+function PlatformStatPath(const APath: string; var AEntry: TVfsEntry): Boolean;
+var
+  St: _stat;
+  P: UTF8String;
+begin
+  P := UTF8String(ExcludeTrailingPathDelimiter(APath));
+  if lstat(MarshaledAString(P), St) <> 0 then
+    Exit(False);
+  AEntry.IsLink := (St.st_mode and S_IFMT) = S_IFLNK;
+  if AEntry.IsLink then
+    stat(MarshaledAString(P), St);
+  AEntry.IsDirectory := (St.st_mode and S_IFMT) = S_IFDIR;
+  AEntry.IsHidden := Copy(ExtractFileName(ExcludeTrailingPathDelimiter(APath)), 1, 1) = '.';
+  AEntry.UnixMode := St.st_mode and $FFF;
+  AEntry.IsReadOnly := (St.st_mode and S_IWUSR) = 0;
+  if AEntry.IsDirectory then
+    AEntry.Size := -1
+  else
+    AEntry.Size := St.st_size;
+  AEntry.ModificationTime := FileDateToDateTime(St.st_mtime);
+  AEntry.CreationTime := AEntry.ModificationTime;
+  AEntry.AccessTime := AEntry.ModificationTime;
+  Result := True;
 end;
 
 function PlatformSearchDenied(ACode: Integer): Boolean;

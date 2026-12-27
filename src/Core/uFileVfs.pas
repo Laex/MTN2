@@ -52,7 +52,7 @@ var
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
+  System.SysUtils, System.Classes, System.IOUtils, System.SyncObjs, System.Generics.Collections,
   System.Generics.Defaults, uPlatformInfo, uPlatformFileOps, uFileRecycleBin, uVfsUtils, uPlatformUpdate, uPlatformPaths, uCopiedSource,
   uSourceStream;
 
@@ -63,7 +63,7 @@ type
   end;
 
 var
-  GLastProgressQueueTick: UInt64 = 0;
+  GLastProgressQueueTick: Int64 = 0;
 
 function TVfsEntryComparer.Compare(const Left, Right: TVfsEntry): Integer;
 begin
@@ -143,9 +143,9 @@ begin
   // the next file's low percentage and never appears to finish.
   Force := ((T > 0) and (D >= T)) or ((IT > 0) and (ID >= IT));
   NowTick := PlatformTickCount64;
-  if (not Force) and (NowTick - GLastProgressQueueTick < cMinQueueMs) then
+  if (not Force) and (NowTick - UInt64(TInterlocked.Read(GLastProgressQueueTick)) < cMinQueueMs) then
     Exit;
-  GLastProgressQueueTick := NowTick;
+  TInterlocked.Exchange(GLastProgressQueueTick, Int64(NowTick));
   TThread.Queue(nil,
     procedure
     begin
@@ -1334,46 +1334,18 @@ end;
 procedure CollectDirectoryEntries(const APath, AURI: string; ACancel: IJobCancelToken;
   AList: TList<TVfsEntry>; var AErr: TVfsError);
 var
-  SR: TSearchRec;
-  Entry: TVfsEntry;
-  Code: Integer;
+  Denied, Cancelled: Boolean;
 begin
-  Code := FindFirst(WinApiPath(SafeCombinePath(APath, '*')), faAnyFile, SR);
-  if PlatformSearchDenied(Code) then
-  begin
-    AErr := TVfsError.Make(vecAccessDenied, 'Access denied', AURI);
-    Exit;
-  end;
-  if Code <> 0 then
-    Exit;
-  try
-    while Code = 0 do
+  if not PlatformCollectDirectoryEntries(APath, AList,
+    function: Boolean
     begin
-      if JobCancelRequested(ACancel) then
-      begin
-        AErr := TVfsError.Make(vecCancelled, 'Cancelled', AURI);
-        Break;
-      end;
-      if (SR.Name <> '.') and (SR.Name <> '..') then
-      begin
-        Entry.Name := SR.Name;
-        Entry.Extension := LowerCase(SafeExtension(SR.Name));
-        Entry.IsDirectory := (SR.Attr and faDirectory) <> 0;
-        PlatformFillEntry(SR, Entry);
-        Entry.TargetURI := '';
-        if Entry.IsDirectory then
-        begin
-          Entry.Size := -1;
-          Entry.Extension := '';
-        end
-        else
-          Entry.Size := SR.Size;
-        AList.Add(Entry);
-      end;
-      Code := FindNext(SR);
-    end;
-  finally
-    System.SysUtils.FindClose(SR);
+      Result := JobCancelRequested(ACancel);
+    end, Denied, Cancelled) then
+  begin
+    if Cancelled then
+      AErr := TVfsError.Make(vecCancelled, 'Cancelled', AURI)
+    else if Denied then
+      AErr := TVfsError.Make(vecAccessDenied, 'Access denied', AURI);
   end;
 end;
 

@@ -1276,9 +1276,9 @@ end;
 
 procedure TEditorDoc.ApplyLoadedText(const AText: string);
 var
-  S, Line: string;
-  I, Start: Integer;
+  I, Len, Start: Integer;
   Ch: Char;
+  EndedWithBreak: Boolean;
 begin
   FDecodedEncoding := FEncoding;
   FLinesAhead := False;
@@ -1286,23 +1286,48 @@ begin
   FLossAccepted := False;
   FLines.Clear;
   TouchHighlight(0);
-  FCrlf := Pos(#13#10, AText) > 0;
-  S := StringReplace(AText, #13#10, #10, [rfReplaceAll]);
-  S := StringReplace(S, #13, #10, [rfReplaceAll]);
-  Start := 1;
-  for I := 1 to Length(S) do
+  FCrlf := False;
+  Len := Length(AText);
+  if Len = 0 then
   begin
-    Ch := S[I];
-    if Ch = #10 then
+    FLines.Add('');
+    Exit;
+  end;
+  Start := 1;
+  I := 1;
+  EndedWithBreak := False;
+  while I <= Len do
+  begin
+    Ch := AText[I];
+    if Ch = #13 then
     begin
-      Line := Copy(S, Start, I - Start);
-      FLines.Add(Line);
-      Start := I + 1;
+      FLines.Add(Copy(AText, Start, I - Start));
+      if (I < Len) and (AText[I + 1] = #10) then
+      begin
+        FCrlf := True;
+        Inc(I, 2);
+      end
+      else
+        Inc(I);
+      Start := I;
+      EndedWithBreak := True;
+    end
+    else if Ch = #10 then
+    begin
+      FLines.Add(Copy(AText, Start, I - Start));
+      Inc(I);
+      Start := I;
+      EndedWithBreak := True;
+    end
+    else
+    begin
+      Inc(I);
+      EndedWithBreak := False;
     end;
   end;
-  if Start <= Length(S) then
-    FLines.Add(Copy(S, Start, MaxInt))
-  else if (S = '') or ((Length(S) > 0) and (S[Length(S)] = #10)) then
+  if Start <= Len then
+    FLines.Add(Copy(AText, Start, Len - Start + 1))
+  else if EndedWithBreak then
     FLines.Add('');
   if FLines.Count = 0 then
     FLines.Add('');

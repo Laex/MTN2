@@ -135,23 +135,37 @@ end;
 procedure TAltScreenGrid.ScrollRegion(ATop, ABottom, ACount: Integer; AFg, ABg: TAlphaColor);
 var
   Y, N: Integer;
+  Saved: TArray<TTerminalRow>;
 begin
   if (ATop < 0) or (ABottom >= FRows) or (ATop > ABottom) or (ACount = 0) then
     Exit;
   N := Min(Abs(ACount), ABottom - ATop + 1);
+  SetLength(Saved, N);
   if ACount > 0 then
   begin
+    for Y := 0 to N - 1 do
+      Saved[Y] := FGrid[ATop + Y];
     for Y := ATop to ABottom - N do
       FGrid[Y] := FGrid[Y + N];
-    for Y := ABottom - N + 1 to ABottom do
-      BlankRow(Y, AFg, ABg);
+    for Y := 0 to N - 1 do
+    begin
+      FGrid[ABottom - N + 1 + Y] := Saved[Y];
+      Saved[Y] := nil;
+      BlankRow(ABottom - N + 1 + Y, AFg, ABg);
+    end;
   end
   else
   begin
+    for Y := 0 to N - 1 do
+      Saved[Y] := FGrid[ABottom - N + 1 + Y];
     for Y := ABottom downto ATop + N do
       FGrid[Y] := FGrid[Y - N];
-    for Y := ATop to ATop + N - 1 do
-      BlankRow(Y, AFg, ABg);
+    for Y := 0 to N - 1 do
+    begin
+      FGrid[ATop + Y] := Saved[Y];
+      Saved[Y] := nil;
+      BlankRow(ATop + Y, AFg, ABg);
+    end;
   end;
 end;
 

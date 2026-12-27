@@ -32,10 +32,8 @@ function ZipPrefixIsExact(const ANames: TArray<string>; const APrefix: string): 
 
 implementation
 
-{$IFDEF MSWINDOWS}
 uses
-  Winapi.Windows;
-{$ENDIF}
+  uPlatformInfo;
 
 type
   TZipNameEncoding = class(TUTF8Encoding)
@@ -88,13 +86,14 @@ begin
 end;
 
 constructor TZipNameEncoding.Create;
+var
+  CP: Integer;
 begin
   inherited Create;
-{$IFDEF MSWINDOWS}
-  FOem := TEncoding.GetEncoding(GetOEMCP);
-{$ELSE}
-  FOem := TEncoding.GetEncoding(437);
-{$ENDIF}
+  CP := PlatformOemCodePage;
+  if CP = 65001 then
+    CP := 437;
+  FOem := TEncoding.GetEncoding(CP);
 end;
 
 destructor TZipNameEncoding.Destroy;

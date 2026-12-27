@@ -6,7 +6,7 @@ A short overview of the features; details are in the help (F1), the other docume
 
 ## Panels and navigation
 
-- **Brief view** – equal-width name columns with details in the status line. Options → Columns... sets the width to 10–50 characters. Automatic sizing uses that value as a minimum. Each panel measures the longest name in its entire filtered list, so scrolling leaves the width unchanged.
+- **Brief view** – equal-width name columns with details in the status line. Options → Columns... offers manual width (10–50 characters), automatic width with a minimum of 10 or automatic width with a custom minimum (10–50). In both automatic modes each panel measures the longest name in its entire filtered list, so scrolling leaves the width unchanged.
 - **Wide view** – size, date, full, created, types or a named set from Custom Columns. Sets can include plugin columns. Each panel remembers its own choice. Column separators, headers and the sort letter can be hidden.
 - **Plugin columns** – in custom mode plugins add their own columns (Docker, processes, services, image, MP3 and program metadata); sort by clicking the header or with `Ctrl+F12`.
 - **Sort modes** – `Ctrl+F12` menu and `Ctrl+F3`...`F9`: by name, extension, modification, creation or access date, size, or unsorted; choosing the same mode again reverses the direction, the letter in the corner of the panel shows the mode.

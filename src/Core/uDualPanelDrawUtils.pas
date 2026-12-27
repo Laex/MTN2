@@ -8,7 +8,7 @@ interface
 
 uses
   System.SysUtils, System.Math, System.UITypes,
-  uTerminalTypes, uThemeTypes, uThemeDrawing, uDualPanelTypes, uVfsTypes, uPanelModel, uPanelColumns,
+  uTerminalTypes, uThemeTypes, uThemeDrawing, uDualPanelTypes, uVfsTypes, uPanelModel, uPanelColumns, uDisplaySettings,
   uShellIcons, uDriveInfo, uInputLine, uColorCoding, uRowDecorations, uPluginColumns, uCharWidth, uDualPanelJobRules;
 
 { --- Scrollbar ------------------------------------------------------------ }
@@ -604,7 +604,7 @@ begin
             CellLeft + IconRes + NameW - 1, ABounds.Top + Y, ' ', Fg, Bg);
           if IconRes > 0 then
             PaintIconCells(CellLeft);
-          NamePart := FormatPanelRowName(Row, NameW - MarkWidth, False, GBriefAutoWidth);
+          NamePart := FormatPanelRowName(Row, NameW - MarkWidth, False, GBriefWidthMode <> bwmManual);
           if Length(NamePart) > NameW - MarkWidth then
             NamePart := Copy(NamePart, 1, NameW - MarkWidth);
           PaintNameText(CellLeft + IconRes, ABounds.Top + Y, NamePart, NameW);
@@ -635,7 +635,7 @@ begin
     if IconRes > 0 then
       PaintIconCells(ABounds.Left);
     NamePart := FormatPanelRowName(Row, NameW - MarkWidth, (Mode = pcmTypes) or
-      ((Mode = pcmCustom) and ACustom.ShowExt), (Mode = pcmBrief) and GBriefAutoWidth);
+      ((Mode = pcmCustom) and ACustom.ShowExt), (Mode = pcmBrief) and (GBriefWidthMode <> bwmManual));
     PaintNameText(ABounds.Left + IconRes, ABounds.Top + Y, NamePart, NameW);
     if (Row.GroupKey <> 0) and ((Idx = 0) or (AModel.GetRow(Idx - 1).GroupKey <> Row.GroupKey)) then
     begin

@@ -194,22 +194,7 @@ begin
             E.ModificationTime := 0;
             E.AccessTime := 0;
             try
-              if TFile.Exists(WinApiPath(Path)) and not TDirectory.Exists(WinApiPath(Path)) then
-              begin
-                E.Size := TFile.GetSize(WinApiPath(Path));
-                E.ModificationTime := TFile.GetLastWriteTime(WinApiPath(Path));
-                E.CreationTime := TFile.GetCreationTime(WinApiPath(Path));
-                E.AccessTime := TFile.GetLastAccessTime(WinApiPath(Path));
-              end
-              else if TDirectory.Exists(WinApiPath(Path)) then
-              begin
-                E.Size := -1;
-                E.IsDirectory := True;
-                E.ModificationTime := TDirectory.GetLastWriteTime(WinApiPath(Path));
-                E.CreationTime := TDirectory.GetCreationTime(WinApiPath(Path));
-                E.AccessTime := TDirectory.GetLastAccessTime(WinApiPath(Path));
-              end;
-                PlatformFillEntryByPath(Path, E);
+              PlatformStatPath(Path, E);
             except
               // keep defaults
             end;

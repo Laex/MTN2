@@ -29,9 +29,16 @@ type
 
   TANSIParser = class(TInterfacedObject, IANSIParser)
   private
+    const
+      cMaxCsiParams = 16;
+  private
     FState: TParserState;
-    FCsiParams: TArray<Integer>;
-    FCsiParamBuf: string;
+    FCsiParams: array[0..cMaxCsiParams - 1] of Integer;
+    FCsiParamCount: Integer;
+    FCsiCurVal: Integer;
+    FCsiHasDigit: Boolean;
+    FCsiPrivate: Boolean;
+    FCsiSeenAny: Boolean;
     FOscLen: Integer;            // guards against unterminated OSC swallowing output
     FCurrentFg: TAlphaColor;
     FCurrentBg: TAlphaColor;
@@ -42,8 +49,8 @@ type
     FOnEdit: TAnsiEditEvent;
     FLastChar: Char;
     procedure ResetState;
+    procedure FlushCsiParam;
     procedure ProcessSgr;
-    function ParseParams(const AParamStr: string): TArray<Integer>;
   public
     constructor Create(ADefaultFg: TAlphaColor = TAlphaColor($FFE0E0E0);
       ADefaultBg: TAlphaColor = TAlphaColor($FF000000));
@@ -103,9 +110,26 @@ end;
 procedure TANSIParser.ResetState;
 begin
   FState := psText;
-  FCsiParamBuf := '';
-  SetLength(FCsiParams, 0);
+  FCsiParamCount := 0;
+  FCsiCurVal := 0;
+  FCsiHasDigit := False;
+  FCsiPrivate := False;
+  FCsiSeenAny := False;
   FOscLen := 0;
+end;
+
+procedure TANSIParser.FlushCsiParam;
+begin
+  if FCsiParamCount < cMaxCsiParams then
+  begin
+    if FCsiHasDigit then
+      FCsiParams[FCsiParamCount] := FCsiCurVal
+    else
+      FCsiParams[FCsiParamCount] := 0;
+    Inc(FCsiParamCount);
+  end;
+  FCsiCurVal := 0;
+  FCsiHasDigit := False;
 end;
 
 procedure TANSIParser.Reset;
@@ -154,30 +178,12 @@ begin
   Result := MakeColor(R, G, B, $FF);
 end;
 
-function TANSIParser.ParseParams(const AParamStr: string): TArray<Integer>;
-var
-  Parts: TArray<string>;
-  I, Val: Integer;
-begin
-  if AParamStr = '' then
-    Exit(nil);
-  Parts := AParamStr.Split([';']);
-  SetLength(Result, Length(Parts));
-  for I := 0 to High(Parts) do
-  begin
-    if TryStrToInt(Parts[I], Val) then
-      Result[I] := Val
-    else
-      Result[I] := 0;
-  end;
-end;
-
 procedure TANSIParser.ProcessSgr;
 var
   P, Count, I: Integer;
   R, G, B, ColorIdx: Integer;
 begin
-  Count := Length(FCsiParams);
+  Count := FCsiParamCount;
   if Count = 0 then
   begin
     // SGR 0 default
@@ -282,7 +288,11 @@ begin
           if C = '[' then
           begin
             FState := psCsi;
-            FCsiParamBuf := '';
+            FCsiParamCount := 0;
+            FCsiCurVal := 0;
+            FCsiHasDigit := False;
+            FCsiPrivate := False;
+            FCsiSeenAny := False;
           end
           else if C = ']' then
           begin
@@ -310,23 +320,39 @@ begin
 
       psCsi:
         begin
-          if CharInSet(C, ['0'..'9', ';', '?', ' ']) then
+          if (C >= '0') and (C <= '9') then
           begin
-            FCsiParamBuf := FCsiParamBuf + C;
+            FCsiSeenAny := True;
+            if FCsiCurVal < 1000000 then
+              FCsiCurVal := FCsiCurVal * 10 + (Ord(C) - Ord('0'));
+            FCsiHasDigit := True;
+          end
+          else if C = ';' then
+          begin
+            FCsiSeenAny := True;
+            FlushCsiParam;
+          end
+          else if C = '?' then
+          begin
+            if not FCsiSeenAny then
+              FCsiPrivate := True;
+            FCsiSeenAny := True;
+          end
+          else if C = ' ' then
+          begin
+            FCsiSeenAny := True;
           end
           else
           begin
             FinalCmd := C;
-            IsPrivate := (Length(FCsiParamBuf) > 0) and (FCsiParamBuf[1] = '?');
-            if IsPrivate then
-              FCsiParams := ParseParams(Copy(FCsiParamBuf, 2, MaxInt))
-            else
-              FCsiParams := ParseParams(FCsiParamBuf);
+            IsPrivate := FCsiPrivate;
+            if FCsiHasDigit or (FCsiParamCount > 0) then
+              FlushCsiParam;
             case FinalCmd of
               'm': ProcessSgr;
               'K':
                 begin
-                  if Length(FCsiParams) = 0 then
+                  if FCsiParamCount = 0 then
                     ElMode := 0
                   else
                     ElMode := FCsiParams[0];
@@ -335,28 +361,28 @@ begin
                 end;
               'X':
                 begin
-                  if Length(FCsiParams) >= 1 then N := Max(FCsiParams[0], 1) else N := 1;
+                  if FCsiParamCount >= 1 then N := Max(FCsiParams[0], 1) else N := 1;
                   if Assigned(FOnEraseChars) then
                     FOnEraseChars(N);
                 end;
               'G', 'd', 'E', 'F', '@', 'P', 'L', 'M', 'S', 'T', 'r':
                 if (not IsPrivate) and Assigned(FOnEdit) then
                 begin
-                  if Length(FCsiParams) >= 1 then Row := FCsiParams[0] else Row := 0;
-                  if Length(FCsiParams) >= 2 then Col := FCsiParams[1] else Col := 0;
+                  if FCsiParamCount >= 1 then Row := FCsiParams[0] else Row := 0;
+                  if FCsiParamCount >= 2 then Col := FCsiParams[1] else Col := 0;
                   FOnEdit(FinalCmd, Row, Col);
                 end;
               'b':
                 begin
                   // REP: repeat the previous printable character.
-                  if Length(FCsiParams) >= 1 then N := Max(FCsiParams[0], 1) else N := 1;
+                  if FCsiParamCount >= 1 then N := Max(FCsiParams[0], 1) else N := 1;
                   if (FLastChar <> #0) and Assigned(AOnCell) then
                     for J := 1 to Min(N, 4096) do
                       AOnCell(FLastChar, FCurrentFg, FCurrentBg, FCurrentAttrs);
                 end;
               'J':
                 begin
-                  if Length(FCsiParams) = 0 then
+                  if FCsiParamCount = 0 then
                     EdMode := 0
                   else
                     EdMode := FCsiParams[0];
@@ -364,13 +390,13 @@ begin
                 end;
               'H', 'f':
                 begin
-                  if Length(FCsiParams) >= 1 then Row := FCsiParams[0] else Row := 1;
-                  if Length(FCsiParams) >= 2 then Col := FCsiParams[1] else Col := 1;
+                  if FCsiParamCount >= 1 then Row := FCsiParams[0] else Row := 1;
+                  if FCsiParamCount >= 2 then Col := FCsiParams[1] else Col := 1;
                   if Assigned(AOnCursorPos) then AOnCursorPos(Row - 1, Col - 1);
                 end;
               'A', 'B', 'C', 'D':
                 begin
-                  if Length(FCsiParams) >= 1 then N := Max(FCsiParams[0], 1) else N := 1;
+                  if FCsiParamCount >= 1 then N := Max(FCsiParams[0], 1) else N := 1;
                   if Assigned(AOnCursorMove) then AOnCursorMove(FinalCmd, N);
                 end;
               's':
@@ -381,7 +407,7 @@ begin
                   AOnCursorSaveRestore(False);
               'h', 'l':
                 if IsPrivate and Assigned(AOnSetMode) then
-                  for J := 0 to High(FCsiParams) do
+                  for J := 0 to FCsiParamCount - 1 do
                     AOnSetMode(FCsiParams[J], FinalCmd = 'h');
             end;
             ResetState;

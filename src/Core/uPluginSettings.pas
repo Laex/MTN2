@@ -177,11 +177,10 @@ begin
   Key := LowerCase(Trim(APluginId));
   if FValues.TryGetValue(Key, Result) then
     Exit;
-  Result := nil;
-  if not ACreate and not TFile.Exists(FileOf(APluginId)) then
-    Exit;
+  // Cache negative lookups too so repeated reads do not hit TFile.Exists on disk.
   Result := TDictionary<string, string>.Create;
-  Load(APluginId, Result);
+  if TFile.Exists(FileOf(APluginId)) then
+    Load(APluginId, Result);
   FValues.Add(Key, Result);
 end;
 

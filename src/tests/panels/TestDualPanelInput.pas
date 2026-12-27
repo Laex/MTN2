@@ -9,7 +9,6 @@ type
   [TestFixture]
   TTestDualPanelInput = class
   public
-    [Test] procedure TestInputTranslation;
     [Test] procedure TestToggleMouseNeedsAHostHook;
     [Test] procedure TestKeymapDispatchConsume;
     [Test] procedure TestNavDispatch;
@@ -322,25 +321,6 @@ begin
   AHost.SubmitCommandLine := ASpy.SubmitCommandLine;
   AHost.FocusCommandLine := ASpy.FocusCommandLine;
   AHost.HandleCmdLineInput := ASpy.HandleCmdLineInput;
-end;
-
-procedure TestInputTranslation;
-var
-  LAction: TDualPanelInputAction;
-begin
-  LAction := TDualPanelInputHandler.TranslateShortcut(vkF5, [], #0);
-  Assert.IsTrue(LAction = iaCopy, 'F5 should translate to iaCopy');
-
-  LAction := TDualPanelInputHandler.TranslateShortcut(vkF8, [], #0);
-  Assert.IsTrue(LAction = iaDelete, 'F8 should translate to iaDelete');
-
-  // Ctrl+O is the global AppConsoleToggle; the panels' own ConsoleToggle is Esc.
-  LAction := TDualPanelInputHandler.TranslateShortcut(vkEscape, [], #0);
-  Assert.IsTrue(LAction = iaToggleConsole, 'Esc should translate to iaToggleConsole');
-
-  Assert.IsTrue(TDualPanelInputHandler.IsNavigationKey(vkUp), 'vkUp should be navigation key');
-  Assert.IsTrue(not TDualPanelInputHandler.IsNavigationKey(vkF1), 'vkF1 should not be navigation key');
-
 end;
 
 procedure TestKeymapDispatchConsume;
@@ -1498,11 +1478,6 @@ begin
   finally
     GToggleMouseCapture := nil;
   end;
-end;
-
-procedure TTestDualPanelInput.TestInputTranslation;
-begin
-  TestDualPanelInput.TestInputTranslation;
 end;
 
 procedure TTestDualPanelInput.TestKeymapDispatchConsume;

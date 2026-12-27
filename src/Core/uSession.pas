@@ -109,7 +109,7 @@ type
     ShowSortLetter: Boolean;
     /// <summary>uPanelColumns.GBriefColumnWidth.</summary>
     BriefColumnWidth: Integer;
-    BriefAutoWidth: Boolean;
+    BriefWidthMode: TBriefWidthMode;
     ShowKeyBar: Boolean;
     ShowStatusLine: Boolean;
     /// <summary>uDisplaySettings.ShadowStyleId: 'classic' / 'soft' / 'none'.</summary>
@@ -181,7 +181,20 @@ uses
 
 const
   cCreateNameIds: array[TCreateNameMode] of string = ('history', 'empty', 'cursor', 'standard');
+  cBriefWidthIds: array[TBriefWidthMode] of string = ('manual', 'auto', 'autoMin');
   cMenuHighlightIds: array[TMenuHighlight] of string = ('always', 'active', 'never');
+
+function BriefWidthModeFromId(const AId: string; AAutoWidth: Boolean): TBriefWidthMode;
+var
+  Mode: TBriefWidthMode;
+begin
+  for Mode := Low(TBriefWidthMode) to High(TBriefWidthMode) do
+    if SameText(AId, cBriefWidthIds[Mode]) then
+      Exit(Mode);
+  if AAutoWidth then
+    Exit(bwmAutoMin);
+  Result := bwmManual;
+end;
 
 function MenuHighlightFromId(const AId: string): TMenuHighlight;
 var
@@ -739,7 +752,7 @@ begin
       Root.AddPair('showColumnHeaders', TJSONBool.Create(ASession.ShowColumnHeaders));
       Root.AddPair('showSortLetter', TJSONBool.Create(ASession.ShowSortLetter));
       Root.AddPair('briefColumnWidth', TJSONNumber.Create(ASession.BriefColumnWidth));
-      Root.AddPair('briefAutoWidth', TJSONBool.Create(ASession.BriefAutoWidth));
+      Root.AddPair('briefWidthMode', cBriefWidthIds[ASession.BriefWidthMode]);
       Root.AddPair('showKeyBar', TJSONBool.Create(ASession.ShowKeyBar));
       Root.AddPair('showStatusLine', TJSONBool.Create(ASession.ShowStatusLine));
       Root.AddPair('shadowStyle', ShadowStyleId(ShadowStyleFromId(ASession.ShadowStyle)));
@@ -861,7 +874,7 @@ begin
   ASession.ShowColumnHeaders := True;
   ASession.ShowSortLetter := True;
   ASession.BriefColumnWidth := cBriefColumnWidthDefault;
-  ASession.BriefAutoWidth := False;
+  ASession.BriefWidthMode := bwmManual;
   ASession.ShowKeyBar := True;
   ASession.ShowStatusLine := True;
   ASession.ShadowStyle := ShadowStyleId(ssClassic);
@@ -1007,7 +1020,8 @@ begin
       ASession.ShowColumnHeaders := JsonBool(Root, 'showColumnHeaders', True);
       ASession.ShowSortLetter := JsonBool(Root, 'showSortLetter', True);
       ASession.BriefColumnWidth := ClampBriefColumnWidth(JsonInt(Root, 'briefColumnWidth', cBriefColumnWidthDefault));
-      ASession.BriefAutoWidth := JsonBool(Root, 'briefAutoWidth', False);
+      ASession.BriefWidthMode := BriefWidthModeFromId(JsonStr(Root, 'briefWidthMode', ''),
+        JsonBool(Root, 'briefAutoWidth', False));
       ASession.ShowKeyBar := JsonBool(Root, 'showKeyBar', True);
       ASession.ShowStatusLine := JsonBool(Root, 'showStatusLine', True);
       ASession.ShadowStyle := ShadowStyleId(ShadowStyleFromId(JsonStr(Root, 'shadowStyle', '')));

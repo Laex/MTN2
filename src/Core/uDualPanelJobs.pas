@@ -1604,6 +1604,8 @@ begin
         FileCount := 0;
         for I := 0 to High(CapSources) do
         begin
+          if JobCancelRequested(EstimateToken) then
+            Exit;
           Inc(Total, EstimateLocalUriBytes(CapSources[I], SubCount, CountFolders,
             LinkAsItem));
           Inc(FileCount, SubCount);

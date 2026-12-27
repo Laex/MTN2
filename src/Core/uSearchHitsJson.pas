@@ -37,8 +37,7 @@ function BuildSearchHitsMessage(const AHits: TArray<TSearchHit>; AFrom, ACount: 
 implementation
 
 uses
-  {$IFDEF MSWINDOWS}Winapi.Windows,{$ENDIF}
-  System.SysUtils, System.JSON;
+  System.SysUtils, System.JSON, uVfsTypes, uPlatformFileOps;
 
 function NewSearchHit(const APath: string; AIsDir: Boolean): TSearchHit;
 begin
@@ -53,36 +52,28 @@ begin
   Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss', ATime);
 end;
 
-{$IFDEF MSWINDOWS}
-function FileTimeIso(const AFileTime: TFileTime): string;
-var
-  Local: TFileTime;
-  Sys: TSystemTime;
-begin
-  Result := '';
-  if (AFileTime.dwLowDateTime = 0) and (AFileTime.dwHighDateTime = 0) then
-    Exit;
-  if FileTimeToLocalFileTime(AFileTime, Local) and FileTimeToSystemTime(Local, Sys) then
-    Result := IsoLocalTime(SystemTimeToDateTime(Sys));
-end;
-{$ENDIF}
-
 {$WARN SYMBOL_PLATFORM OFF}
 function ReadHitFileInfo(var AHit: TSearchHit): Boolean;
 var
   SR: TSearchRec;
+  Entry: TVfsEntry;
 begin
   Result := FindFirst(AHit.Path, faAnyFile, SR) = 0;
   if not Result then
     Exit;
   try
+    Entry := Default(TVfsEntry);
+    PlatformFillEntry(SR, Entry);
     AHit.Size := SR.Size;
-    AHit.Modified := IsoLocalTime(SR.TimeStamp);
-    {$IFDEF MSWINDOWS}
-    AHit.Created := FileTimeIso(SR.FindData.ftCreationTime);
-    AHit.Accessed := FileTimeIso(SR.FindData.ftLastAccessTime);
+    if Entry.ModificationTime <> 0 then
+      AHit.Modified := IsoLocalTime(Entry.ModificationTime)
+    else
+      AHit.Modified := IsoLocalTime(SR.TimeStamp);
+    if Entry.CreationTime <> 0 then
+      AHit.Created := IsoLocalTime(Entry.CreationTime);
+    if Entry.AccessTime <> 0 then
+      AHit.Accessed := IsoLocalTime(Entry.AccessTime);
     AHit.Attributes := Integer(SR.Attr);
-    {$ENDIF}
   finally
     FindClose(SR);
   end;

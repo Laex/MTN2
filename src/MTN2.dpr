@@ -191,7 +191,7 @@ uses
   uThemeRegistry in 'Core\uThemeRegistry.pas',
   uThemeController in 'Core\uThemeController.pas',
   uThemeProxy in 'Core\uThemeProxy.pas',
-  uTerminalRenderer in 'Core\uTerminalRenderer.pas',
+  uTerminalRenderer in 'Hosts\Fmx\uTerminalRenderer.pas',
   uFileClip in 'Core\uFileClip.pas',
   uCoreTimer in 'Core\uCoreTimer.pas',
   uFmxTimer in 'Hosts\Fmx\uFmxTimer.pas',

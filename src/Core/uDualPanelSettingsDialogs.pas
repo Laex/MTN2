@@ -52,6 +52,8 @@ type
     FColumnsOpenConfig: TCustomColumnsConfig;
     FColumnsOpenPlugins: string;
     FColumnsLoadedSet: Boolean;
+    FBriefWidthText: string;
+    FBriefWidthDisabled: Boolean;
     FOnSetProgramsInTerminal: TProc<Boolean>;
     FOnShowStub: TSettingsShowStub;
     FOnGetDisplay: TSettingsGetDisplay;
@@ -118,6 +120,7 @@ type
       const AOnShowStub: TSettingsShowStub;
       const AOnGetDisplay: TSettingsGetDisplay;
       const AOnApplyDisplay: TSettingsApplyDisplay);
+    procedure UpdateBriefWidthField;
     /// <summary>AConfig is the choice the dialog starts from.</summary>
     procedure OpenColumns(const AConfig: TCustomColumnsConfig; const AScheme: string = '');
     /// <summary>Lists the mask groups and lets the user add, change and delete them.</summary>
@@ -288,13 +291,46 @@ begin
   FColumnsOpenConfig := AConfig;
   FColumnsOpenPlugins := ShownPluginSignature(AScheme);
   FColumnsLoadedSet := False;
+  FBriefWidthDisabled := False;
   SetKind(hdkColumnsConfig);
   FDialog.Open(BuildColumnsConfigDialog(
     AConfig.ShowExt, AConfig.ShowSize,
     AConfig.ShowModified, AConfig.ShowCreated,
     AConfig.ShowAccessed, AConfig.ShowType,
     AConfig.ShowAttr, AScheme, ColumnSetRows), FOnCommand);
+  UpdateBriefWidthField;
   Notify;
+end;
+
+procedure TSettingsDialogController.UpdateBriefWidthField;
+var
+  Mode: Integer;
+  Disabled: Boolean;
+begin
+  Mode := FDialog.GetListSelectedIndex('brief_mode');
+  Disabled := Mode = Ord(bwmAuto);
+  FDialog.BeginUpdate;
+  try
+    if Mode = Ord(bwmManual) then
+      FDialog.SetLabelText('lbl_brief_width',
+        TDialog('DIALOG_COLUMNSCONFIG', 'lbl_brief_width', 'Width (10-50):'))
+    else
+      FDialog.SetLabelText('lbl_brief_width', T('ui.briefMinimum', 'Minimum (10-50):'));
+    if Disabled <> FBriefWidthDisabled then
+    begin
+      if Disabled then
+      begin
+        FBriefWidthText := FDialog.GetInputValue('brief_width');
+        FDialog.SetInputValue('brief_width', IntToStr(cBriefColumnWidthMin));
+      end
+      else
+        FDialog.SetInputValue('brief_width', FBriefWidthText);
+      FDialog.SetControlDisabled('brief_width', Disabled);
+      FBriefWidthDisabled := Disabled;
+    end;
+  finally
+    FDialog.EndUpdate;
+  end;
 end;
 
 procedure TSettingsDialogController.OpenMaskGroups;
@@ -1015,12 +1051,15 @@ begin
       SetPlugins[0].Scheme := LowerCase(Trim(FColumnsScheme));
       SetPlugins[0].Ids := Ids;
     end;
-    // An empty or unreadable entry gives the default width; a number outside
-    // the range gives the nearest bound.
-    if not TryStrToInt(Trim(FDialog.GetInputValue('brief_width')), BriefWidth) then
-      BriefWidth := cBriefColumnWidthDefault;
-    GBriefColumnWidth := ClampBriefColumnWidth(BriefWidth);
-    GBriefAutoWidth := FDialog.GetCheckbox('brief_auto');
+    I := FDialog.GetListSelectedIndex('brief_mode');
+    if (I >= Ord(Low(TBriefWidthMode))) and (I <= Ord(High(TBriefWidthMode))) then
+      GBriefWidthMode := TBriefWidthMode(I);
+    if GBriefWidthMode <> bwmAuto then
+    begin
+      if not TryStrToInt(Trim(FDialog.GetInputValue('brief_width')), BriefWidth) then
+        BriefWidth := cBriefColumnWidthDefault;
+      GBriefColumnWidth := ClampBriefColumnWidth(BriefWidth);
+    end;
     if Trim(FDialog.GetInputValue('set_name')) <> '' then
       ColumnSetSave(FDialog.GetInputValue('set_name'), FColumnsConfig, SetPlugins);
     // OK on a dialog opened only for the Brief width must not switch the panel

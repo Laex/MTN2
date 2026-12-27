@@ -1068,10 +1068,26 @@ end;
 function BytesContentMatch(const ABytes: TBytes; const AOptions: TFindOptions;
   out ALine: Integer; out ASnippet: string): Boolean;
 var
-  Lines: TArray<string>;
+  Text, Line: string;
   Opts: TRegExOptions;
   Rx: TRegEx;
-  I: Integer;
+  I, Len, Start, LineNo: Integer;
+  Ch: Char;
+
+  function CheckLine(const ALineStr: string; ALineNum: Integer): Boolean;
+  begin
+    if AOptions.UseRegex then
+      Result := Rx.IsMatch(ALineStr)
+    else
+      Result := TextContainsAbs(ALineStr, AOptions.ContainingText,
+        AOptions.CaseSensitive, AOptions.WholeWords);
+    if Result and not AOptions.Area.Inverse then
+    begin
+      ALine := ALineNum;
+      ASnippet := TrimSnippet(ALineStr);
+    end;
+  end;
+
 begin
   ALine := 0;
   ASnippet := '';
@@ -1080,12 +1096,8 @@ begin
   if Length(ABytes) = 0 then
     Exit(AOptions.Area.Inverse);
   try
-    Lines := DecodeForFind(ABytes, AOptions).Replace(#13#10, #10).Replace(#13, #10)
-      .Split([#10]);
     if AOptions.UseRegex then
     begin
-      // One compile for the file. Compiling again on every line stalls a
-      // search through a long log.
       Opts := [roNotEmpty, roCompiled];
       if not AOptions.CaseSensitive then
         Include(Opts, roIgnoreCase);
@@ -1096,27 +1108,37 @@ begin
         on Exception do
           Exit(False);
       end;
-      for I := 0 to High(Lines) do
-        if Rx.IsMatch(Lines[I]) then
-        begin
-          if AOptions.Area.Inverse then
-            Exit(False);
-          ALine := I + 1;
-          ASnippet := TrimSnippet(Lines[I]);
-          Exit(True);
-        end;
-    end
-    else
-      for I := 0 to High(Lines) do
-        if TextContainsAbs(Lines[I], AOptions.ContainingText,
-             AOptions.CaseSensitive, AOptions.WholeWords) then
-        begin
-          if AOptions.Area.Inverse then
-            Exit(False);
-          ALine := I + 1;
-          ASnippet := TrimSnippet(Lines[I]);
-          Exit(True);
-        end;
+    end;
+
+    Text := DecodeForFind(ABytes, AOptions);
+    Len := Length(Text);
+    Start := 1;
+    I := 1;
+    LineNo := 1;
+    while I <= Len do
+    begin
+      Ch := Text[I];
+      if (Ch = #13) or (Ch = #10) then
+      begin
+        Line := Copy(Text, Start, I - Start);
+        if CheckLine(Line, LineNo) then
+          Exit(not AOptions.Area.Inverse);
+        if (Ch = #13) and (I < Len) and (Text[I + 1] = #10) then
+          Inc(I, 2)
+        else
+          Inc(I);
+        Start := I;
+        Inc(LineNo);
+      end
+      else
+        Inc(I);
+    end;
+    if Start <= Len then
+    begin
+      Line := Copy(Text, Start, Len - Start + 1);
+      if CheckLine(Line, LineNo) then
+        Exit(not AOptions.Area.Inverse);
+    end;
     Result := AOptions.Area.Inverse;
   except
     Result := False;

@@ -131,8 +131,13 @@
     },
     "DIALOG_COLUMNSCONFIG": {
       "$title": "Custom columns",
-      "brief_auto": "Brief view, automatic column &width",
-      "lbl_brief_width": "Brief view, width (10-50):",
+      "lbl_brief_mode": "Brief view:",
+      "brief_mode_items": {
+        "Manual": "Manual",
+        "Automatic": "Automatic",
+        "Auto with minimum": "Auto with minimum"
+      },
+      "lbl_brief_width": "Width (10-50):",
       "col_ext": "&Extension",
       "col_size": "&Size",
       "col_modified": "&Modified date",
@@ -1543,6 +1548,7 @@
     "hotlist.groupNamePrompt": "Group name:",
     "hotlist.groupPrompt": "Group (empty - none):",
 
+    "briefMinimum": "Minimum (10-50):",
     "tmpRemove.title": "Remove from list",
     "tmpRemove.one": "Remove \"%s\" from the Temporary panel?",
     "tmpRemove.many": "Remove %d items from the Temporary panel?",

@@ -312,7 +312,8 @@ var
   Cl: TRect;
   Glyph: TGlyphBitmap;
   IconPixels: TBytes;
-  EdgeRect: TRect;
+  EdgeBuf: TCellEdgeRectBuf;
+  EdgeCount, EIdx: Integer;
 begin
   Cell := AGrid[AY][AX];
   Cells := 1;
@@ -371,10 +372,13 @@ begin
       FillRect(TRect.Create(PX, PY, PX + Min(2, FCellW), PY + FCellH),
         Opaque(InsertCaretColor(Cell.BgColor)));
   if Cell.Edges <> [] then
-    for EdgeRect in CellEdgeRects(Cell.Edges, PX, PY, PX + W, PY + FCellH,
+  begin
+    EdgeCount := FillCellEdgeRects(Cell.Edges, PX, PY, PX + W, PY + FCellH,
       IfThen(Cell.EdgeThick > 0, Cell.EdgeThick * Bar, Max(1, (W * 2 + 9) div 18)),
-      Cell.EdgeSpan, PY + FCellH div 2) do
-      FillRect(EdgeRect, Opaque(Cell.EdgeColor));
+      EdgeBuf, Cell.EdgeSpan, PY + FCellH div 2);
+    for EIdx := 0 to EdgeCount - 1 do
+      FillRect(EdgeBuf[EIdx], Opaque(Cell.EdgeColor));
+  end;
   MarkDirty(Cl);
 end;
 
@@ -407,7 +411,7 @@ end;
 function TPixelGridRenderer.Render(const AGrid: TTerminalGrid; ABlinkOn: Boolean): Boolean;
 var
   Rows, Cols, X, Y: Integer;
-  Full: Boolean;
+  Full, RowDirty: Boolean;
 begin
   Rows := Length(AGrid);
   if Rows = 0 then
@@ -428,19 +432,37 @@ begin
   end;
   Result := Full;
   for Y := 0 to Rows - 1 do
-    for X := 0 to Cols - 1 do
+  begin
+    if Full then
     begin
-      if not Full and not CellUnitDiffers(AGrid, X, Y) then
-        Continue;
-      Result := True;
-      // The filler cell of a wide character or of an icon is painted with its first cell.
-      if (X > 0) and (AGrid[Y][X - 1].IconId > 0) and (IconSpan(AGrid, X - 1, Y) = 2) then
-        Continue;
-      if not (ccaWideTail in AGrid[Y][X].Attributes) or (X = 0) then
-        PaintCell(AGrid, X, Y);
+      for X := 0 to Cols - 1 do
+      begin
+        if (X > 0) and (AGrid[Y][X - 1].IconId > 0) and (IconSpan(AGrid, X - 1, Y) = 2) then
+          Continue;
+        if not (ccaWideTail in AGrid[Y][X].Attributes) or (X = 0) then
+          PaintCell(AGrid, X, Y);
+      end;
+      Move(AGrid[Y][0], FPrev[Y][0], Cols * SizeOf(TCharCell));
+    end
+    else
+    begin
+      RowDirty := False;
+      for X := 0 to Cols - 1 do
+      begin
+        if not CellUnitDiffers(AGrid, X, Y) then
+          Continue;
+        RowDirty := True;
+        Result := True;
+        // The filler cell of a wide character or of an icon is painted with its first cell.
+        if (X > 0) and (AGrid[Y][X - 1].IconId > 0) and (IconSpan(AGrid, X - 1, Y) = 2) then
+          Continue;
+        if not (ccaWideTail in AGrid[Y][X].Attributes) or (X = 0) then
+          PaintCell(AGrid, X, Y);
+      end;
+      if RowDirty then
+        Move(AGrid[Y][0], FPrev[Y][0], Cols * SizeOf(TCharCell));
     end;
-  for Y := 0 to Rows - 1 do
-    Move(AGrid[Y][0], FPrev[Y][0], Cols * SizeOf(TCharCell));
+  end;
   FForceAll := False;
 end;
 

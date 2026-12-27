@@ -6,6 +6,16 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.5 – 2026-12-27
+
+### Changed
+
+- Brief view now offers Manual, Automatic and Auto with minimum under Options → Columns... Automatic uses a minimum of 10 characters. Existing automatic settings keep their configured minimum.
+
+### Fixed
+
+- The Brief width field stays inside the Columns dialog frame.
+
 ## Dev v0.6.1.4 – 2026-12-26
 
 ### Added

@@ -1514,16 +1514,83 @@ begin
   Result := Assigned(GCreateObject);
 end;
 
+type
+  T7zListCacheEntry = record
+    Key: string;
+    Password: string;
+    FileSize: Int64;
+    FileTime: Int64;
+    Items: TArray<T7zItem>;
+  end;
+
+const
+  c7zListCacheCap = 8;
+
+var
+  G7zListCache: array[0..c7zListCacheCap - 1] of T7zListCacheEntry;
+  G7zListCacheNext: Integer = 0;
+
+procedure Clear7zListCacheLocked;
+var
+  I: Integer;
+begin
+  for I := 0 to c7zListCacheCap - 1 do
+  begin
+    G7zListCache[I].Key := '';
+    G7zListCache[I].Password := '';
+    G7zListCache[I].FileSize := 0;
+    G7zListCache[I].FileTime := 0;
+    SetLength(G7zListCache[I].Items, 0);
+  end;
+  G7zListCacheNext := 0;
+end;
+
+function Query7zArchiveVersion(const APath: string; out ASize, ATime: Int64): Boolean;
+var
+  Info: TWin32FileAttributeData;
+begin
+  ASize := 0;
+  ATime := 0;
+  Result := GetFileAttributesExW(PChar(APath), GetFileExInfoStandard, @Info);
+  if not Result then
+    Exit;
+  ASize := (Int64(Info.nFileSizeHigh) shl 32) or Int64(Info.nFileSizeLow);
+  ATime := (Int64(Info.ftLastWriteTime.dwHighDateTime) shl 32) or
+    Int64(Info.ftLastWriteTime.dwLowDateTime);
+end;
+
 function SevenZipListArchive(const AArchivePath: string; out AItems: TArray<T7zItem>;
   out AError: string): Boolean;
 var
   Arc: IInArchive;
   N, I: UInt32;
   Item: T7zItem;
+  CacheKey, Pass: string;
+  FSize, FTime: Int64;
+  HaveVer: Boolean;
+  CIdx: Integer;
 begin
   SetLength(AItems, 0);
+  CacheKey := LowerCase(AArchivePath);
+  HaveVer := Query7zArchiveVersion(AArchivePath, FSize, FTime);
+
   GLock.Acquire;
   try
+    Pass := '';
+    if Assigned(GPasswords) then
+      GPasswords.TryGetValue(PasswordKey(AArchivePath), Pass);
+
+    if HaveVer then
+      for CIdx := 0 to c7zListCacheCap - 1 do
+        if (G7zListCache[CIdx].Key = CacheKey) and
+           (G7zListCache[CIdx].Password = Pass) and
+           (G7zListCache[CIdx].FileSize = FSize) and
+           (G7zListCache[CIdx].FileTime = FTime) then
+        begin
+          AItems := Copy(G7zListCache[CIdx].Items);
+          Exit(True);
+        end;
+
     Result := OpenArchive(AArchivePath, Arc, AError);
     if not Result then
       Exit;
@@ -1538,16 +1605,31 @@ begin
     begin
       ReadItem(Arc, I, Item);
       if (Item.Path = '') and (N = 1) then
-        // Single-stream compressors (gzip/bzip2/xz/lzma) don't always embed
-        // the original name in their header -- e.g. `tar czf` output has no
-        // FNAME flag, so 7z.dll's kpidPath comes back blank. Real 7-Zip
-        // falls back to the archive's own file name with its outer
-        // extension stripped (foo.tar.gz -> foo.tar); do the same instead
-        // of exposing an unnamed entry that SevenZipListToJson then drops.
         Item.Path := TPath.GetFileNameWithoutExtension(AArchivePath);
       AItems[I] := Item;
     end;
     Arc.Close;
+
+    if HaveVer then
+    begin
+      CIdx := -1;
+      for I := 0 to c7zListCacheCap - 1 do
+        if G7zListCache[I].Key = CacheKey then
+        begin
+          CIdx := Integer(I);
+          Break;
+        end;
+      if CIdx < 0 then
+      begin
+        CIdx := G7zListCacheNext;
+        G7zListCacheNext := (G7zListCacheNext + 1) mod c7zListCacheCap;
+      end;
+      G7zListCache[CIdx].Key := CacheKey;
+      G7zListCache[CIdx].Password := Pass;
+      G7zListCache[CIdx].FileSize := FSize;
+      G7zListCache[CIdx].FileTime := FTime;
+      G7zListCache[CIdx].Items := Copy(AItems);
+    end;
   finally
     GLock.Release;
   end;

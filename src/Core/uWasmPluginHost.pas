@@ -3682,8 +3682,7 @@ begin
     if not ReadScratchOut(4 + Int64(ACount) * cSpanBytes, Out, AError) then
       Exit;
     AStateOut := PInteger(@Out[0])^;
-    SetLength(ASpans, Length(Out));
-    Move(Out[0], ASpans[0], Length(Out));
+    ASpans := Out;
     Result := True;
   finally
     FLock.Release;

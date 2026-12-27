@@ -233,7 +233,7 @@ var
   Cwd: string;
 begin
   if not Assigned(FPty) then
-    FPty := TConPtySession.Create;
+    FPty := CreatePtySession;
 
   Cwd := Trim(ACwd);
   if Cwd <> '' then
@@ -271,7 +271,7 @@ begin
     Exit;
 
   if not Assigned(FPty) then
-    FPty := TConPtySession.Create;
+    FPty := CreatePtySession;
 
   if not (FPty.IsRunning and FPty.Persistent) then
   begin

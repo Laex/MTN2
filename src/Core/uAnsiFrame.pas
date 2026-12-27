@@ -309,7 +309,7 @@ begin
     FCols := Cols;
     FPrevValid := False;
   end;
-  Out_ := TStringBuilder.Create;
+  Out_ := TStringBuilder.Create(4096);
   try
     HaveSgr := False;
     CurFg := 0;
@@ -317,14 +317,34 @@ begin
     CurAttr := [];
     CursorX := -1;
     CursorY := -1;
+    HasCaret := False;
+    CaretX := -1;
+    CaretY := -1;
     SetLength(Changed, Cols);
+    SetLength(FPrev, Rows);
     for Y := 0 to Rows - 1 do
     begin
       if Length(AGrid[Y]) <> Cols then
         Continue;
-      // Changed cells of the row; a wide character is rewritten whole.
+      if Length(FPrev[Y]) <> Cols then
+        SetLength(FPrev[Y], Cols);
+      // Changed cells of the row and caret position in one pass; a wide
+      // character is rewritten whole.
+      RunEnd := 0;
       for X := 0 to Cols - 1 do
+      begin
+        if not HasCaret and (ccaInsertCaret in AGrid[Y][X].Attributes) then
+        begin
+          HasCaret := True;
+          CaretX := X;
+          CaretY := Y;
+        end;
         Changed[X] := CellChanged(AGrid, Y, X);
+        if Changed[X] then
+          Inc(RunEnd);
+      end;
+      if RunEnd = 0 then
+        Continue;
       for X := 0 to Cols - 1 do
         if Changed[X] then
         begin
@@ -392,9 +412,9 @@ begin
         CursorX := RunEnd;
         X := RunEnd;
       end;
+      if Cols > 0 then
+        Move(AGrid[Y][0], FPrev[Y][0], Cols * SizeOf(TCharCell));
     end;
-    // The insert caret of an input field is the terminal's own cursor.
-    HasCaret := FindCaret(AGrid, CaretX, CaretY);
     Tail := '';
     if HasCaret then
     begin
@@ -416,14 +436,6 @@ begin
         #27'[?2026h'#27'[?25l' + Out_.ToString + Tail + #27'[?2026l');
   finally
     Out_.Free;
-  end;
-  // Keep a copy of this frame for the next comparison.
-  SetLength(FPrev, Rows);
-  for Y := 0 to Rows - 1 do
-  begin
-    SetLength(FPrev[Y], Length(AGrid[Y]));
-    if Length(AGrid[Y]) > 0 then
-      Move(AGrid[Y][0], FPrev[Y][0], Length(AGrid[Y]) * SizeOf(TCharCell));
   end;
   FPrevValid := True;
 end;

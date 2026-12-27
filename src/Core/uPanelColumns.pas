@@ -144,7 +144,7 @@ var
   /// <summary>Width of one Brief column in characters; the panel holds as many
   /// columns of this width as fit.</summary>
   GBriefColumnWidth: Integer = cBriefColumnWidthDefault;
-  GBriefAutoWidth: Boolean = False;
+  GBriefWidthMode: TBriefWidthMode = bwmManual;
 
 /// <summary>Brings a stored or typed width into the accepted range.</summary>
 function ClampBriefColumnWidth(AValue: Integer): Integer;
@@ -914,15 +914,104 @@ end;
 procedure SortPanelRows(var ARows: TPanelRows; ACol: TPanelSortColumn;
   ADescending: Boolean; AByPriority: Boolean; const APluginId: string;
   AGrouped: Boolean);
+var
+  Count, I: Integer;
+  Idx: TArray<Integer>;
+  NameKeys: TArray<string>;
+  RowsRef, Sorted: TPanelRows;
 begin
-  if ((ACol = pscNone) and not AByPriority and not AGrouped) or (Length(ARows) < 2) then
+  Count := Length(ARows);
+  if ((ACol = pscNone) and not AByPriority and not AGrouped) or (Count < 2) then
     Exit;
-  TArray.Sort<TPanelRow>(ARows,
-    TComparer<TPanelRow>.Construct(
-      function(const Left, Right: TPanelRow): Integer
+
+  SetLength(Idx, Count);
+  SetLength(NameKeys, Count);
+  for I := 0 to Count - 1 do
+  begin
+    Idx[I] := I;
+    NameKeys[I] := RowNameKey(ARows[I]);
+  end;
+
+  RowsRef := ARows;
+  TArray.Sort<Integer>(Idx,
+    TComparer<Integer>.Construct(
+      function(const L, R: Integer): Integer
+      var
+        Primary: Integer;
+        CellL, CellR: TVfsExtraCell;
       begin
-        Result := ComparePanelRows(Left, Right, ACol, ADescending, APluginId);
+        if RowsRef[L].IsParent <> RowsRef[R].IsParent then
+        begin
+          if RowsRef[L].IsParent then Exit(-1) else Exit(1);
+        end;
+        if RowsRef[L].IsDirectory <> RowsRef[R].IsDirectory then
+        begin
+          if RowsRef[L].IsDirectory then Exit(-1) else Exit(1);
+        end;
+        if RowsRef[L].GroupKey <> RowsRef[R].GroupKey then
+        begin
+          if RowsRef[L].GroupKey < RowsRef[R].GroupKey then Exit(-1) else Exit(1);
+        end;
+        if RowsRef[L].SortPriority <> RowsRef[R].SortPriority then
+        begin
+          if RowsRef[L].SortPriority < RowsRef[R].SortPriority then Exit(-1) else Exit(1);
+        end;
+
+        case ACol of
+          pscNone, pscName:
+            Primary := CompareNaturalText(NameKeys[L], NameKeys[R]);
+          pscExt:
+            Primary := CompareNaturalText(RowsRef[L].Extension, RowsRef[R].Extension);
+          pscSize:
+            if RowsRef[L].Size < RowsRef[R].Size then Primary := -1
+            else if RowsRef[L].Size > RowsRef[R].Size then Primary := 1
+            else Primary := 0;
+          pscModified:
+            begin
+              if RowsRef[L].ModificationTime < RowsRef[R].ModificationTime then Primary := -1
+              else if RowsRef[L].ModificationTime > RowsRef[R].ModificationTime then Primary := 1
+              else Primary := CompareText(RowsRef[L].DateText, RowsRef[R].DateText);
+            end;
+          pscCreated:
+            begin
+              if RowsRef[L].CreationTime < RowsRef[R].CreationTime then Primary := -1
+              else if RowsRef[L].CreationTime > RowsRef[R].CreationTime then Primary := 1
+              else Primary := CompareText(RowsRef[L].CreatedText, RowsRef[R].CreatedText);
+            end;
+          pscAccessed:
+            begin
+              if RowsRef[L].AccessTime < RowsRef[R].AccessTime then Primary := -1
+              else if RowsRef[L].AccessTime > RowsRef[R].AccessTime then Primary := 1
+              else Primary := CompareText(RowsRef[L].AccessedText, RowsRef[R].AccessedText);
+            end;
+          pscAttr:
+            Primary := CompareText(RowsRef[L].AttrText, RowsRef[R].AttrText);
+          pscType:
+            Primary := CompareText(RowsRef[L].FileType, RowsRef[R].FileType);
+          pscPlugin:
+            begin
+              CellL := RowExtraCell(RowsRef[L], APluginId);
+              CellR := RowExtraCell(RowsRef[R], APluginId);
+              if CellL.Numeric and CellR.Numeric then
+                Primary := CompareValue(CellL.Num, CellR.Num)
+              else
+                Primary := CompareNaturalText(CellL.Text, CellR.Text);
+            end;
+        else
+          Primary := CompareNaturalText(NameKeys[L], NameKeys[R]);
+        end;
+
+        if ADescending then
+          Primary := -Primary;
+        if Primary = 0 then
+          Primary := CompareNaturalText(NameKeys[L], NameKeys[R]);
+        Result := Primary;
       end));
+
+  SetLength(Sorted, Count);
+  for I := 0 to Count - 1 do
+    Sorted[I] := ARows[Idx[I]];
+  ARows := Sorted;
 end;
 
 // Length of the extension (with its dot) at the end of AName, 0 when there is
@@ -1114,7 +1203,10 @@ end;
 
 function BriefColumnCount(AListWidth: Integer): Integer;
 begin
-  Result := Max(AListWidth div GBriefColumnWidth, 1);
+  if GBriefWidthMode = bwmAuto then
+    Result := Max(AListWidth div cBriefColumnWidthMin, 1)
+  else
+    Result := Max(AListWidth div GBriefColumnWidth, 1);
 end;
 
 function BriefColumnOffset(AListWidth, AColCount, ACol: Integer): Integer;

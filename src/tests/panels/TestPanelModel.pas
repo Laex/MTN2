@@ -43,7 +43,7 @@ uses
   uVfsTypes,
   uPluginColumns,
   uDualPanelTypes,
-  uPanelColumns,
+  uPanelColumns, uDisplaySettings,
   uMessageBus,
   uPanelModel;
 
@@ -693,7 +693,8 @@ procedure TTestPanelModel.BriefColumnsShareInternalDividers;
 var
   Model: IPanelModel;
   Files: TThreeFilesVfs;
-  SavedAuto, SavedIcons: Boolean;
+  SavedMode: TBriefWidthMode;
+  SavedIcons: Boolean;
   SavedWidth: Integer;
 begin
   Files := TThreeFilesVfs.Create;
@@ -701,11 +702,11 @@ begin
   Model := TFilePanelModel.Create(Files);
   Model.Open('file:///C:/docs');
   Assert.IsTrue(WaitUntil(function: Boolean begin Result := not Model.IsLoading; end, 5000));
-  SavedAuto := GBriefAutoWidth;
+  SavedMode := GBriefWidthMode;
   SavedIcons := GShowPanelIcons;
   SavedWidth := GBriefColumnWidth;
   try
-    GBriefAutoWidth := True;
+    GBriefWidthMode := bwmAutoMin;
     GShowPanelIcons := True;
     GBriefColumnWidth := 28;
     Assert.AreEqual(42, Model.LongestNameWidth);
@@ -720,7 +721,7 @@ begin
   finally
     GBriefColumnWidth := SavedWidth;
     GShowPanelIcons := SavedIcons;
-    GBriefAutoWidth := SavedAuto;
+    GBriefWidthMode := SavedMode;
   end;
 end;
 
@@ -728,7 +729,8 @@ procedure TTestPanelModel.BriefWidthTracksFilteredNamesPerPanel;
 var
   A, B: IPanelModel;
   Files: TThreeFilesVfs;
-  SavedAuto, SavedIcons: Boolean;
+  SavedMode: TBriefWidthMode;
+  SavedIcons: Boolean;
   SavedWidth: Integer;
   Row: TPanelRow;
 begin
@@ -743,10 +745,10 @@ begin
       Result := not A.IsLoading and not B.IsLoading;
     end, 5000));
   SavedWidth := GBriefColumnWidth;
-  SavedAuto := GBriefAutoWidth;
+  SavedMode := GBriefWidthMode;
   SavedIcons := GShowPanelIcons;
   try
-    GBriefAutoWidth := True;
+    GBriefWidthMode := bwmAutoMin;
     GBriefColumnWidth := 10;
     GShowPanelIcons := False;
     Assert.AreEqual(60, A.LongestNameWidth);
@@ -763,6 +765,12 @@ begin
     Assert.AreEqual(2, ModelColumnCount(pcmBrief, 20, B), 'icons fit inside the minimum width');
     Assert.AreEqual(1, ModelColumnCount(pcmBrief, 122, A));
     GBriefColumnWidth := 37;
+    GBriefWidthMode := bwmAuto;
+    Assert.AreEqual(11, ModelColumnCount(pcmBrief, 111, B), 'auto uses the ten-cell minimum');
+    Assert.AreEqual(2, ModelColumnCount(pcmBrief, 150, A), 'auto fits wide names');
+    GBriefWidthMode := bwmManual;
+    Assert.AreEqual(4, ModelColumnCount(pcmBrief, 150, A), 'manual ignores name length');
+    GBriefWidthMode := bwmAutoMin;
     Assert.AreEqual(3, ModelColumnCount(pcmBrief, 111, B), 'configured minimum includes icons');
     Assert.AreEqual(2, ModelColumnCount(pcmBrief, 110, B), 'new width applies to cached names');
     Assert.AreEqual(2, ModelColumnCount(pcmBrief, 150, A), 'long names exceed the minimum');
@@ -779,11 +787,11 @@ begin
     Row.Text := Files.LastName;
     Row.DirText := 'C:\docs';
     Assert.AreEqual(Row.Text, FormatPanelRowName(Row, 60, False, True));
-    GBriefAutoWidth := False;
+    GBriefWidthMode := bwmManual;
     Assert.AreEqual(BriefColumnCount(122), ModelColumnCount(pcmBrief, 122, A));
   finally
     GBriefColumnWidth := SavedWidth;
-    GBriefAutoWidth := SavedAuto;
+    GBriefWidthMode := SavedMode;
     GShowPanelIcons := SavedIcons;
   end;
 end;

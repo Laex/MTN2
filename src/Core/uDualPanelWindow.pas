@@ -3191,6 +3191,8 @@ end;
 
 procedure TDualPanelWindow.HostDialogValueChanged(const AControlId: string);
 begin
+  if (FDialogKind = hdkColumnsConfig) and SameText(AControlId, 'brief_mode') then
+    FSettings.UpdateBriefWidthField;
   if (FDialogKind = hdkJobConfirm) and SameText(AControlId, 'pack_type') then
   begin
     if not FPackIntoOpenArchive then

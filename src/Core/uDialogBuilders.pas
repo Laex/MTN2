@@ -1513,7 +1513,7 @@ begin
   DialogSetCheckbox(Result, 'col_attr', AShowAttr);
   DialogSetListItems(Result, 'sets', ASetItems, 0);
   DialogSetInputValue(Result, 'brief_width', IntToStr(GBriefColumnWidth));
-  DialogSetCheckbox(Result, 'brief_auto', GBriefAutoWidth);
+  DialogSetDropDownSelected(Result, 'brief_mode', Ord(GBriefWidthMode));
   Cols := SchemePluginColumns(AScheme);
   Tmpl := Default(TDialogControl);
   for I := 0 to High(Result.Controls) do
@@ -1569,7 +1569,8 @@ begin
         if Copy(Result.Controls[I].Id, 1, 4) <> 'pcol' then
           Inc(Result.Controls[I].Row, Delta);
       end
-      else if (Result.Controls[I].Id = 'brief_auto') or
+      else if (Result.Controls[I].Id = 'brief_mode') or
+              (Result.Controls[I].Id = 'lbl_brief_mode') or
               (Result.Controls[I].Id = 'brief_width') or
               (Result.Controls[I].Id = 'lbl_brief_width') then
         Inc(Result.Controls[I].Row, Delta)

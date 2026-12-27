@@ -233,12 +233,14 @@ begin
         Inc(Row, Y * Bmp.Pitch)
       else
         Inc(Row, (Bmp.Rows - 1 - Y) * -Bmp.Pitch);
-      for X := 0 to Bmp.Width - 1 do
-        if Bmp.PixelMode = FT_PIXEL_MODE_MONO then
+      if Bmp.PixelMode = FT_PIXEL_MODE_MONO then
+      begin
+        for X := 0 to Bmp.Width - 1 do
           AGlyph.Alpha[Y * Bmp.Width + X] :=
-            Ord(((Row[X shr 3] shr (7 - (X and 7))) and 1) <> 0) * 255
-        else
-          AGlyph.Alpha[Y * Bmp.Width + X] := Row[X];
+            Ord(((Row[X shr 3] shr (7 - (X and 7))) and 1) <> 0) * 255;
+      end
+      else
+        Move(Row^, AGlyph.Alpha[Y * Bmp.Width], Bmp.Width);
     end;
   Result := True;
 end;
@@ -259,9 +261,17 @@ begin
   if not Result then
     Result := Render(FFaces.Open(FallbackFile(ACodePoint)), ACodePoint, AGlyph);
   if Result then
-    FCache.Add(Key, AGlyph)
+  begin
+    if FCache.Count >= 8192 then
+      FCache.Clear;
+    FCache.Add(Key, AGlyph);
+  end
   else
+  begin
+    if FEmpty.Count >= 4096 then
+      FEmpty.Clear;
     FEmpty.Add(Key, True);
+  end;
 end;
 
 function OpenLibrary(out ALib: TFtLibrary; out AError: string): Boolean;

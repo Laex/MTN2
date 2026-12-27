@@ -142,30 +142,39 @@
     },
     {
       "type": "label",
-      "text": "Brief view, width (10-50):",
-      "id": "lbl_brief_width",
+      "id": "lbl_brief_mode",
+      "text": "Brief view:",
       "col": 40,
       "row": 9,
-      "width": 34,
+      "width": 16,
+      "height": 1
+    },
+    {
+      "type": "dropdown",
+      "id": "brief_mode",
+      "items": ["Manual", "Automatic", "Auto with minimum"],
+      "selected": 0,
+      "col": 57,
+      "row": 9,
+      "width": 23,
+      "height": 1
+    },
+    {
+      "type": "label",
+      "id": "lbl_brief_width",
+      "text": "Width (10-50):",
+      "col": 40,
+      "row": 10,
+      "width": 16,
       "height": 1
     },
     {
       "type": "input",
       "id": "brief_width",
       "value": "28",
-      "col": 75,
-      "row": 9,
-      "width": 6,
-      "height": 1
-    },
-    {
-      "type": "checkbox",
-      "id": "brief_auto",
-      "text": "Brief view, automatic column &width",
-      "checked": false,
-      "col": 40,
+      "col": 57,
       "row": 10,
-      "width": 41,
+      "width": 8,
       "height": 1
     },
     {

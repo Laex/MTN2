@@ -11,36 +11,6 @@ uses
   uKeymap, uDialogTypes, uDualPanelTypes, uDualPanelUiTypes, uPanelColumns;
 
 type
-  TDualPanelInputAction = (
-    iaNone,
-    iaActivateCurrent,
-    iaCopy,
-    iaMove,
-    iaMakeDir,
-    iaDelete,
-    iaView,
-    iaEdit,
-    iaNewFile,
-    iaSearch,
-    iaQuit,
-    iaToggleConsole,
-    iaRefresh,
-    iaSelectAll,
-    iaInvertSelection,
-    iaHistoryBack,
-    iaHistoryForward
-  );
-
-  /// <summary>Decoupled Keymap & Shortcut translator for Dual Panel UI.</summary>
-  TDualPanelInputHandler = class
-  public
-    class function TranslateShortcut(AKey: Word; AShift: TShiftState; AKeyChar: Char;
-      const AKeymap: TKeymapProfile): TDualPanelInputAction; overload;
-    class function TranslateShortcut(AKey: Word; AShift: TShiftState; AKeyChar: Char): TDualPanelInputAction; overload;
-    class function IsNavigationKey(AKey: Word): Boolean;
-    class function IsCommandExecutionKey(AKey: Word; AShift: TShiftState): Boolean;
-  end;
-
   TKeymapProc = procedure of object;
   TKeymapBoolProc = procedure(AValue: Boolean) of object;
   TKeymapSideProc = procedure(ASide: TPanelSide) of object;
@@ -437,48 +407,6 @@ begin
   AKey := 0;
   if AClearChar then
     AKeyChar := #0;
-end;
-
-class function TDualPanelInputHandler.TranslateShortcut(AKey: Word; AShift: TShiftState;
-  AKeyChar: Char; const AKeymap: TKeymapProfile): TDualPanelInputAction;
-var
-  Act: TKeymapAction;
-begin
-  Result := iaNone;
-  Act := MatchAction(AKeymap, AKey, AShift);
-  case Act of
-    kaView: Exit(iaView);
-    kaEdit: Exit(iaEdit);
-    kaNewFile: Exit(iaNewFile);
-    kaCopy: Exit(iaCopy);
-    kaMove: Exit(iaMove);
-    kaMkDir: Exit(iaMakeDir);
-    kaDelete, kaWipe, kaDeletePermanent: Exit(iaDelete);
-    kaFind: Exit(iaSearch);
-    kaQuit: Exit(iaQuit);
-    kaConsoleToggle: Exit(iaToggleConsole);
-    kaRefresh: Exit(iaRefresh);
-    kaSelectAll: Exit(iaSelectAll);
-    kaInvertSelection: Exit(iaInvertSelection);
-    kaHistoryBack: Exit(iaHistoryBack);
-    kaHistoryForward: Exit(iaHistoryForward);
-  end;
-end;
-
-class function TDualPanelInputHandler.TranslateShortcut(AKey: Word; AShift: TShiftState;
-  AKeyChar: Char): TDualPanelInputAction;
-begin
-  Result := TranslateShortcut(AKey, AShift, AKeyChar, ActiveKeymap);
-end;
-
-class function TDualPanelInputHandler.IsNavigationKey(AKey: Word): Boolean;
-begin
-  Result := AKey in [vkUp, vkDown, vkLeft, vkRight, vkPrior, vkNext, vkHome, vkEnd];
-end;
-
-class function TDualPanelInputHandler.IsCommandExecutionKey(AKey: Word; AShift: TShiftState): Boolean;
-begin
-  Result := (AKey = vkReturn) and (AShift = []);
 end;
 
 function SortColumnOf(AAction: TKeymapAction; out AColumn: TPanelSortColumn): Boolean;

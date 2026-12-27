@@ -16,7 +16,7 @@ uses
   uPlatformInfo,
   uTerminalTypes, uThemeTypes, uThemeDrawing, uTerminalWindow, uConsoleBuffer, uConPty,
   uVfsTypes, uShellProfiles, uShellProfileOptions, uTerminalKeys, uDialogTypes, uDialogBuilders, uDialogHost,
-  uInputLine, uKeyChord, uConsoleSettings, uTermInput;
+  uInputLine, uKeyChord, uConsoleSettings, uTermInput, uCoreTimer;
 
 type
   TConsoleCommandEvent = reference to procedure(const ACommand: string);
@@ -35,6 +35,8 @@ type
     FLastNotifyTick:    UInt64;
     FNotifyDirty:       Boolean;
     FNotifyFlushQueued: Boolean;
+    FNotifyTimer:       TCoreTimer;
+    FNotifyGen:         Integer;
     FPendingClose:      Boolean;
     FOnCloseRequest:    TNotifyEvent;
     FOnContentChanged:  TNotifyEvent;
@@ -72,13 +74,11 @@ type
     procedure RefreshCmdHistoryDialog(ASelected: Integer);
     { Private helpers. }
     procedure DialogChanged(Sender: TObject);
+    procedure NotifyTimerTick(Sender: TObject);
     procedure ClampPos(var ARow, ACol: Integer);
   protected
     FHistory:       TConsoleBuffer;
-    // CROSS-PLATFORM: concrete Windows-only class, not the
-    // IPtySession interface uConPty.pas already declares for this seam.
-    // A POSIX PTY backend needs this typed as IPtySession first.
-    FPty:           TConPtySession;
+    FPty:           IPtySession;
     FDialog:        TDialogHost;
     { Subclass-accessible state. }
     FAlive:         Boolean;
@@ -91,6 +91,8 @@ type
     /// asking the system for the process list on every key would be slow.</summary>
     FConsoleChild:  Boolean;
     FConsoleChildTick: UInt64;
+    FHasChild:      Boolean;
+    FHasChildTick:  UInt64;
     /// <summary>Report base code of the button whose press went to the program
     /// (-1 = none) and the cell of the last report, so the release and the
     /// drag follow the press and a motion report is sent once per cell.</summary>
@@ -382,7 +384,7 @@ begin
   FAlive              := True;
   FLife               := NewLifeFlag;
   FHistory            := TConsoleBuffer.Create;
-  FPty                := TConPtySession.Create;
+  FPty                := CreatePtySession;
   FRunning            := False;
   FProfileId          := CanonicalShellProfileId(
                            AProfileId);
@@ -399,6 +401,9 @@ begin
   FCursorVisible      := True;
   FMouseSelecting     := False;
   FNotifyFlushQueued  := False;
+  FNotifyTimer        := TCoreTimer.Create;
+  FNotifyTimer.Interval := cMinNotifyMs;
+  FNotifyTimer.OnTimer  := NotifyTimerTick;
   FDialog             := TDialogHost.Create(ATheme);
   FDialog.OnChanged   := DialogChanged;
 end;
@@ -413,8 +418,9 @@ begin
     FPty.OnOutput := nil;
     FPty.OnExit := nil;
     FPty.Terminate;
-    FreeAndNil(FPty);
+    FPty := nil;
   end;
+  FreeAndNil(FNotifyTimer);
   FreeAndNil(FHistory);
   FreeAndNil(FDialog);
   inherited Destroy;
@@ -454,9 +460,22 @@ begin
 end;
 
 function TBaseConsoleWindow.EscGoesToProgram: Boolean;
+const
+  cRecheckMs = 250;
+var
+  Now: UInt64;
 begin
-  Result := AltScreenActive or
-    (Assigned(FPty) and FPty.IsRunning and FPty.HasChildProcess);
+  if AltScreenActive then
+    Exit(True);
+  if not (Assigned(FPty) and FPty.IsRunning) then
+    Exit(False);
+  Now := PlatformTickCount64;
+  if (FHasChildTick = 0) or (Now - FHasChildTick >= cRecheckMs) then
+  begin
+    FHasChild := FPty.HasChildProcess;
+    FHasChildTick := Now;
+  end;
+  Result := FHasChild;
 end;
 
 function TBaseConsoleWindow.ConsoleProgramRunning: Boolean;
@@ -687,36 +706,32 @@ begin
     FOnContentChanged(Self);
 end;
 
+procedure TBaseConsoleWindow.NotifyTimerTick(Sender: TObject);
+begin
+  if Assigned(FNotifyTimer) then
+    FNotifyTimer.Enabled := False;
+  FNotifyFlushQueued := False;
+  if FAlive and (FNotifyGen = FCallbackGen) and FNotifyDirty then
+    NotifyHost;
+end;
+
 procedure TBaseConsoleWindow.NotifyHostThrottled;
-var
-  Gen: Integer;
-  Life: ILifeFlag;
 begin
   FNotifyDirty := True;
   if (PlatformTickCount64 - FLastNotifyTick) >= cMinNotifyMs then
   begin
+    if Assigned(FNotifyTimer) then
+      FNotifyTimer.Enabled := False;
+    FNotifyFlushQueued := False;
     NotifyHost;
     Exit;
   end;
   if FNotifyFlushQueued then
     Exit;
   FNotifyFlushQueued := True;
-  Gen := FCallbackGen;
-  Life := FLife;
-  TThread.CreateAnonymousThread(
-    procedure
-    begin
-      Sleep(cMinNotifyMs);
-      TThread.Synchronize(nil,
-        procedure
-        begin
-          if not Life.Alive then
-            Exit;
-          FNotifyFlushQueued := False;
-          if FAlive and (Gen = FCallbackGen) and FNotifyDirty then
-            NotifyHost;
-        end);
-    end).Start;
+  FNotifyGen := FCallbackGen;
+  if Assigned(FNotifyTimer) then
+    FNotifyTimer.Enabled := True;
 end;
 
 { ---- Output ----------------------------------------------------------------- }
@@ -1314,7 +1329,7 @@ var
   OnExitEvt: TConPtyExitEvent;
 begin
   if not Assigned(FPty) then
-    FPty := TConPtySession.Create;
+    FPty := CreatePtySession;
   // Drop a leftover (one-shot or previous) shell before starting a new one.
   if FPty.IsRunning then
     FPty.Terminate;

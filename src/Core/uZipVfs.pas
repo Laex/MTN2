@@ -38,6 +38,14 @@ type
       AOnDone: TVfsFreeSpaceCallback);
   end;
 
+  /// <summary>Resolves a plugin-owned VFS backend for an archive root URI on
+  /// the main thread, or returns nil when no plugin handles it.</summary>
+  TZipPluginBackendResolver = reference to function(const ARootUri: string): IVirtualFileSystem;
+
+/// <summary>Sets the resolver used when a ZIP entry needs a plugin fallback
+/// (for example 7z:// for compression methods outside System.Zip).</summary>
+procedure SetZipPluginBackendResolver(const AResolver: TZipPluginBackendResolver);
+
 /// <summary>Sum files under an archive folder URI (background-safe).</summary>
 procedure CalculateZipFolderSize(const AURI: string; ACancel: IJobCancelToken;
   out ABytes: Int64; out AFiles, AFolders: Integer; out AError: TVfsError);
@@ -51,9 +59,17 @@ function ZipFindEncryptedEntry(const AZipPath, AInnerPath: string;
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.IOUtils, System.Zip, System.ZLib, System.DateUtils,
+  System.SysUtils, System.Classes, System.IOUtils, System.SyncObjs, System.Zip, System.ZLib, System.DateUtils,
   System.Generics.Collections, System.Generics.Defaults, uPlatformInfo,
-  uZipArchiveCache, uZipNames, uVfsUtils, uPlatformFileOps, uVfsRegistry, uVfsCdeclAdapter;
+  uZipArchiveCache, uZipNames, uVfsUtils, uPlatformFileOps, uVfsCdeclAdapter;
+
+var
+  GZipPluginBackendResolver: TZipPluginBackendResolver;
+
+procedure SetZipPluginBackendResolver(const AResolver: TZipPluginBackendResolver);
+begin
+  GZipPluginBackendResolver := AResolver;
+end;
 
 { TZipLayer / TVfsEntryComparer live in uZipArchiveCache (single ownership). }
 
@@ -2114,9 +2130,13 @@ function ZipEntryWorker(const AURI: string; out ARoot: string): IVfsWorkerCopy;
 var
   Base, Root: string;
   Segments: TArray<string>;
+  Resolver: TZipPluginBackendResolver;
   Worker: IVfsWorkerCopy;
 begin
   Result := nil;
+  Resolver := GZipPluginBackendResolver;
+  if not Assigned(Resolver) then
+    Exit;
   if not SplitArchiveUri(AURI, Base, Segments) or (Length(Segments) <> 1) then
     Exit;
   Root := PathToSevenZipRootUri(FileUriToPath(Base));
@@ -2126,7 +2146,8 @@ begin
     var
       Backend: IVirtualFileSystem;
     begin
-      if GlobalVfsRegistry.TryResolve(Root, Backend) and GlobalVfsRegistry.IsPluginOwned(Root) then
+      Backend := Resolver(Root);
+      if Assigned(Backend) then
         Supports(Backend, IVfsWorkerCopy, Worker);
     end);
   ARoot := Root;
@@ -2602,5 +2623,10 @@ begin
         end);
     end).Start;
 end;
+
+initialization
+
+finalization
+  GZipPluginBackendResolver := nil;
 
 end.

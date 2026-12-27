@@ -34,6 +34,7 @@ const
   cEditorTabDefault = 8;
 
 type
+  TBriefWidthMode = (bwmManual, bwmAuto, bwmAutoMin);
   TMenuHighlight = (mhAlways, mhActive, mhNever);
 
 var
@@ -167,7 +168,7 @@ type
     /// <summary>Width of one Brief column in characters
     /// (uPanelColumns.GBriefColumnWidth).</summary>
     BriefColumnWidth: Integer;
-    BriefAutoWidth: Boolean;
+    BriefWidthMode: TBriefWidthMode;
     /// <summary>Taller rows (TTerminalRenderer.SetLineSpacing), like a
     /// terminal window. Off by default: more rows fit.</summary>
     LineSpacing: Boolean;
@@ -491,7 +492,7 @@ begin
   Result.ShowColumnHeaders := True;
   Result.ShowSortLetter := True;
   Result.BriefColumnWidth := cBriefColumnWidthDefault;
-  Result.BriefAutoWidth := False;
+  Result.BriefWidthMode := bwmManual;
   Result.LineSpacing := False;
   Result.SnapFontSize := False;
   Result.TextContrast := 0;

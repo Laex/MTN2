@@ -248,7 +248,7 @@ begin
   FSession.ShowColumnHeaders := True;
   FSession.ShowSortLetter := True;
   FSession.BriefColumnWidth := cBriefColumnWidthDefault;
-  FSession.BriefAutoWidth := False;
+  FSession.BriefWidthMode := bwmManual;
   FSession.EdgeBorders := True;
   FSession.ShowPanelIcons := True;
   FSession.ShadowStyle := ShadowStyleId(ssClassic);
@@ -453,7 +453,7 @@ begin
   Result.ShowColumnHeaders := GShowColumnHeaders;
   Result.ShowSortLetter := GShowSortLetter;
   Result.BriefColumnWidth := GBriefColumnWidth;
-  Result.BriefAutoWidth := GBriefAutoWidth;
+  Result.BriefWidthMode := GBriefWidthMode;
   Result.EdgeBorders := GEdgeBorders;
   Result.ShowKeyBar := GShowKeyBar;
   Result.ShowStatusLine := GShowStatusLine;
@@ -503,7 +503,7 @@ begin
   FSession.ShowColumnHeaders := ASettings.ShowColumnHeaders;
   FSession.ShowSortLetter := ASettings.ShowSortLetter;
   FSession.BriefColumnWidth := ASettings.BriefColumnWidth;
-  FSession.BriefAutoWidth := ASettings.BriefAutoWidth;
+  FSession.BriefWidthMode := ASettings.BriefWidthMode;
   FSession.EdgeBorders := ASettings.EdgeBorders;
   FSession.AltOpensMenu := ASettings.AltOpensMenu;
   FSession.MenuHighlight := ASettings.MenuHighlight;
@@ -548,7 +548,7 @@ begin
   GShowColumnHeaders := ASettings.ShowColumnHeaders;
   GShowSortLetter := ASettings.ShowSortLetter;
   GBriefColumnWidth := ASettings.BriefColumnWidth;
-  GBriefAutoWidth := ASettings.BriefAutoWidth;
+  GBriefWidthMode := ASettings.BriefWidthMode;
   GEdgeBorders := ASettings.EdgeBorders;
   FSession.ShowMenuBar := ASettings.ShowMenuBar;
   FSession.ShowKeyBar := ASettings.ShowKeyBar;
@@ -664,7 +664,7 @@ begin
   GShowColumnHeaders := Sess.ShowColumnHeaders;
   GShowSortLetter := Sess.ShowSortLetter;
   GBriefColumnWidth := ClampBriefColumnWidth(Sess.BriefColumnWidth);
-  GBriefAutoWidth := Sess.BriefAutoWidth;
+  GBriefWidthMode := Sess.BriefWidthMode;
   GEdgeBorders := Sess.EdgeBorders;
   GNdnFooter := Sess.NdnFooter;
   if GHostShowsIcons then
@@ -739,7 +739,7 @@ begin
   Sess.ShowColumnHeaders := GShowColumnHeaders;
   Sess.ShowSortLetter := GShowSortLetter;
   Sess.BriefColumnWidth := GBriefColumnWidth;
-  Sess.BriefAutoWidth := GBriefAutoWidth;
+  Sess.BriefWidthMode := GBriefWidthMode;
   Sess.EdgeBorders := GEdgeBorders;
   Sess.NdnFooter := GNdnFooter;
   if GHostShowsIcons then

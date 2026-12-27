@@ -1821,6 +1821,16 @@ begin
   begin
     GGlobalFileVfs := TFileVirtualFileSystem.Create;
     GGlobalZipVfs := TZipVirtualFileSystem.Create;
+    SetZipPluginBackendResolver(
+      function(const ARootUri: string): IVirtualFileSystem
+      var
+        Backend: IVirtualFileSystem;
+      begin
+        Result := nil;
+        if GlobalVfsRegistry.TryResolve(ARootUri, Backend) and
+           GlobalVfsRegistry.IsPluginOwned(ARootUri) then
+          Result := Backend;
+      end);
     FindVfs := TFindVirtualFileSystem.Create;
     Reg := TVfsRegistry.Create;
     // Lower priority number wins.

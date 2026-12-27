@@ -53,11 +53,15 @@ Wird das Farbschema der gespeicherten Sitzung nicht gefunden, meldet das Program
 - **/** – Schnellsuche; **:** – zur Befehlszeile.
 <!--columns-->- **Spalten...** legt die Spaltenbreite der Kurzansicht und die Felder der breiten Ansicht fest.
 
-**Kurzansicht, Breite (10-50)** bestimmt, wie viele Spalten ins Panel passen. Der Standardwert beträgt 28 Zeichen. Ein kleinerer Wert lässt mehr Spalten zu.
+Unter **Kurzansicht** stehen drei Einstellungen zur Wahl.
 
-Bei **Kurzansicht, Breite automatisch** gilt der Wert als Mindestbreite. Jedes Panel richtet die Spaltenbreite nach dem längsten Datei- oder Ordnernamen der gesamten gefilterten Liste aus. Auch Namen außerhalb des sichtbaren Bereichs zählen. Die Breite kann 50 Zeichen überschreiten und bleibt beim Scrollen gleich. Passt nur eine Spalte ins Panel, nutzt sie die gesamte Listenbreite.
+- **Manuell** verwendet die eingegebene Breite (10–50 Zeichen, standardmäßig 28).
+- **Automatisch** richtet die Breite nach dem längsten Namen aus, mindestens 10 Zeichen. Das Eingabefeld ist deaktiviert. Beim Zurückwechseln erscheint wieder der gespeicherte Wert.
+- **Auto mit Minimum** richtet die Breite nach dem längsten Namen aus. Das Feld **Minimum** legt die Untergrenze fest (10–50 Zeichen).
 
-Bei der voreingestellten Mindestbreite belegt ein Name mit 42 Zeichen samt Symbol und Abstand 45 Zellen. Zwei solche Spalten passen in 91 Zellen, da nur eine Trennlinie dazwischen liegt (45 + 1 + 45).
+In beiden automatischen Modi berücksichtigt jedes Panel die Datei- und Ordnernamen der gesamten gefilterten Liste, auch außerhalb des sichtbaren Bereichs. Die Breite kann 50 Zeichen überschreiten und bleibt beim Scrollen gleich. Passt nur eine Spalte ins Panel, nutzt sie die gesamte Listenbreite.
+
+Im Modus „Automatisch“ belegt ein Name mit 42 Zeichen samt Symbol und Abstand 45 Zellen. Zwei solche Spalten passen in 91 Zellen, da nur eine Trennlinie dazwischen liegt (45 + 1 + 45).
 
 **Breite Ansicht** zeigt die ausgewählten Spalten einschließlich der verfügbaren Plugin-Spalten. Mit einem Namen und **OK** lässt sich die Auswahl als Spaltensatz im Menü der Spaltenmodi speichern.
 

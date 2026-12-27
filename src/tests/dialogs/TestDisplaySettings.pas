@@ -19,6 +19,7 @@ type
     [Test] procedure TestFontEnum;
     [Test] procedure TestSessionRoundTrip;
     [Test] procedure TestSessionMissingKeys;
+    [Test] procedure BriefWidthModePreservesConfiguredMinimum;
     [Test] procedure PanelSplitIsSavedWithTheWorkspace;
     [Test] procedure TestLanguagePicker;
     [Test] procedure TestPanelIconFlag;
@@ -118,7 +119,7 @@ begin
   Result.DescriptionFiles := 'notes.lst, files.bbs';
   Result.FolderMasks := 'info.*, read.me';
   Result.PassiveCursor := False;
-  Result.BriefAutoWidth := True;
+  Result.BriefWidthMode := bwmAuto;
   Result.BriefColumnWidth := 37;
   Result.ColumnSeparators := True;
   Result.AltOpensMenu := False;
@@ -188,7 +189,7 @@ begin
     Assert.IsFalse(Loaded.EmptyClickToLast, 'emptyClickToLast saved');
     Assert.IsTrue(Loaded.WheelScrollsList, 'wheelScrollsList saved');
     Assert.IsTrue(not Loaded.PassiveCursor, 'passiveCursor saved');
-    Assert.IsTrue(Loaded.BriefAutoWidth);
+    Assert.IsTrue(Loaded.BriefWidthMode = bwmAuto);
     Assert.AreEqual(37, Loaded.BriefColumnWidth, 'manual width survives automatic mode');
     Assert.IsTrue(Loaded.ColumnSeparators, 'columnSeparators saved');
     Assert.IsTrue(Loaded.MenuHighlight = mhNever, 'menu highlight mode saved');
@@ -276,7 +277,7 @@ begin
     Pair := Root.RemovePair('passiveCursor');
     if Assigned(Pair) then
       Pair.Free;
-    Root.RemovePair('briefAutoWidth').Free;
+    Root.RemovePair('briefWidthMode').Free;
     Pair := Root.RemovePair('columnSeparators');
     if Assigned(Pair) then
       Pair.Free;
@@ -369,7 +370,7 @@ begin
     Assert.IsTrue(Sess.EmptyClickToLast, 'missing emptyClickToLast defaults to enabled');
     Assert.IsFalse(Sess.WheelScrollsList, 'missing wheelScrollsList defaults to disabled');
     Assert.IsTrue(Sess.PassiveCursor, 'missing passiveCursor -> shown');
-    Assert.IsFalse(Sess.BriefAutoWidth, 'existing sessions keep manual width');
+    Assert.IsTrue(Sess.BriefWidthMode = bwmManual, 'missing mode keeps manual width');
     Assert.IsTrue(not Sess.ColumnSeparators, 'missing columnSeparators -> no rules');
     Assert.IsTrue(DefaultDisplaySettings.MenuHighlight = mhActive);
     Assert.IsTrue(Sess.MenuHighlight = mhActive, 'missing mode highlights the active menu');
@@ -743,6 +744,36 @@ end;
 procedure TTestDisplaySettings.TestSessionRoundTrip;
 begin
   TestDisplaySettings.TestSessionRoundTrip;
+end;
+
+procedure TTestDisplaySettings.BriefWidthModePreservesConfiguredMinimum;
+var
+  Path: string;
+  Root: TJSONObject;
+  Sess: TMtnSession;
+begin
+  Path := TPath.Combine(TPath.GetTempPath, 'mtn2-brief-' + TGUID.NewGuid.ToString + '.json');
+  Sess := MakeUsableSession;
+  Sess.BriefWidthMode := bwmAutoMin;
+  try
+    Assert.IsTrue(SaveSession(Path, Sess));
+    Assert.IsTrue(TryLoadSession(Path, Sess));
+    Assert.IsTrue(Sess.BriefWidthMode = bwmAutoMin);
+    Root := TJSONObject.ParseJSONValue(TFile.ReadAllText(Path, TEncoding.UTF8)) as TJSONObject;
+    try
+      Root.RemovePair('briefWidthMode').Free;
+      Root.AddPair('briefAutoWidth', TJSONBool.Create(True));
+      TFile.WriteAllText(Path, Root.ToJSON, TEncoding.UTF8);
+    finally
+      Root.Free;
+    end;
+    Assert.IsTrue(TryLoadSession(Path, Sess));
+    Assert.IsTrue(Sess.BriefWidthMode = bwmAutoMin);
+    Assert.AreEqual(37, Sess.BriefColumnWidth);
+  finally
+    if TFile.Exists(Path) then
+      TFile.Delete(Path);
+  end;
 end;
 
 procedure TTestDisplaySettings.TestSessionMissingKeys;

@@ -114,9 +114,14 @@ function DescribeHighlighters(const APluginId: string): TArray<string>;
 implementation
 
 uses
-  System.Classes, System.Diagnostics, uStrings;
+  System.Classes, System.Diagnostics, System.Generics.Defaults, System.Hash, uStrings;
 
 type
+  TStepKey = record
+    StateIn: Integer;
+    Line: string;
+  end;
+
   TStepResult = record
     Spans: THighlightSpans;
     StateOut: Integer;
@@ -130,7 +135,9 @@ type
     Provider: THighlightProvider;
     Step: THighlightStep;
     Cache: TDictionary<string, THighlightSpans>;
-    StepCache: TDictionary<string, TStepResult>;
+    CacheOrder: TQueue<string>;
+    StepCache: TDictionary<TStepKey, TStepResult>;
+    StepOrder: TQueue<TStepKey>;
   end;
 
 const
@@ -157,10 +164,35 @@ begin
   end;
 end;
 
+function StepKeyEquals(const ALeft, ARight: TStepKey): Boolean;
+begin
+  Result := (ALeft.StateIn = ARight.StateIn) and (ALeft.Line = ARight.Line);
+end;
+
+function StepKeyHash(const AKey: TStepKey): Integer;
+var
+  H: Cardinal;
+begin
+  if Length(AKey.Line) > 0 then
+    H := Cardinal(THashBobJenkins.GetHashValue(PChar(AKey.Line)^,
+      Length(AKey.Line) * SizeOf(Char), AKey.StateIn))
+  else
+    H := Cardinal(AKey.StateIn) * 2654435761;
+  Result := Integer(H);
+end;
+
+function MakeStepCache: TDictionary<TStepKey, TStepResult>;
+begin
+  Result := TDictionary<TStepKey, TStepResult>.Create(
+    TEqualityComparer<TStepKey>.Construct(StepKeyEquals, StepKeyHash));
+end;
+
 procedure DropEntry(AIndex: Integer);
 begin
   GEntries[AIndex].Cache.Free;
+  GEntries[AIndex].CacheOrder.Free;
   GEntries[AIndex].StepCache.Free;
+  GEntries[AIndex].StepOrder.Free;
   GEntries.Delete(AIndex);
 end;
 
@@ -185,7 +217,9 @@ begin
   E.Provider := AProvider;
   E.Step := nil;
   E.Cache := TDictionary<string, THighlightSpans>.Create;
-  E.StepCache := TDictionary<string, TStepResult>.Create;
+  E.CacheOrder := TQueue<string>.Create;
+  E.StepCache := MakeStepCache;
+  E.StepOrder := TQueue<TStepKey>.Create;
   GEntries.Add(E);
 end;
 
@@ -212,7 +246,9 @@ begin
   E.Provider := nil;
   E.Step := AStep;
   E.Cache := TDictionary<string, THighlightSpans>.Create;
-  E.StepCache := TDictionary<string, TStepResult>.Create;
+  E.CacheOrder := TQueue<string>.Create;
+  E.StepCache := MakeStepCache;
+  E.StepOrder := TQueue<TStepKey>.Create;
   GEntries.Add(E);
 end;
 
@@ -355,7 +391,9 @@ begin
     if E.Id = AId then
     begin
       E.Cache.Clear;
+      E.CacheOrder.Clear;
       E.StepCache.Clear;
+      E.StepOrder.Clear;
       Exit;
     end;
 end;
@@ -366,7 +404,7 @@ var
   I: Integer;
   E: THighlighterEntry;
   R: TStepResult;
-  Key: string;
+  Key: TStepKey;
 begin
   ASpans := nil;
   AStateOut := AStateIn;
@@ -379,7 +417,8 @@ begin
       E := GEntries[I];
       if not Assigned(E.Step) then
         Exit;
-      Key := IntToStr(AStateIn) + #1 + ALine;
+      Key.StateIn := AStateIn;
+      Key.Line := ALine;
       if not E.StepCache.TryGetValue(Key, R) then
       begin
         R := Default(TStepResult);
@@ -396,12 +435,14 @@ begin
         begin
           // The plugin lost the state: nothing cached under it is worth keeping.
           E.StepCache.Clear;
+          E.StepOrder.Clear;
           AStateOut := -1;
           Exit;
         end;
-        if E.StepCache.Count >= cCacheLimit then
-          E.StepCache.Clear;
+        while (E.StepCache.Count >= cCacheLimit) and (E.StepOrder.Count > 0) do
+          E.StepCache.Remove(E.StepOrder.Dequeue);
         E.StepCache.Add(Key, R);
+        E.StepOrder.Enqueue(Key);
       end;
       AStateOut := R.StateOut;
       ASpans := R.Spans;
@@ -434,9 +475,10 @@ begin
           // A faulty plugin highlighter leaves the line plain.
           ASpans := nil;
         end;
-        if E.Cache.Count >= cCacheLimit then
-          E.Cache.Clear;
+        while (E.Cache.Count >= cCacheLimit) and (E.CacheOrder.Count > 0) do
+          E.Cache.Remove(E.CacheOrder.Dequeue);
         E.Cache.Add(ALine, ASpans);
+        E.CacheOrder.Enqueue(ALine);
       end;
       Exit(Length(ASpans) > 0);
     end;

@@ -8,11 +8,22 @@ unit uPlatformFileOps;
 interface
 
 uses
-  System.SysUtils, uVfsTypes;
+  System.SysUtils, System.Generics.Collections, uVfsTypes;
 
 /// <summary>Fills the attribute flags and times of AEntry from a directory
 /// scan record; Name, Extension, Size and IsDirectory are set by the caller.</summary>
 procedure PlatformFillEntry(const SR: TSearchRec; var AEntry: TVfsEntry);
+
+/// <summary>Lists directory entries of APath into AList using the fastest
+/// platform API (FindFirstFileExW with FindExInfoBasic and LARGE_FETCH on
+/// Windows). Returns False if cancelled or access denied.</summary>
+function PlatformCollectDirectoryEntries(const APath: string;
+  AList: TList<TVfsEntry>; const AIsCancelled: TFunc<Boolean>;
+  out AAccessDenied, ACancelled: Boolean): Boolean;
+
+/// <summary>Populates size, directory flag, timestamps and attributes of
+/// AEntry from APath in a single OS metadata call.</summary>
+function PlatformStatPath(const APath: string; var AEntry: TVfsEntry): Boolean;
 
 /// <summary>True when a FindFirst result code means "access denied".</summary>
 function PlatformSearchDenied(ACode: Integer): Boolean;
@@ -327,6 +338,129 @@ begin
   AEntry.IsTemporary := (Attr and FILE_ATTRIBUTE_TEMPORARY) <> 0;
   AEntry.IsOffline := (Attr and FILE_ATTRIBUTE_OFFLINE) <> 0;
   AEntry.IsLink := (Attr and FILE_ATTRIBUTE_REPARSE_POINT) <> 0;
+end;
+
+function SafeFileExtLower(const AName: string): string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := Length(AName) downto 2 do
+    if AName[I] = '.' then
+      Exit(LowerCase(Copy(AName, I, Length(AName) - I + 1)));
+end;
+
+function PlatformCollectDirectoryEntries(const APath: string;
+  AList: TList<TVfsEntry>; const AIsCancelled: TFunc<Boolean>;
+  out AAccessDenied, ACancelled: Boolean): Boolean;
+const
+  cFindExInfoBasic = 1;
+  cFindFirstExLargeFetch = 2;
+var
+  Pattern: string;
+  H: THandle;
+  FD: TWin32FindDataW;
+  Entry: TVfsEntry;
+  Attr, Err: DWORD;
+  Name: string;
+begin
+  Result := True;
+  AAccessDenied := False;
+  ACancelled := False;
+  Pattern := WinApiPath(IncludeTrailingPathDelimiter(APath) + '*');
+  H := FindFirstFileExW(PChar(Pattern), TFindexInfoLevels(cFindExInfoBasic),
+    @FD, FindExSearchNameMatch, nil, cFindFirstExLargeFetch);
+  if H = INVALID_HANDLE_VALUE then
+  begin
+    Err := GetLastError;
+    if Err = ERROR_ACCESS_DENIED then
+    begin
+      AAccessDenied := True;
+      Result := False;
+    end;
+    Exit;
+  end;
+  try
+    repeat
+      if Assigned(AIsCancelled) and AIsCancelled() then
+      begin
+        ACancelled := True;
+        Result := False;
+        Break;
+      end;
+      Name := FD.cFileName;
+      if (Name <> '.') and (Name <> '..') then
+      begin
+        Entry := Default(TVfsEntry);
+        Attr := FD.dwFileAttributes;
+        Entry.Name := Name;
+        Entry.IsDirectory := (Attr and FILE_ATTRIBUTE_DIRECTORY) <> 0;
+        Entry.IsHidden := ((Attr and FILE_ATTRIBUTE_HIDDEN) <> 0) or
+          ((Attr and FILE_ATTRIBUTE_SYSTEM) <> 0);
+        Entry.IsReadOnly := (Attr and FILE_ATTRIBUTE_READONLY) <> 0;
+        Entry.IsSystem := (Attr and FILE_ATTRIBUTE_SYSTEM) <> 0;
+        Entry.IsArchive := (Attr and FILE_ATTRIBUTE_ARCHIVE) <> 0;
+        Entry.IsCompressed := (Attr and FILE_ATTRIBUTE_COMPRESSED) <> 0;
+        Entry.IsEncrypted := (Attr and FILE_ATTRIBUTE_ENCRYPTED) <> 0;
+        Entry.IsTemporary := (Attr and FILE_ATTRIBUTE_TEMPORARY) <> 0;
+        Entry.IsOffline := (Attr and FILE_ATTRIBUTE_OFFLINE) <> 0;
+        Entry.IsLink := (Attr and FILE_ATTRIBUTE_REPARSE_POINT) <> 0;
+        Entry.ModificationTime := FileTimeToLocalDateTime(FD.ftLastWriteTime);
+        Entry.CreationTime := FileTimeToLocalDateTime(FD.ftCreationTime);
+        if Entry.CreationTime = 0 then
+          Entry.CreationTime := Entry.ModificationTime;
+        Entry.AccessTime := FileTimeToLocalDateTime(FD.ftLastAccessTime);
+        if Entry.AccessTime = 0 then
+          Entry.AccessTime := Entry.ModificationTime;
+        if Entry.IsDirectory then
+        begin
+          Entry.Size := -1;
+          Entry.Extension := '';
+        end
+        else
+        begin
+          Entry.Size := (Int64(FD.nFileSizeHigh) shl 32) or Int64(FD.nFileSizeLow);
+          Entry.Extension := SafeFileExtLower(Name);
+        end;
+        AList.Add(Entry);
+      end;
+    until not FindNextFileW(H, FD);
+  finally
+    Winapi.Windows.FindClose(H);
+  end;
+end;
+
+function PlatformStatPath(const APath: string; var AEntry: TVfsEntry): Boolean;
+var
+  Info: TWin32FileAttributeData;
+  Attr: DWORD;
+begin
+  Result := GetFileAttributesExW(PChar(WinApiPath(APath)), GetFileExInfoStandard, @Info);
+  if not Result then
+    Exit;
+  Attr := Info.dwFileAttributes;
+  AEntry.IsDirectory := (Attr and FILE_ATTRIBUTE_DIRECTORY) <> 0;
+  AEntry.IsHidden := ((Attr and FILE_ATTRIBUTE_HIDDEN) <> 0) or
+    ((Attr and FILE_ATTRIBUTE_SYSTEM) <> 0);
+  AEntry.IsReadOnly := (Attr and FILE_ATTRIBUTE_READONLY) <> 0;
+  AEntry.IsSystem := (Attr and FILE_ATTRIBUTE_SYSTEM) <> 0;
+  AEntry.IsArchive := (Attr and FILE_ATTRIBUTE_ARCHIVE) <> 0;
+  AEntry.IsCompressed := (Attr and FILE_ATTRIBUTE_COMPRESSED) <> 0;
+  AEntry.IsEncrypted := (Attr and FILE_ATTRIBUTE_ENCRYPTED) <> 0;
+  AEntry.IsTemporary := (Attr and FILE_ATTRIBUTE_TEMPORARY) <> 0;
+  AEntry.IsOffline := (Attr and FILE_ATTRIBUTE_OFFLINE) <> 0;
+  AEntry.IsLink := (Attr and FILE_ATTRIBUTE_REPARSE_POINT) <> 0;
+  if AEntry.IsDirectory then
+    AEntry.Size := -1
+  else
+    AEntry.Size := (Int64(Info.nFileSizeHigh) shl 32) or Int64(Info.nFileSizeLow);
+  AEntry.ModificationTime := FileTimeToLocalDateTime(Info.ftLastWriteTime);
+  AEntry.CreationTime := FileTimeToLocalDateTime(Info.ftCreationTime);
+  if AEntry.CreationTime = 0 then
+    AEntry.CreationTime := AEntry.ModificationTime;
+  AEntry.AccessTime := FileTimeToLocalDateTime(Info.ftLastAccessTime);
+  if AEntry.AccessTime = 0 then
+    AEntry.AccessTime := AEntry.ModificationTime;
 end;
 
 function PlatformSearchDenied(ACode: Integer): Boolean;

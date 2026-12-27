@@ -8,7 +8,7 @@ interface
 
 uses
   System.SysUtils, System.Classes,
-  uDualPanelTypes, uVfsTypes;
+  uDualPanelTypes, uVfsTypes, uCoreTimer;
 
 const
   cPanelWindowIdNone  = 0;
@@ -135,6 +135,11 @@ type
     // Directory the current FRawRows were listed from; a reload of the same
     // directory keeps the folder sizes already calculated.
     FRowsURI: string;
+    FSlowNavTimer: TCoreTimer;
+    FSlowNavGen: Cardinal;
+    FSlowNavUri: string;
+    FSlowNavReturnUri: string;
+    procedure SlowNavTimerTick(Sender: TObject);
     procedure NotifyChanged;
     procedure CancelPending;
     procedure ApplyRows(const ARows: TPanelRows; AGen: Cardinal);
@@ -326,11 +331,15 @@ begin
   SetLength(FRawRows, 0);
   FNameWidth := -1;
   SetLength(FRows, 0);
+  FSlowNavTimer := TCoreTimer.Create;
+  FSlowNavTimer.Interval := cSlowNavigationHintMs;
+  FSlowNavTimer.OnTimer := SlowNavTimerTick;
 end;
 
 destructor TFilePanelModel.Destroy;
 begin
   FLife.Alive := False;
+  FreeAndNil(FSlowNavTimer);
   CancelPending;
   FOnInvalidate := nil;
   FOnChanged := nil;
@@ -358,6 +367,8 @@ end;
 
 procedure TFilePanelModel.CancelPending;
 begin
+  if Assigned(FSlowNavTimer) then
+    FSlowNavTimer.Enabled := False;
   if Assigned(FCancel) then
     FCancel.Cancel;
   FCancel := nil;
@@ -398,6 +409,8 @@ begin
   FRowsURI := FURI;
   RebuildSortedRows;
   FLoading := False;
+  if Assigned(FSlowNavTimer) then
+    FSlowNavTimer.Enabled := False;
   NotifyChanged;
   MessageBus.Publish(cTopicPanelNavigated);
 end;
@@ -406,6 +419,21 @@ function WaitingRows(const AText: string): TPanelRows;
 begin
   SetLength(Result, 1);
   Result[0] := MakePanelRow(AText, False, -1, '', '', '', False);
+end;
+
+procedure TFilePanelModel.SlowNavTimerTick(Sender: TObject);
+begin
+  if Assigned(FSlowNavTimer) then
+    FSlowNavTimer.Enabled := False;
+  if not FLife.Alive then
+    Exit;
+  if IsSftpUri(FSlowNavUri) or IsGenericVfsUri(FSlowNavUri) then
+    ApplySlowHint(WaitingRows(T('ui.panel.waitingServer', 'Waiting for the server...')), FSlowNavGen)
+  else
+    ApplySlowHint(ErrorRows(FSlowNavUri,
+      T('ui.panel.notResponding',
+        'Not responding yet -- still trying (this can take a while on a slow/unreachable drive)...'),
+      FSlowNavReturnUri), FSlowNavGen);
 end;
 
 procedure TFilePanelModel.ApplySlowHint(const ARows: TPanelRows; AGen: Cardinal);
@@ -549,7 +577,7 @@ procedure TFilePanelModel.ApplyNeedle;
 var
   Kept: TPanelRows;
   I, N: Integer;
-  Name, Needle: string;
+  Name, LowerName, Needle: string;
 begin
   if FNeedle = '' then
     Exit;
@@ -558,12 +586,18 @@ begin
   N := 0;
   for I := 0 to High(FRows) do
   begin
+    if FRows[I].IsParent then
+    begin
+      Kept[N] := FRows[I];
+      Inc(N);
+      Continue;
+    end;
     Name := FRows[I].Text;
     while (Name <> '') and CharInSet(Name[Length(Name)], ['/', '\']) do
       SetLength(Name, Length(Name) - 1);
-    if FRows[I].IsParent or
-       (Copy(AnsiLowerCase(Name), 1, Length(Needle)) = Needle) or
-       (FNeedleFuzzy and IsSubsequence(Needle, AnsiLowerCase(Name))) then
+    LowerName := AnsiLowerCase(Name);
+    if LowerName.StartsWith(Needle) or
+       (FNeedleFuzzy and IsSubsequence(Needle, LowerName)) then
     begin
       Kept[N] := FRows[I];
       Inc(N);
@@ -741,10 +775,10 @@ function ModelColumnCount(AMode: TPanelColumnMode; AListWidth: Integer;
 var
   NameWidth: Integer;
 begin
-  if (AMode = pcmBrief) and GBriefAutoWidth and Assigned(AModel) then
+  if (AMode = pcmBrief) and (GBriefWidthMode <> bwmManual) and Assigned(AModel) then
   begin
     NameWidth := AModel.LongestNameWidth;
-    // N columns need N - 1 dividers. The configured width limits the count.
+    // N columns need N - 1 dividers. The minimum width limits the count.
     if NameWidth > 0 then
       Exit(Min(BriefColumnCount(AListWidth),
         Max(1, (AListWidth + 1) div (NameWidth + PanelIconReserve + 1))));
@@ -792,6 +826,8 @@ begin
   SetLength(FPrepared, 0);
   FPreparedReady := False;
   FLoading := False;
+  if Assigned(FSlowNavTimer) then
+    FSlowNavTimer.Enabled := False;
   NotifyChanged;
 end;
 
@@ -904,24 +940,33 @@ begin
   // each batch of a running search reopens it.
   if IsFindUri(URI) then
     Exit;
-  TThread.CreateAnonymousThread(
-    procedure
-    begin
-      Sleep(cSlowNavigationHintMs);
-      TThread.Queue(nil,
-        procedure
-        begin
-          if not Life.Alive then
-            Exit;
-          if IsSftpUri(URI) or IsGenericVfsUri(URI) then
-            ApplySlowHint(WaitingRows(T('ui.panel.waitingServer', 'Waiting for the server...')), Gen)
-          else
-            ApplySlowHint(ErrorRows(URI,
-              T('ui.panel.notResponding',
-                'Not responding yet -- still trying (this can take a while on a slow/unreachable drive)...'),
-              ReturnUri), Gen);
-        end);
-    end).Start;
+  FSlowNavGen := Gen;
+  FSlowNavUri := URI;
+  FSlowNavReturnUri := ReturnUri;
+  if CoreTimerHasHostBackend and Assigned(FSlowNavTimer) then
+  begin
+    FSlowNavTimer.Enabled := False;
+    FSlowNavTimer.Enabled := True;
+  end
+  else
+    TThread.CreateAnonymousThread(
+      procedure
+      begin
+        Sleep(cSlowNavigationHintMs);
+        TThread.Queue(nil,
+          procedure
+          begin
+            if not Life.Alive then
+              Exit;
+            if IsSftpUri(URI) or IsGenericVfsUri(URI) then
+              ApplySlowHint(WaitingRows(T('ui.panel.waitingServer', 'Waiting for the server...')), Gen)
+            else
+              ApplySlowHint(ErrorRows(URI,
+                T('ui.panel.notResponding',
+                  'Not responding yet -- still trying (this can take a while on a slow/unreachable drive)...'),
+                ReturnUri), Gen);
+          end);
+      end).Start;
 end;
 
 procedure TFilePanelModel.Refresh;

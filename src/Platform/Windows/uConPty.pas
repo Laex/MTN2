@@ -5,12 +5,10 @@ unit uConPty;
   Persistent cmd.exe session (StartShell + WriteInput).
   Real Windows ConPTY (CreatePseudoConsole) backend.
 
-  CROSS-PLATFORM: this unit is the Windows-only PTY
-  backend (ConPTY via uConPtyApi.pas). IPtySession below is the intended
-  swap seam for a future POSIX backend (forkpty/termios) -- but callers
-  (TBaseConsoleWindow.FPty in uBaseConsoleWindow.pas) reference the concrete
-  TConPtySession class directly, not IPtySession, so the seam isn't wired
-  yet. Making FPty: IPtySession there is the first step of a POSIX port. }
+  CROSS-PLATFORM: this unit is the Windows PTY backend (ConPTY via
+  uConPtyApi.pas). Console windows talk to it through IPtySession and
+  CreatePtySession, so the POSIX backend in Platform\Posix plugs into the same
+  seam. }
 
 interface
 
@@ -32,6 +30,22 @@ type
     procedure Resize(ACols, ARows: Word);
     procedure Terminate;
     function IsRunning: Boolean;
+    function HasChildProcess: Boolean;
+    function HasConsoleChildProcess: Boolean;
+    function ShellCwd: string;
+    function GetLastErrorText: string;
+    function GetPersistent: Boolean;
+    function GetProfileId: string;
+    procedure SetProfileId(const AValue: string);
+    function GetOnOutput: TConPtyOutputEvent;
+    procedure SetOnOutput(const AValue: TConPtyOutputEvent);
+    function GetOnExit: TConPtyExitEvent;
+    procedure SetOnExit(const AValue: TConPtyExitEvent);
+    property LastError: string read GetLastErrorText;
+    property Persistent: Boolean read GetPersistent;
+    property ProfileId: string read GetProfileId write SetProfileId;
+    property OnOutput: TConPtyOutputEvent read GetOnOutput write SetOnOutput;
+    property OnExit: TConPtyExitEvent read GetOnExit write SetOnExit;
   end;
 
 type
@@ -58,7 +72,7 @@ type
     constructor Create(ASession: TConPtySession);
   end;
 
-  TConPtySession = class
+  TConPtySession = class(TInterfacedObject, IPtySession)
   private
     FRunning: Boolean;
     FPersistent: Boolean;
@@ -72,7 +86,8 @@ type
     FLife: IConPtySessionLife;
     FIoLock: TCriticalSection;
     FPendingLock: TCriticalSection;
-    FPendingText: string;
+    FPendingChunks: TQueue<string>;
+    FPendingChars: Integer;
     FFlushQueued: Boolean;
     FEpoch: Integer;
     FShellId: string;         // the id StartShell was given, copy suffix included
@@ -105,6 +120,14 @@ type
     function ClaimWatchedHpc(AHpc: HPCON; AWatchEpoch: Integer): HPCON;
     procedure BeginSession(AOnOutput: TConPtyOutputEvent;
       AOnExit: TConPtyExitEvent; APersistent: Boolean);
+    function GetLastErrorText: string;
+    function GetPersistent: Boolean;
+    function GetProfileId: string;
+    procedure SetProfileId(const AValue: string);
+    function GetOnOutput: TConPtyOutputEvent;
+    procedure SetOnOutput(const AValue: TConPtyOutputEvent);
+    function GetOnExit: TConPtyExitEvent;
+    procedure SetOnExit(const AValue: TConPtyExitEvent);
   public
     constructor Create;
     destructor Destroy; override;
@@ -137,6 +160,7 @@ type
     function DecodeOutputChunk(const ABuf: TBytes): string;
   end;
 
+function CreatePtySession: IPtySession;
 function ConPtyAvailable: Boolean;
 function BuildCmdLineForShell(const ACommand: string): string;
 function BuildPersistentShellCmdLine(const AProfile: string = ''): string;
@@ -503,30 +527,35 @@ begin
     if TailLen > 0 then
     begin
       SetLength(Combined, TailLen + ACount);
-      if TailLen > 0 then
-        Move(FDecodeTail[0], Combined[0], TailLen);
+      Move(FDecodeTail[0], Combined[0], TailLen);
       Move(ABuf[0], Combined[TailLen], ACount);
       FDecodeTail := nil;
-    end
-    else
-    begin
-      Combined := ABuf;
-      SetLength(Combined, ACount);
+      CombinedCount := TailLen + ACount;
+      TailLen := Utf8TrailingBytes(Combined, CombinedCount);
+      if TailLen > 0 then
+      begin
+        SetLength(FDecodeTail, TailLen);
+        Move(Combined[CombinedCount - TailLen], FDecodeTail[0], TailLen);
+        Dec(CombinedCount, TailLen);
+      end;
+      if CombinedCount <= 0 then
+        Exit;
+      Exit(TEncoding.UTF8.GetString(Combined, 0, CombinedCount));
     end;
-    CombinedCount := TailLen + ACount;
 
-    // Split off an incomplete multibyte tail to rejoin on the next chunk.
-    TailLen := Utf8TrailingBytes(Combined, CombinedCount);
+    // Fast path without tail: decode directly from ABuf without copying it.
+    CombinedCount := ACount;
+    TailLen := Utf8TrailingBytes(ABuf, CombinedCount);
     if TailLen > 0 then
     begin
       SetLength(FDecodeTail, TailLen);
-      Move(Combined[CombinedCount - TailLen], FDecodeTail[0], TailLen);
+      Move(ABuf[CombinedCount - TailLen], FDecodeTail[0], TailLen);
       Dec(CombinedCount, TailLen);
     end;
     if CombinedCount <= 0 then
       Exit;
     // Replace any invalid bytes inside the consumed range with U+FFFD via TEncoding.
-    Exit(TEncoding.UTF8.GetString(Combined, 0, CombinedCount));
+    Exit(TEncoding.UTF8.GetString(ABuf, 0, CombinedCount));
   end;
 
   // OEM / cmd profile: cmd.exe banner is OEM866; legacy tools (find, xcopy) often
@@ -607,6 +636,8 @@ begin
   FLife := TConPtySessionLife.Create(Self);
   FIoLock := TCriticalSection.Create;
   FPendingLock := TCriticalSection.Create;
+  FPendingChunks := TQueue<string>.Create;
+  FPendingChars := 0;
   FAlive := True;
   FPipeOutRead := INVALID_HANDLE_VALUE;
   FStdInWrite := INVALID_HANDLE_VALUE;
@@ -625,6 +656,7 @@ begin
   FLife.Detach;
   FAlive := False;
   Terminate;
+  FPendingChunks.Free;
   FPendingLock.Free;
   FIoLock.Free;
   inherited Destroy;
@@ -733,6 +765,18 @@ function QueryFullProcessImageNameW(AProcess: THandle; AFlags: DWORD;
   AName: PWideChar; var ASize: DWORD): BOOL; stdcall;
   external kernel32 name 'QueryFullProcessImageNameW';
 
+type
+  TGuiCacheEntry = record
+    Pid: DWORD;
+    CreateLow: DWORD;
+    CreateHigh: DWORD;
+    IsGui: Boolean;
+  end;
+
+var
+  GGuiCache: array[0..31] of TGuiCacheEntry;
+  GGuiCacheNext: Integer = 0;
+
 /// <summary>The PE optional header's Subsystem field of the executable
 /// behind APid is GUI. False when the image cannot be opened or read, so an
 /// unknown program is treated as a console one.</summary>
@@ -744,12 +788,22 @@ var
   Stream: TFileStream;
   PeOffset: Integer;
   Subsystem: Word;
+  FtCreate, FtExit, FtKernel, FtUser: TFileTime;
+  HaveTimes: Boolean;
+  I: Integer;
 begin
   Result := False;
   H := OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, APid);
   if H = 0 then
     Exit;
   try
+    HaveTimes := GetProcessTimes(H, FtCreate, FtExit, FtKernel, FtUser);
+    if HaveTimes then
+      for I := 0 to High(GGuiCache) do
+        if (GGuiCache[I].Pid = APid) and
+           (GGuiCache[I].CreateLow = FtCreate.dwLowDateTime) and
+           (GGuiCache[I].CreateHigh = FtCreate.dwHighDateTime) then
+          Exit(GGuiCache[I].IsGui);
     Size := Length(Buf);
     if not QueryFullProcessImageNameW(H, 0, @Buf[0], Size) then
       Exit;
@@ -771,6 +825,14 @@ begin
     end;
   except
     Result := False;
+  end;
+  if HaveTimes then
+  begin
+    GGuiCache[GGuiCacheNext].Pid := APid;
+    GGuiCache[GGuiCacheNext].CreateLow := FtCreate.dwLowDateTime;
+    GGuiCache[GGuiCacheNext].CreateHigh := FtCreate.dwHighDateTime;
+    GGuiCache[GGuiCacheNext].IsGui := Result;
+    GGuiCacheNext := (GGuiCacheNext + 1) and High(GGuiCache);
   end;
 end;
 
@@ -840,7 +902,7 @@ var
   Epoch: Integer;
 begin
   // Caller holds FPendingLock. At most one UI flush is queued.
-  if FFlushQueued or (FPendingText = '') then
+  if FFlushQueued or (FPendingChunks.Count = 0) then
     Exit;
   FFlushQueued := True;
   Epoch := FEpoch;
@@ -854,6 +916,7 @@ end;
 procedure TConPtySession.FlushPendingToUi(AEpoch: Integer);
 var
   Chunk: string;
+  Builder: TStringBuilder;
   OnOut: TConPtyOutputEvent;
 begin
   // Drop callbacks from a previous Start/Terminate generation (Queue(nil) is
@@ -867,8 +930,20 @@ begin
       FFlushQueued := False;
       Exit;
     end;
-    Chunk := FPendingText;
-    FPendingText := '';
+    if FPendingChunks.Count = 1 then
+      Chunk := FPendingChunks.Dequeue
+    else if FPendingChunks.Count > 1 then
+    begin
+      Builder := TStringBuilder.Create(FPendingChars);
+      try
+        while FPendingChunks.Count > 0 do
+          Builder.Append(FPendingChunks.Dequeue);
+        Chunk := Builder.ToString;
+      finally
+        Builder.Free;
+      end;
+    end;
+    FPendingChars := 0;
     FFlushQueued := False;
     OnOut := FOnOutput;
   finally
@@ -958,7 +1033,8 @@ begin
 
   FPendingLock.Enter;
   try
-    FPendingText := '';
+    FPendingChunks.Clear;
+    FPendingChars := 0;
     FFlushQueued := False;
   finally
     FPendingLock.Leave;
@@ -1108,15 +1184,13 @@ begin
       try
         if not FAlive then
           Exit;
-        FPendingText := FPendingText + Text;
+        FPendingChunks.Enqueue(Text);
+        Inc(FPendingChars, Length(Text));
         QueuePendingLocked;
         // Never block the read loop waiting for UI flush: a full pipe stalls the
         // child on WriteFile and PowerShell/cmd exit once the buffer (~4 KB) fills.
-        if Length(FPendingText) > cMaxPendingChars then
-        begin
-          QueuePendingLocked;
-          Delete(FPendingText, 1, Length(FPendingText) - (cMaxPendingChars div 2));
-        end;
+        while (FPendingChars > cMaxPendingChars) and (FPendingChunks.Count > 1) do
+          Dec(FPendingChars, Length(FPendingChunks.Dequeue));
       finally
         FPendingLock.Leave;
       end;
@@ -1187,7 +1261,8 @@ begin
 
   FPendingLock.Enter;
   try
-    FPendingText := '';
+    FPendingChunks.Clear;
+    FPendingChars := 0;
     FFlushQueued := False;
   finally
     FPendingLock.Leave;
@@ -1531,6 +1606,51 @@ begin
     Inc(Offset, Integer(Written));
   end;
   FLastError := '';
+end;
+
+function CreatePtySession: IPtySession;
+begin
+  Result := TConPtySession.Create;
+end;
+
+function TConPtySession.GetLastErrorText: string;
+begin
+  Result := FLastError;
+end;
+
+function TConPtySession.GetPersistent: Boolean;
+begin
+  Result := FPersistent;
+end;
+
+function TConPtySession.GetProfileId: string;
+begin
+  Result := FProfileId;
+end;
+
+procedure TConPtySession.SetProfileId(const AValue: string);
+begin
+  FProfileId := AValue;
+end;
+
+function TConPtySession.GetOnOutput: TConPtyOutputEvent;
+begin
+  Result := FOnOutput;
+end;
+
+procedure TConPtySession.SetOnOutput(const AValue: TConPtyOutputEvent);
+begin
+  FOnOutput := AValue;
+end;
+
+function TConPtySession.GetOnExit: TConPtyExitEvent;
+begin
+  Result := FOnExit;
+end;
+
+procedure TConPtySession.SetOnExit(const AValue: TConPtyExitEvent);
+begin
+  FOnExit := AValue;
 end;
 
 initialization

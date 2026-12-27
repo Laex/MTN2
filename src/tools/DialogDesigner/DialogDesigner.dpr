@@ -25,7 +25,7 @@ uses
   uThemeSpec in '..\..\Core\uThemeSpec.pas',
   uDataTheme in '..\..\Core\uDataTheme.pas',
   uThemeRegistry in '..\..\Core\uThemeRegistry.pas',
-  uTerminalRenderer in '..\..\Core\uTerminalRenderer.pas',
+  uTerminalRenderer in '..\..\Hosts\Fmx\uTerminalRenderer.pas',
   uDialogDesignerForm in 'uDialogDesignerForm.pas';
 
 begin

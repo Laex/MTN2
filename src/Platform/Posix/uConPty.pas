@@ -12,8 +12,8 @@ unit uConPty;
 interface
 
 uses
-  System.SysUtils, System.Classes, System.SyncObjs, uShellProfiles, uEnvProfiles,
-  uShellProfileOptions;
+  System.SysUtils, System.Classes, System.SyncObjs, System.Generics.Collections,
+  uShellProfiles, uEnvProfiles, uShellProfileOptions;
 
 type
   TConPtyOutputEvent = reference to procedure(const AText: string);
@@ -27,6 +27,22 @@ type
     procedure Resize(ACols, ARows: Word);
     procedure Terminate;
     function IsRunning: Boolean;
+    function HasChildProcess: Boolean;
+    function HasConsoleChildProcess: Boolean;
+    function ShellCwd: string;
+    function GetLastErrorText: string;
+    function GetPersistent: Boolean;
+    function GetProfileId: string;
+    procedure SetProfileId(const AValue: string);
+    function GetOnOutput: TConPtyOutputEvent;
+    procedure SetOnOutput(const AValue: TConPtyOutputEvent);
+    function GetOnExit: TConPtyExitEvent;
+    procedure SetOnExit(const AValue: TConPtyExitEvent);
+    property LastError: string read GetLastErrorText;
+    property Persistent: Boolean read GetPersistent;
+    property ProfileId: string read GetProfileId write SetProfileId;
+    property OnOutput: TConPtyOutputEvent read GetOnOutput write SetOnOutput;
+    property OnExit: TConPtyExitEvent read GetOnExit write SetOnExit;
   end;
 
   TConPtySession = class;
@@ -47,7 +63,7 @@ type
     procedure NotifyExit(AEpoch: Integer; ACode: Cardinal);
   end;
 
-  TConPtySession = class
+  TConPtySession = class(TInterfacedObject, IPtySession)
   private
     FRunning: Boolean;
     FPersistent: Boolean;
@@ -56,7 +72,8 @@ type
     FPid: Integer;
     FLife: TPtyLife;
     FLifeRef: IInterface;
-    FPendingText: string;
+    FPendingChunks: TQueue<string>;
+    FPendingChars: Integer;
     FFlushQueued: Boolean;
     FEpoch: Integer;
     FProfileId: string;
@@ -69,6 +86,14 @@ type
       AOnExit: TConPtyExitEvent; APersistent: Boolean);
     function Launch(const ACmdLine, AWorkingDir: string; ACols, ARows: Word): Boolean;
     procedure StopChild;
+    function GetLastErrorText: string;
+    function GetPersistent: Boolean;
+    function GetProfileId: string;
+    procedure SetProfileId(const AValue: string);
+    function GetOnOutput: TConPtyOutputEvent;
+    procedure SetOnOutput(const AValue: TConPtyOutputEvent);
+    function GetOnExit: TConPtyExitEvent;
+    procedure SetOnExit(const AValue: TConPtyExitEvent);
   public
     constructor Create;
     destructor Destroy; override;
@@ -100,6 +125,7 @@ type
     function DecodeOutputChunk(const ABuf: TBytes): string;
   end;
 
+function CreatePtySession: IPtySession;
 function ConPtyAvailable: Boolean;
 function BuildCmdLineForShell(const ACommand: string): string;
 function BuildPersistentShellCmdLine(const AProfile: string = ''): string;
@@ -117,7 +143,8 @@ uses
 const
   SIGKILL = 9;
   TIOCSWINSZ = $5414;
-  cReadChunk = 8192;
+  cReadChunk = 32768;
+  cMaxPendingChars = 256 * 1024;
 
 type
   TWinSize = record
@@ -313,7 +340,11 @@ begin
   try
     if (FSession = nil) or (FSession.FEpoch <> AEpoch) then
       Exit;
-    FSession.FPendingText := FSession.FPendingText + AText;
+    FSession.FPendingChunks.Enqueue(AText);
+    Inc(FSession.FPendingChars, Length(AText));
+    while (FSession.FPendingChars > cMaxPendingChars) and
+          (FSession.FPendingChunks.Count > 1) do
+      Dec(FSession.FPendingChars, Length(FSession.FPendingChunks.Dequeue));
     if not FSession.FFlushQueued then
     begin
       FSession.FFlushQueued := True;
@@ -338,6 +369,7 @@ end;
 procedure TPtyLife.Flush(AEpoch: Integer);
 var
   Text: string;
+  Builder: TStringBuilder;
   Cb: TConPtyOutputEvent;
 begin
   Text := '';
@@ -346,8 +378,20 @@ begin
   try
     if (FSession = nil) or (FSession.FEpoch <> AEpoch) then
       Exit;
-    Text := FSession.FPendingText;
-    FSession.FPendingText := '';
+    if FSession.FPendingChunks.Count = 1 then
+      Text := FSession.FPendingChunks.Dequeue
+    else if FSession.FPendingChunks.Count > 1 then
+    begin
+      Builder := TStringBuilder.Create(FSession.FPendingChars);
+      try
+        while FSession.FPendingChunks.Count > 0 do
+          Builder.Append(FSession.FPendingChunks.Dequeue);
+        Text := Builder.ToString;
+      finally
+        Builder.Free;
+      end;
+    end;
+    FSession.FPendingChars := 0;
     FSession.FFlushQueued := False;
     Cb := FSession.FOnOutput;
   finally
@@ -482,6 +526,8 @@ constructor TConPtySession.Create;
 begin
   inherited Create;
   FMasterFd := -1;
+  FPendingChunks := TQueue<string>.Create;
+  FPendingChars := 0;
   FLife := TPtyLife.Create(Self);
   FLifeRef := FLife;
 end;
@@ -494,6 +540,7 @@ begin
   FLife.Detach;
   FLifeRef := nil;
   FLife := nil;
+  FPendingChunks.Free;
   inherited Destroy;
 end;
 
@@ -501,7 +548,8 @@ procedure TConPtySession.StopChild;
 begin
   Inc(FEpoch);
   FRunning := False;
-  FPendingText := '';
+  FPendingChunks.Clear;
+  FPendingChars := 0;
   if FPid > 0 then
   begin
     // The child leads its own process group: the whole job ends with it.
@@ -787,6 +835,51 @@ end;
 function TConPtySession.DecodeOutputChunk(const ABuf: TBytes): string;
 begin
   Result := DecodePtyChunk(ABuf, Length(ABuf));
+end;
+
+function CreatePtySession: IPtySession;
+begin
+  Result := TConPtySession.Create;
+end;
+
+function TConPtySession.GetLastErrorText: string;
+begin
+  Result := FLastError;
+end;
+
+function TConPtySession.GetPersistent: Boolean;
+begin
+  Result := FPersistent;
+end;
+
+function TConPtySession.GetProfileId: string;
+begin
+  Result := FProfileId;
+end;
+
+procedure TConPtySession.SetProfileId(const AValue: string);
+begin
+  FProfileId := AValue;
+end;
+
+function TConPtySession.GetOnOutput: TConPtyOutputEvent;
+begin
+  Result := FOnOutput;
+end;
+
+procedure TConPtySession.SetOnOutput(const AValue: TConPtyOutputEvent);
+begin
+  FOnOutput := AValue;
+end;
+
+function TConPtySession.GetOnExit: TConPtyExitEvent;
+begin
+  Result := FOnExit;
+end;
+
+procedure TConPtySession.SetOnExit(const AValue: TConPtyExitEvent);
+begin
+  FOnExit := AValue;
 end;
 
 end.

@@ -513,7 +513,7 @@ The Commands menu sets or resets the panel tab name and selects one of six color
 | Ctrl+F3 / F4 / F5 / F6 | sort by name / extension / modification date / size |
 | Ctrl+F7 / F8 / F9 | unsorted / by creation date / by access date |
 
-Choosing the same sort order again reverses the direction. The letter in the top-left corner of the panel shows the sort order (upper case – descending). The panel has two kinds of view: **Brief** (names only, in several columns; **Options → Columns...** sets the manual width (10–50 characters, default 28). With **Brief view, automatic column width**, each panel fits equal columns to the longest name in its filtered list, even beyond 50 characters. The width entered in **Brief view, width (10-50)** sets the minimum. Scrolling keeps the width stable. File details appear in the status line) and **Wide** (one column of names plus the columns you choose; the menu lists the built-in variants size, date, full, created and types, and then your own column sets). The columns of a wide variant, including the columns that plugins add (shown under the name of the plugin), are set in **Options → Columns...**; the dialog saves them as a named set. Row colors by mask – **Options → Color coding...**.
+Choosing the same sort order again reverses the direction. The letter in the top-left corner of the panel shows the sort order (upper case – descending). The panel has two kinds of view: **Brief** (names only, in several columns; **Options → Columns...** offers **Manual**, **Automatic** (minimum 10 characters) and **Auto with minimum** (10–50). Both automatic modes fit the longest name in each filtered list. File details appear in the status line) and **Wide** (one column of names plus the columns you choose; the menu lists the built-in variants size, date, full, created and types, and then your own column sets). The columns of a wide variant, including the columns that plugins add (shown under the name of the plugin), are set in **Options → Columns...**; the dialog saves them as a named set. Row colors by mask – **Options → Color coding...**.
 
 ---
 
@@ -1090,11 +1090,15 @@ Both items open one **Settings** window. The sections (Font, Text, Display, Wind
 - **/** – start the quick search; **:** – move to the command line.
 <!--columns-->- **Columns...** sets the width of Brief columns and the fields shown in Wide view.
 
-**Brief view, width (10-50)** controls how many columns fit across the panel. The default is 28 characters. Choose a smaller value to fit more columns.
+**Brief view** offers three ways to set column width.
 
-With **Brief view, automatic column width** enabled, this value sets the minimum. Each panel sizes its columns to the longest file or folder name in the entire filtered list, including names outside the visible area. Columns can exceed 50 characters. Scrolling keeps the width stable. If only one column fits, it uses the full list width.
+- **Manual** uses the width entered below (10–50 characters, default 28).
+- **Automatic** fits the longest name with a minimum of 10 characters. The width field is disabled. Switching back restores the saved value.
+- **Auto with minimum** fits the longest name and uses the number entered in **Minimum** (10–50) as the lower limit.
 
-For example, with the default minimum, a 42-character name and an icon with its gap take 45 cells. Two such columns fit in 91 cells because they share one separator (45 + 1 + 45).
+Both automatic modes measure the entire filtered list separately for each panel, including files and folders outside the visible area. Columns can exceed 50 characters. Scrolling keeps the width stable. If only one column fits, it uses the full list width.
+
+For example, in Automatic mode, a 42-character name and an icon with its gap take 45 cells. Two such columns fit in 91 cells because they share one separator (45 + 1 + 45).
 
 **Wide view** shows the fields selected in the dialog, including available plugin columns. Enter a set name and press **OK** to reuse the selection from the column modes menu.
 

@@ -15,12 +15,32 @@ type
   TConsoleRow = TArray<TCharCell>;
   TConsoleLineGetter = reference to function(AIndex: Integer): string;
 
+  /// <summary>Circular buffer with O(1) append and O(1) head eviction.</summary>
+  TRingList<T> = class
+  private
+    FItems: TArray<T>;
+    FHead: Integer;
+    FCount: Integer;
+    procedure Grow;
+    function GetItem(AIndex: Integer): T; inline;
+    procedure SetItem(AIndex: Integer; const AValue: T); inline;
+  public
+    procedure Add(const AValue: T);
+    procedure Clear;
+    procedure DropHead(ACount: Integer);
+    property Count: Integer read FCount;
+    property Items[AIndex: Integer]: T read GetItem write SetItem; default;
+  end;
+
   TConsoleBuffer = class
   private
     FLock: TCriticalSection;
-    FPlainLines: TStringList;
-    FCellLines: TList<TConsoleRow>;
+    FPlainLines: TRingList<string>;
+    FCellLines: TRingList<TConsoleRow>;
     FMaxLines: Integer;
+    FParseLocalInput: Boolean;
+    FParseCols: Integer;
+    FParseRows: Integer;
     FFollowTail: Boolean;
     FScroll: Integer;
     FPendingCR: Boolean;
@@ -130,12 +150,14 @@ type
     procedure ParsedNewLineLocked;
     procedure ParsedCarriageReturnLocked;
     procedure ParsedBackspaceLocked(AIsLocalInput: Boolean);
+    procedure ParsedBackspaceCurrentLocked;
     procedure ParsedEraseLineLocked(AElMode: Integer);
     procedure ParsedEraseDisplayLocked(AEdMode: Integer);
     procedure ParsedCursorPosLocked(ARow, ACol: Integer);
     procedure ParsedCursorMoveLocked(ADir: Char; ACount: Integer);
     procedure ParsedCursorSaveRestoreLocked(ASave: Boolean);
     procedure ParsedSetModeLocked(AMode: Integer; ASet: Boolean; ACols, ARows: Integer);
+    procedure ParsedSetModeCurrentLocked(AMode: Integer; ASet: Boolean);
     procedure SetAltScreenLocked(ASet: Boolean; ACols, ARows: Integer);
     procedure NoteCursorVisibilityLocked(AVisible: Boolean);
   public
@@ -323,12 +345,89 @@ begin
   Result := TrimRight(Result);
 end;
 
+{ TRingList<T> }
+
+procedure TRingList<T>.Grow;
+var
+  NewCap, I, Cap: Integer;
+  NewItems: TArray<T>;
+begin
+  Cap := Length(FItems);
+  if Cap < 64 then
+    NewCap := 64
+  else
+    NewCap := Cap * 2;
+  SetLength(NewItems, NewCap);
+  for I := 0 to FCount - 1 do
+    NewItems[I] := FItems[(FHead + I) mod Cap];
+  FItems := NewItems;
+  FHead := 0;
+end;
+
+function TRingList<T>.GetItem(AIndex: Integer): T;
+begin
+  Result := FItems[(FHead + AIndex) mod Length(FItems)];
+end;
+
+procedure TRingList<T>.SetItem(AIndex: Integer; const AValue: T);
+begin
+  FItems[(FHead + AIndex) mod Length(FItems)] := AValue;
+end;
+
+procedure TRingList<T>.Add(const AValue: T);
+var
+  Cap: Integer;
+begin
+  Cap := Length(FItems);
+  if FCount >= Cap then
+  begin
+    Grow;
+    Cap := Length(FItems);
+  end;
+  FItems[(FHead + FCount) mod Cap] := AValue;
+  Inc(FCount);
+end;
+
+procedure TRingList<T>.Clear;
+var
+  I, Cap: Integer;
+begin
+  Cap := Length(FItems);
+  if Cap > 0 then
+    for I := 0 to FCount - 1 do
+      FItems[(FHead + I) mod Cap] := Default(T);
+  FHead := 0;
+  FCount := 0;
+end;
+
+procedure TRingList<T>.DropHead(ACount: Integer);
+var
+  I, Cap: Integer;
+begin
+  if (ACount <= 0) or (FCount = 0) then
+    Exit;
+  if ACount >= FCount then
+  begin
+    Clear;
+    Exit;
+  end;
+  Cap := Length(FItems);
+  for I := 0 to ACount - 1 do
+  begin
+    FItems[FHead] := Default(T);
+    Inc(FHead);
+    if FHead >= Cap then
+      FHead := 0;
+  end;
+  Dec(FCount, ACount);
+end;
+
 constructor TConsoleBuffer.Create(AMaxLines: Integer);
 begin
   inherited Create;
   FLock := TCriticalSection.Create;
-  FPlainLines := TStringList.Create;
-  FCellLines := TList<TConsoleRow>.Create;
+  FPlainLines := TRingList<string>.Create;
+  FCellLines := TRingList<TConsoleRow>.Create;
   FAnsiParser := TANSIParser.Create;
   FAnsiParser.OnEraseChars :=
     procedure(ACount: Integer)
@@ -523,18 +622,19 @@ begin
 end;
 
 procedure TConsoleBuffer.TrimLocked(out ADeleted: Integer);
+var
+  Excess: Integer;
 begin
   ADeleted := 0;
-  while FPlainLines.Count > FMaxLines do
-  begin
-    FPlainLines.Delete(0);
-    FCellLines.Delete(0);
-    Inc(ADeleted);
-    if not FFollowTail and (FScroll > 0) then
-      Dec(FScroll);
-  end;
-  if ADeleted > 0 then
-    FInputLineStart := Max(0, FInputLineStart - ADeleted);
+  Excess := FPlainLines.Count - FMaxLines;
+  if Excess <= 0 then
+    Exit;
+  FPlainLines.DropHead(Excess);
+  FCellLines.DropHead(Excess);
+  ADeleted := Excess;
+  if not FFollowTail then
+    FScroll := Max(0, FScroll - Excess);
+  FInputLineStart := Max(0, FInputLineStart - Excess);
 end;
 
 procedure TConsoleBuffer.EnsureCurrentLineLocked;
@@ -1368,27 +1468,34 @@ begin
     EnsureCurrentLineLocked;
     BreakLineBeforeChunkLocked(Chunk, AIsLocalInput);
 
+    FParseLocalInput := AIsLocalInput;
+    FParseCols := ACols;
+    FParseRows := ARows;
     FAnsiParser.ParseText(Chunk,
       ParsedCellLocked,
       ParsedNewLineLocked,
       ParsedCarriageReturnLocked,
-      procedure
-      begin
-        ParsedBackspaceLocked(AIsLocalInput);
-      end,
+      ParsedBackspaceCurrentLocked,
       ParsedEraseLineLocked,
       ParsedEraseDisplayLocked,
       ParsedCursorPosLocked,
       ParsedCursorMoveLocked,
       ParsedCursorSaveRestoreLocked,
-      procedure(AMode: Integer; ASet: Boolean)
-      begin
-        ParsedSetModeLocked(AMode, ASet, ACols, ARows);
-      end);
+      ParsedSetModeCurrentLocked);
     TrimLocked(Result);
   finally
     FLock.Leave;
   end;
+end;
+
+procedure TConsoleBuffer.ParsedBackspaceCurrentLocked;
+begin
+  ParsedBackspaceLocked(FParseLocalInput);
+end;
+
+procedure TConsoleBuffer.ParsedSetModeCurrentLocked(AMode: Integer; ASet: Boolean);
+begin
+  ParsedSetModeLocked(AMode, ASet, FParseCols, FParseRows);
 end;
 
 procedure TConsoleBuffer.GetScrollMetrics(AViewH: Integer; out ATotal, ATop: Integer);
