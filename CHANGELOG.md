@@ -6,6 +6,15 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.6 – 2026-12-28
+
+### Fixed
+
+- Adding the same path to the Temporary panel with F5 respects the selected conflict mode. Replacing an entry leaves the file on disk unchanged.
+- Shift+F9 opens individual settings for custom columns, external tools, mask groups, the background console, Markdown colors and updates. Both Width and Minimum find the brief view width. The Console command opens the console section of Settings.
+- The Shift+F9 palette includes panel and global commands without shortcuts, the main and Plugins menus, and Reset hints. The graphical version also offers full screen.
+- Copy in place and permanent deletion work from the palette. When a plugin has several commands without menu items, the palette runs the selected one.
+
 ## Dev v0.6.1.5 – 2026-12-27
 
 ### Changed

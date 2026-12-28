@@ -246,9 +246,15 @@ var
   Decl: TDialogDeclaration;
   Fields: TArray<TSettingField>;
   F: TSettingField;
+  C: TDialogControl;
 begin
   Decl := Merge(Pages);
   Fields := SettingsFields(Decl, Pages);
+  for C in Decl.Controls do
+    if (C.TabPage > 0) and
+       (C.Kind in [dckCheckbox, dckDropDown, dckList, dckInput, dckButton]) then
+      Assert.IsTrue(Find(Fields, C.Id).Caption <> '', 'missing field: ' + C.Id);
+  Assert.AreEqual('Reset hints', Find(Fields, 'reset_hints').Caption);
   F := Find(Fields, 'editor_autowrap');
   Assert.AreEqual('Editor', F.Section, 'section of a check box');
   Assert.AreEqual('Auto-wrap long lines while typing', F.Caption, 'caption of a check box');
@@ -265,7 +271,7 @@ begin
   Assert.AreEqual('Console', F.Section, 'section of a drop-down');
   Assert.AreEqual('Scrollback', F.Caption, 'caption of a drop-down');
   F := Find(Fields, 'ok');
-  Assert.AreEqual('', F.Id, 'buttons are not fields');
+  Assert.AreEqual('', F.Id, 'the dialog footer is excluded');
   for F in Fields do
     Assert.IsTrue((F.Caption <> '') and (F.Section <> '') and (F.Hint <> ''), 'complete: ' + F.Id);
 end;

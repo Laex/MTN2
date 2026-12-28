@@ -460,7 +460,7 @@ The F5/F6 destination drop-down lists folders from the opposite panel first, the
 **Alt+F1 / Alt+F2** – choose the drive for the left / right panel. Below the drive list are special places (choose by digit, Enter or a click):
 1. **System folders** – Desktop, Documents, Downloads and others.
 2. **Recycle bin** – browse it; **Ctrl+Alt+R** restores an item, **F8** deletes it permanently. Quick jump – **Ctrl+Alt+F8**.
-3. **Temporary** – a temporary panel, if the Temporary plugin is installed. Open the Temporary panel opposite the source panel and press **F5** in the source panel to add files and folders to the list without copying them. In the Temporary panel, **F7** removes entries from the list after confirmation. **F8** deletes the actual files and folders from disk.
+3. **Temporary** – a temporary panel, if the Temporary plugin is installed. Open the Temporary panel opposite the source panel and press **F5** in the source panel to add files and folders to the list without copying them. If the full path is already listed, **F5** asks for confirmation, skips the entry or replaces it according to the selected mode. Replacing an entry leaves the file on disk unchanged. Files with the same name in different folders are separate entries. In the Temporary panel, **F7** removes entries from the list after confirmation. **F8** deletes the actual files and folders from disk.
 4. **Workspace** – a panel of links to files and folders (not copies): **F5** adds a link, **F8** removes it, **F7** creates a group.
 
 After the drives the list shows network shares such as `\\server\share` in which a panel is open now or was open lately (up to eight). Enter opens the share, the share of the active panel is marked with an asterisk.
@@ -571,7 +571,7 @@ Esc while a search runs asks “Stop the search?”: **Stop** ends the search, *
 
 **Operations on search results.** Before copying, moving or deleting an item from a results panel, MTN2 compares its type, size, modification time and file identity. If it changed, disappeared or cannot be verified, Refresh reads its metadata again and skips it in this job. Skip leaves the result unchanged. Proceed acts on the current item at that path. Cancel stops the job. A file can still change between verification and the operation.
 
-In the Temporary panel, **F7** removes entries from the list after confirmation. **F8** deletes the actual files and folders from disk. [Drives and special places](#drives-and-special-places)
+If the full path is already listed, **F5** asks for confirmation, skips the entry or replaces it according to the selected mode. Replacing an entry leaves the file on disk unchanged. Files with the same name in different folders are separate entries. In the Temporary panel, **F7** removes entries from the list after confirmation. **F8** deletes the actual files and folders from disk. [Drives and special places](#drives-and-special-places)
 
 ---
 

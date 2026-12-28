@@ -37,6 +37,7 @@ type
     FOnPrepareUi: THistoryDialogPrepareUi;
     FGetMenu: TPaletteMenuGetter;
     FOnAssignKey: TPaletteAssignKey;
+    FHasFullscreen: Boolean;
     FOnRunAction: TPaletteRunAction;
     FOnSettingFields: TPaletteSettingFields;
     FOnOpenSetting: TPaletteOpenSetting;
@@ -72,6 +73,7 @@ type
     function RowCount: Integer;
     /// <summary>Help topic of the selected command ('' when nothing is selected).</summary>
     function SelectedHelpTopic: string;
+    property HasFullscreen: Boolean read FHasFullscreen write FHasFullscreen;
     property OnAssignKey: TPaletteAssignKey read FOnAssignKey write FOnAssignKey;
     /// <summary>Without it the palette lists menu commands only.</summary>
     property OnRunAction: TPaletteRunAction read FOnRunAction write FOnRunAction;
@@ -131,7 +133,7 @@ begin
     FOnPrepareUi();
   FAll := BuildPaletteEntries(Menu);
   if Assigned(FOnRunAction) then
-    AppendKeymapOnlyEntries(Menu, KeymapActionCaption, FAll);
+    AppendKeymapOnlyEntries(Menu, KeymapActionCaption, FAll, FHasFullscreen);
   if Assigned(FOnOpenDrive) then
     AppendDriveEntries(FAll);
   if Assigned(FOnSettingFields) and Assigned(FOnOpenSetting) then

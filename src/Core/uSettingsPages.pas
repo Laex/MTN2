@@ -42,11 +42,12 @@ type
     /// <summary>Caption of the field without mnemonic marks.</summary>
     Caption: string;
     Hint: string;
+    Aliases: string;
     /// <summary>Caption of the section the field is on.</summary>
     Section: string;
   end;
 
-/// <summary>The check boxes, inputs, drop-downs and lists of ADecl that have an
+/// <summary>The page controls of ADecl that have an
 /// id, a caption (own text, the label on the same row, or the title of the frame
 /// around it) and a section in APages.</summary>
 function SettingsFields(const ADecl: TDialogDeclaration;
@@ -262,7 +263,7 @@ var
   I: Integer;
 begin
   C := ADecl.Controls[AIndex];
-  if C.Kind = dckCheckbox then
+  if C.Kind in [dckCheckbox, dckButton] then
     Exit(StringReplace(C.Text, '&', '', [rfReplaceAll]));
   for I := 0 to High(ADecl.Controls) do
   begin
@@ -295,7 +296,7 @@ begin
     begin
       C := ADecl.Controls[I];
       if (C.Id = '') or (C.TabPage = 0) or
-         not (C.Kind in [dckCheckbox, dckInput, dckDropDown, dckList]) then
+         not (C.Kind in [dckCheckbox, dckInput, dckDropDown, dckList, dckButton]) then
         Continue;
       F.Section := '';
       for S := 0 to High(APages.Pages) do

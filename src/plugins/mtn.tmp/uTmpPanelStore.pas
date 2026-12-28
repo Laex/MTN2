@@ -11,7 +11,7 @@ uses
   uVfsTypes, uPluginHostAbi, uPlatformFileOps;
 
 procedure TmpPanelClear;
-function TmpPanelAddFromUri(const AFromURI: string): Int64;
+function TmpPanelAddFromUri(const AFromURI: string; AOverwrite: Boolean): Int64;
 function TmpPanelRemoveFromUri(const AFromURI: string): Int64;
 function TmpPanelListJson(out AJson: UTF8String): Int64;
 function TmpPanelRootExists(out AIsDirectory: Boolean): Boolean;
@@ -29,8 +29,8 @@ var
 
 function NormPath(const APath: string): string;
 begin
-  Result := LowerCase(ExcludeTrailingPathDelimiter(
-    StringReplace(Trim(APath), '/', PathDelim, [rfReplaceAll])));
+  Result := LocalPathKey(ExcludeTrailingPathDelimiter(
+    StringReplace(APath, '/', PathDelim, [rfReplaceAll])));
 end;
 
 function UnixMTime(const APath: string; AIsDir: Boolean): Int64;
@@ -60,7 +60,7 @@ begin
   end;
 end;
 
-function TmpPanelAddFromUri(const AFromURI: string): Int64;
+function TmpPanelAddFromUri(const AFromURI: string; AOverwrite: Boolean): Int64;
 var
   Path: string;
   Item: TTmpItem;
@@ -76,10 +76,15 @@ begin
   Key := NormPath(Path);
   GLock.Acquire;
   try
+    Item.Path := Path;
     for I := 0 to GItems.Count - 1 do
       if NormPath(GItems[I].Path) = Key then
+      begin
+        if not AOverwrite then
+          Exit(Int64(verAlreadyExists));
+        GItems[I] := Item;
         Exit(Int64(verOk));
-    Item.Path := Path;
+      end;
     GItems.Add(Item);
     Result := Int64(verOk);
   finally

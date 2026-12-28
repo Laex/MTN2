@@ -49,6 +49,8 @@ type
     [Test] procedure TestDriveEntryOpensItsAddress;
     [Test] procedure TestSettingsAreFoundByTheLocalizedWord;
     [Test] procedure TestEveryMenuCommandAndBoundPanelOrGlobalKeyIsListed;
+    [Test] procedure TestHiddenMenuCommandStaysOutOfKeyEntries;
+    [Test] procedure TestFullscreenRequiresWindowSupport;
   end;
 
 implementation
@@ -1209,6 +1211,45 @@ begin
   end;
 end;
 
+procedure TTestCommandPalette.TestHiddenMenuCommandStaysOutOfKeyEntries;
+var
+  M: TTopMenuController;
+  E: TArray<TPaletteEntry>;
+begin
+  M := MakeMenu(cMenuJson);
+  try
+    M.OnIsActionVisible :=
+      function(AAction: TTopMenuAction): Boolean
+      begin
+        Result := AAction <> tmaFileCopy;
+      end;
+    E := BuildPaletteEntries(M);
+    AppendKeymapOnlyEntries(M, KeymapActionCaption, E);
+    Assert.IsTrue(IndexOfKey(E, 'tmaFileCopy') < 0);
+    Assert.IsTrue(IndexOfKey(E, 'key:Copy') < 0);
+  finally
+    M.Free;
+  end;
+end;
+
+procedure TTestCommandPalette.TestFullscreenRequiresWindowSupport;
+var
+  M: TTopMenuController;
+  E: TArray<TPaletteEntry>;
+begin
+  M := MakeMenu;
+  try
+    E := BuildPaletteEntries(M);
+    AppendKeymapOnlyEntries(M, KeymapActionCaption, E);
+    Assert.IsTrue(IndexOfKey(E, 'key:ToggleFullscreen') < 0);
+    E := BuildPaletteEntries(M);
+    AppendKeymapOnlyEntries(M, KeymapActionCaption, E, True);
+    Assert.IsTrue(IndexOfKey(E, 'key:ToggleFullscreen') >= 0);
+  finally
+    M.Free;
+  end;
+end;
+
 procedure TTestCommandPalette.TestEveryMenuCommandAndBoundPanelOrGlobalKeyIsListed;
 var
   M: TTopMenuController;
@@ -1237,11 +1278,10 @@ begin
         Listed[A] := True;
     Missing := '';
     for A := Succ(Low(TKeymapAction)) to High(TKeymapAction) do
-      if (not Listed[A]) and (KeymapShortcutText(ActiveKeymap, A) <> '') and
-         (KeymapActionContext(A) in [kcPanels, kcGlobal]) and
-         not (A in [kaTopMenu, kaPluginsMenu, kaToggleFullscreen, kaReloadKeymap]) then
+      if not Listed[A] and (A <> kaToggleFullscreen) and
+         (KeymapActionContext(A) in [kcPanels, kcGlobal]) then
         Missing := Missing + ' ' + KeymapActionDisplayName(A);
-    Assert.AreEqual('', Missing, 'every bound panel or global action is listed');
+    Assert.AreEqual('', Missing, 'every panel or global action is listed');
     Assert.IsTrue(IndexOfKey(E, 'key:' + KeymapActionDisplayName(kaPrevTab)) >= 0,
       'a global action no menu item runs is listed');
   finally
@@ -1262,6 +1302,7 @@ begin
   try
     CommandRegistry.RegisterCommand('t.pal', 't.pal.only', procedure begin Inc(Ran); end);
     CommandRegistry.RegisterCommandBinding('t.pal', 't.pal.only', 'Ctrl+Alt+F12');
+    CommandRegistry.RegisterCommand('t.pal', 't.pal.other', procedure begin Inc(Ran, 10); end);
     CommandRegistry.RegisterCommand('t.pal', 't.pal.menu', procedure begin Inc(Ran, 100); end);
     SetLength(Items, 1);
     Items[0] := Default(TPluginMenuItemDesc);
@@ -1278,6 +1319,10 @@ begin
     Assert.IsTrue(Contains(RankedKeys(E, 'pal only'), 'plugin:t.pal:t.pal.only'), 'found by its id');
     Assert.IsTrue(M.RunItem(E[I].Item), 'the entry runs');
     Assert.AreEqual(1, Ran, 'it runs the registered handler');
+    I := IndexOfKey(E, 'plugin:t.pal:t.pal.other');
+    Assert.IsTrue(I >= 0);
+    Assert.IsTrue(M.RunItem(E[I].Item));
+    Assert.AreEqual(11, Ran, 'each entry runs its own handler');
 
     Count := 0;
     for I := 0 to High(E) do

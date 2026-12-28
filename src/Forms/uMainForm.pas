@@ -163,6 +163,7 @@ type
     procedure SnapWindowToGrid;
     procedure SyncRenderer;
     procedure ApplyZoomDelta(ADelta: Single);
+    procedure ToggleFullscreen(Sender: TObject);
     procedure LeaveFullscreen;
     function TryHandleFullscreen(var AKey: Word; var AKeyChar: Char;
       AShift: TShiftState): Boolean;
@@ -1347,6 +1348,13 @@ begin
     AShift) = kaToggleFullscreen;
   if not Result then
     Exit;
+  ToggleFullscreen(Self);
+  AKey := 0;
+  AKeyChar := #0;
+end;
+
+procedure TMainForm.ToggleFullscreen(Sender: TObject);
+begin
   if not FullScreen then
   begin
     FFullscreenFromMaximized := WindowState = System.UITypes.TWindowState.wsMaximized;
@@ -1354,8 +1362,6 @@ begin
   end
   else
     LeaveFullscreen;
-  AKey := 0;
-  AKeyChar := #0;
 end;
 
 procedure TMainForm.LeaveFullscreen;
@@ -1406,6 +1412,7 @@ begin
   FDualPanel.OnShowProperties := DualPanelShowProperties;
   FDualPanel.OnShellContextMenu := DualPanelShellContextMenu;
   FDualPanel.OnQuitRequest := DualPanelQuitRequest;
+  FDualPanel.OnToggleFullscreen := ToggleFullscreen;
   FDualPanel.OnOpenUpdates := DualPanelOpenUpdates;
   FDualPanel.OnRunCommand := DualPanelRunCommand;
   FDualPanel.OnReturnWhenDone := DualPanelReturnWhenDone;

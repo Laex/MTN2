@@ -113,6 +113,7 @@ function BuildReplaceAskDialog(const AFind, AReplacement: string; ALineNo: Integ
 function BuildReplaceDialog(const AFind, AReplace: string; AMatchCase: Boolean = False;
   AWholeWord: Boolean = False; ARegex: Boolean = False;
   AReverse: Boolean = False): TDialogDeclaration;
+function BuildTmpDuplicateDialog(const APath: string; AAreaW, AAreaH: Integer): TDialogDeclaration;
 function BuildOverwriteAskDialog(const APath, ANewLine, AExistingLine: string;
   AAreaW: Integer = 80; AAreaH: Integer = 25): TDialogDeclaration;
 function BuildDeleteErrorDialog(const AHeadline, APath, AQuestion, AErrorLine: string;
@@ -1128,6 +1129,29 @@ begin
     AddPart(Prefix + Copy(Path, First, Min(Last + 1, FileAt) - First), False);
     AddPart(Copy(Path, Max(First, FileAt), Last - Max(First, FileAt) + 1), True);
   end;
+end;
+
+function BuildTmpDuplicateDialog(const APath: string; AAreaW, AAreaH: Integer): TDialogDeclaration;
+begin
+  Result := Default(TDialogDeclaration);
+  Result.Version := cDialogProtocolV2;
+  Result.IsWarning := True;
+  Result.Title := T('ui.tmpDuplicate.title', 'Already on the Temporary panel');
+  Result.Width := 70;
+  Result.Height := 11;
+  Result.Controls := [
+    WithControlBox(MakeLabel(APath, 'path'), 2, 1, 64, 1),
+    WithControlBox(MakeLabel(T('ui.tmpDuplicate.question',
+      'Replace the list entry? The item on disk will not change.')), 2, 3, 64, 1),
+    WithControlBox(MakeCheckbox('remember',
+      TDialog(cResDialogOverwriteAsk, 'remember', 'Remember &choice'), False), 2, 5, 64, 1),
+    WithControlBox(MakeButton(cDlgCmdOverwrite,
+      TDialog(cResDialogOverwriteAsk, 'overwrite', 'Overwrite'), True), 6, 7, 17, 1),
+    WithControlBox(MakeButton(cDlgCmdSkip,
+      TDialog(cResDialogOverwriteAsk, 'skip', '&Skip')), 26, 7, 17, 1),
+    WithControlBox(MakeButton(cDlgCmdCancel,
+      TDialog(cResDialogOverwriteAsk, 'cancel', 'Cancel'), False, True), 46, 7, 16, 1)];
+  LayoutOverwritePath(Result, APath, AAreaW, AAreaH);
 end;
 
 function BuildOverwriteAskDialog(const APath, ANewLine, AExistingLine: string;

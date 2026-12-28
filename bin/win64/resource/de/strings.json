@@ -1545,6 +1545,8 @@
     "hotlist.groupNamePrompt": "Gruppenname:",
     "hotlist.groupPrompt": "Gruppe (leer - keine):",
     "briefMinimum": "Minimum (10-50):",
+    "tmpDuplicate.title": "Bereits im temporären Panel",
+    "tmpDuplicate.question": "Eintrag ersetzen? Die Daten auf dem Datenträger bleiben gleich.",
     "tmpRemove.title": "Aus Liste entfernen",
     "tmpRemove.one": "„%s“ aus dem temporären Panel entfernen?",
     "tmpRemove.many": "%d Einträge aus dem temporären Panel entfernen?",

@@ -29,8 +29,7 @@ type
     /// of recent commands is keyed by it.</summary>
     Key: string;
     Item: TSubmenuItem;
-    /// <summary>The panel action of a command that has no menu item (its keys
-    /// are the only way to it); kaNone for a menu command.</summary>
+    /// <summary>Panel or global action without a menu item, otherwise kaNone.</summary>
     Action: TKeymapAction;
     /// <summary>Id of the field of the settings window a settings entry opens; empty
     /// for a command.</summary>
@@ -48,11 +47,11 @@ type
 const
   cPaletteRecentMax = 8;
 
-/// <summary>Adds the bound panel and global actions that no menu item runs
-/// (Ctrl+Enter, Alt+Shift+Enter, previous tab, ...) after the menu commands, so the palette lists the
-/// keys the menu never mentions and shows their shortcuts.</summary>
+/// <summary>Adds panel and global actions without menu items, including
+/// actions with no shortcut. Full screen requires a graphical host.</summary>
 procedure AppendKeymapOnlyEntries(AMenu: TTopMenuController;
-  const ACaption: TPaletteActionCaption; var AEntries: TArray<TPaletteEntry>);
+  const ACaption: TPaletteActionCaption; var AEntries: TArray<TPaletteEntry>;
+  AHasFullscreen: Boolean = False);
 
 /// <summary>Adds one entry per field of the settings window after the commands, so
 /// the palette finds a setting by its caption, its section or its description.</summary>
@@ -184,8 +183,16 @@ begin
   Result := T('menu.hint.' + ItemKey(AItem), AItem.Hint);
 end;
 
-// The plugin commands that no plugin menu item runs (a command bound to a key
-// only), listed after the menu commands so every command is reachable here.
+// Each callback needs its own command id, independent of the enumeration.
+function PluginCommandHandler(ACommandId: string): TProc;
+begin
+  Result :=
+    procedure
+    begin
+      CommandRegistry.TryExecute(ACommandId);
+    end;
+end;
+
 procedure AddUncoveredPluginCommands(AMenu: TTopMenuController;
   AUser: TDictionary<string, string>; AList: TList<TPaletteEntry>);
 var
@@ -218,11 +225,7 @@ begin
         E.Item.Caption := Info.Caption
       else
         E.Item.Caption := CommandId;
-      E.Item.PluginOnClick :=
-        procedure
-        begin
-          CommandRegistry.TryExecute(CommandId);
-        end;
+      E.Item.PluginOnClick := PluginCommandHandler(CommandId);
       E.Title := CleanTitle(E.Item.Caption);
       E.Category := T('menu.category.Plugins', 'Plugins');
       E.Shortcut := Info.Chord;
@@ -281,52 +284,35 @@ begin
   end;
 end;
 
-// Panel and global actions the dual panel window dispatches. The top menu key
-// and full screen are handled before the window sees a palette command, and
-// the keymap reload has a menu item of its own.
-function PaletteListsKeyAction(AAction: TKeymapAction): Boolean;
-begin
-  case KeymapActionContext(AAction) of
-    kcPanels:
-      Result := True;
-    kcGlobal:
-      Result := not (AAction in [kaTopMenu, kaPluginsMenu, kaToggleFullscreen, kaReloadKeymap]);
-  else
-    Result := False;
-  end;
-end;
-
 procedure AppendKeymapOnlyEntries(AMenu: TTopMenuController;
-  const ACaption: TPaletteActionCaption; var AEntries: TArray<TPaletteEntry>);
+  const ACaption: TPaletteActionCaption; var AEntries: TArray<TPaletteEntry>;
+  AHasFullscreen: Boolean);
 var
   Covered: array[TKeymapAction] of Boolean;
   A: TKeymapAction;
   E: TPaletteEntry;
   List: TList<TPaletteEntry>;
-  Shortcut: string;
 begin
   FillChar(Covered, SizeOf(Covered), 0);
+  // A command hidden for the current panel must not return as a key entry.
   AMenu.ListItems(
     procedure(ACategory: string; AItem: TSubmenuItem)
     begin
-      if not AItem.IsPluginItem then
-        Covered[TopMenuKeymapAction(AItem.Action)] := True;
-    end);
+      Covered[TopMenuKeymapAction(AItem.Action)] := True;
+    end, True);
   List := TList<TPaletteEntry>.Create;
   try
     List.AddRange(AEntries);
     for A := Succ(Low(TKeymapAction)) to High(TKeymapAction) do
     begin
-      if Covered[A] or not PaletteListsKeyAction(A) then
-        Continue;
-      Shortcut := KeymapShortcutText(ActiveKeymap, A);
-      if Shortcut = '' then
+      if Covered[A] or not (KeymapActionContext(A) in [kcPanels, kcGlobal]) or
+         ((A = kaToggleFullscreen) and not AHasFullscreen) then
         Continue;
       E := Default(TPaletteEntry);
       E.Action := A;
       E.Title := ACaption(A);
       E.Category := T('ui.palette.keysCategory', 'Keys');
-      E.Shortcut := Shortcut;
+      E.Shortcut := KeymapShortcutText(ActiveKeymap, A);
       E.Key := 'key:' + KeymapActionDisplayName(A);
       E.Aliases := T('menu.alias.' + E.Key, '');
       E.Description := T('menu.hint.' + E.Key, '');
@@ -356,7 +342,8 @@ begin
       E.Title := F.Caption;
       E.Category := F.Section;
       E.Key := 'setting:' + F.Id;
-      E.Aliases := T('ui.palette.settingsAlias', 'settings,options');
+      E.Aliases := T('ui.palette.settingsAlias', 'settings,options') + ', ' +
+        F.Aliases + ', ' + F.Hint;
       E.Description := F.Hint;
       List.Add(E);
     end;

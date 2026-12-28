@@ -29,6 +29,8 @@ uses
   uTerminalTypes,
   uThemeTypes,
   uDualPanelTypes,
+  uDualPanelJobs,
+  uDualPanelUiTypes,
   uDualPanelOverlays,
   uTopMenuBar,
   uMenuRegistry,
@@ -146,6 +148,74 @@ begin
     '{"id":"mtn.tmp","name":"Temporary panel","version":"0.1.0","abi":1}', TEncoding.UTF8);
 end;
 
+procedure CheckTmpCopy(const ASrcUri: string; AMode: TJobOverwriteMode;
+  AAnswer: TJobConflictAction; AExpectedPrompts, AExpectedSkipped: Integer;
+  ACancelFirst: Boolean = False);
+var
+  Jobs: TPanelJobController;
+  Done, Ok: Boolean;
+  Prompts, Skipped: Integer;
+  Question, ErrorText: string;
+  Tick: Cardinal;
+begin
+  Done := False;
+  Ok := False;
+  Prompts := 0;
+  Skipped := 0;
+  Jobs := nil;
+  Jobs := TPanelJobController.Create(nil, CreateDefaultVfs,
+    procedure
+    begin
+      if Assigned(Jobs) and (Jobs.State.FilesSkipped > Skipped) then
+        Skipped := Jobs.State.FilesSkipped;
+    end,
+    procedure(const ATitle, AMessage: string) begin ErrorText := AMessage; end,
+    procedure(const APath, ANewLine, AExistingLine: string)
+    begin
+      Inc(Prompts);
+      Question := APath;
+      if Prompts > 1 then
+        Jobs.ResolveOverwriteAsk(jcaCancel, False, '')
+      else
+        Jobs.ResolveOverwriteAsk(AAnswer, False, '');
+    end,
+    nil,
+    procedure(const AHeadline, APath, AErrorLine: string)
+    begin
+      ErrorText := AErrorLine;
+    end,
+    procedure(ASucceeded: Boolean)
+    begin
+      Ok := ASucceeded;
+      Done := True;
+    end,
+    nil, nil, nil);
+  try
+    if ACancelFirst then
+    begin
+      Jobs.BeginJob([ASrcUri], 'tmp:///', pjkCopy);
+      Jobs.CloseJobUi;
+    end;
+    Jobs.BeginJob([ASrcUri], 'tmp:///', pjkCopy);
+    Jobs.ApplyCopyMoveOptions('tmp:///', AMode, False);
+    Jobs.ConfirmJob;
+    Tick := TThread.GetTickCount;
+    while not Done do
+    begin
+      CheckSynchronize(20);
+      if TThread.GetTickCount - Tick > 15000 then
+        Assert.Fail('Temporary panel copy timed out: ' + ErrorText);
+    end;
+    Assert.IsTrue(Ok = (AAnswer <> jcaCancel), 'copy result: ' + ErrorText);
+    Assert.AreEqual(AExpectedPrompts, Prompts, 'duplicate prompts');
+    if Prompts > 0 then
+      Assert.AreEqual(FileUriToPath(ASrcUri), Question);
+    Assert.AreEqual(AExpectedSkipped, Skipped, 'skipped references');
+  finally
+    Jobs.Free;
+  end;
+end;
+
 var
   PluginDll, PluginsRoot, WorkDir, SrcTxt, SrcUri: string;
   Loaded, Failed, I: Integer;
@@ -200,11 +270,19 @@ begin
   WaitList(Backend, 'tmp:///', Items, VErr);
   Assert.IsTrue(VErr.Code = vecOk, 'empty list ok: ' + VErr.Message);
 
+  CheckTmpCopy(SrcUri, jomAsk, jcaOverwrite, 0, 0, True);
   WaitCopy(Backend, SrcUri, 'tmp:///', VErr);
-  Assert.IsTrue(VErr.Code = vecOk, 'copy onto tmp: ' + VErr.Message);
+  Assert.IsTrue(VErr.Code = vecAlreadyExists, 'duplicate reference without overwrite');
+  CheckTmpCopy(SrcUri, jomAsk, jcaSkip, 1, 1);
+  CheckTmpCopy(SrcUri, jomAsk, jcaCancel, 1, 0);
+  CheckTmpCopy(SrcUri, jomAsk, jcaOverwrite, 1, 0);
+  CheckTmpCopy(SrcUri, jomSkip, jcaSkip, 0, 1);
+  CheckTmpCopy(SrcUri, jomOverwrite, jcaOverwrite, 0, 0);
+  Assert.AreEqual('tmp-panel', TFile.ReadAllText(SrcTxt));
 
   WaitList(Backend, 'tmp:///', Items, VErr);
   Assert.IsTrue(VErr.Code = vecOk, 'list after copy: ' + VErr.Message);
+  Assert.AreEqual<NativeInt>(1, Length(Items), 'one entry per path');
   Found := False;
   for I := 0 to High(Items) do
     if SameText(Items[I].Name, 'hello-tmp.txt') then
@@ -214,16 +292,18 @@ begin
     end;
   Assert.IsTrue(Found, 'listing contains hello-tmp.txt');
 
-  SrcTxt := TPath.Combine(WorkDir, 'second-tmp.txt');
+  TDirectory.CreateDirectory(TPath.Combine(WorkDir, 'other'));
+  SrcTxt := TPath.Combine(TPath.Combine(WorkDir, 'other'), 'hello-tmp.txt');
   TFile.WriteAllText(SrcTxt, 'tmp-2', TEncoding.UTF8);
-  WaitCopy(Backend, PathToFileUri(SrcTxt), 'tmp:///', VErr);
-  Assert.IsTrue(VErr.Code = vecOk, 'copy second file: ' + VErr.Message);
+  CheckTmpCopy(PathToFileUri(SrcTxt), jomAsk, jcaSkip, 0, 0);
+  WaitList(Backend, 'tmp:///', Items, VErr);
+  Assert.AreEqual<NativeInt>(2, Length(Items), 'same name in different folders');
   WaitDelete(Backend, SrcUri, VErr);
   Assert.IsTrue(VErr.Code = vecOk, 'F7-remove one ref: ' + VErr.Message);
   WaitList(Backend, 'tmp:///', Items, VErr);
   Assert.IsTrue(VErr.Code = vecOk, 'list after remove: ' + VErr.Message);
   Assert.IsTrue(Length(Items) = 1, 'one ref remains after remove');
-  Assert.IsTrue(SameText(Items[0].Name, 'second-tmp.txt'), 'remaining ref is second file');
+  Assert.IsTrue(SameVfsUri(Items[0].TargetURI, PathToFileUri(SrcTxt)), 'remaining ref is second file');
   Assert.IsTrue(TFile.Exists(TPath.Combine(WorkDir, 'hello-tmp.txt')),
     'F7-remove does not delete the real file');
 

@@ -1549,6 +1549,8 @@
     "hotlist.groupPrompt": "Group (empty - none):",
 
     "briefMinimum": "Minimum (10-50):",
+    "tmpDuplicate.title": "Already on the Temporary panel",
+    "tmpDuplicate.question": "Replace the list entry? The item on disk will not change.",
     "tmpRemove.title": "Remove from list",
     "tmpRemove.one": "Remove \"%s\" from the Temporary panel?",
     "tmpRemove.many": "Remove %d items from the Temporary panel?",

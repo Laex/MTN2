@@ -283,7 +283,7 @@ begin
         GDupGroups := Job.Stamped;
       TmpPanelClear;
       for Path in Job.Paths do
-        TmpPanelAddFromUri(PathToFileUri(Path));
+        TmpPanelAddFromUri(PathToFileUri(Path), True);
       PublishNavigate;
       if Job.Kind = ckDuplicates then
         Notice(Format(Tr('msg.duplicatesFound',
@@ -738,7 +738,7 @@ end;
 function TmpCopyItem(AFromURI, AToURI: PAnsiChar; AOverwrite: Int64;
   AUserData: Pointer): Int64; cdecl;
 begin
-  Result := TmpPanelAddFromUri(UTF8ToString(AFromURI));
+  Result := TmpPanelAddFromUri(UTF8ToString(AFromURI), AOverwrite <> 0);
 end;
 
 function TmpDelete(AURI: PAnsiChar; AMode: Int64; AUserData: Pointer): Int64; cdecl;

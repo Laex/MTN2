@@ -1401,6 +1401,10 @@ begin
     FinishJob(False, AError);
     Exit;
   end;
+  // Only the Temporary panel knows whether it already holds this source path.
+  if (AError.Code = vecAlreadyExists) and not AOverwrite and IsTmpPanelUri(ADstURI) then
+    if TryContinueExistingDest(ASrcURI, ADstURI, AIndex, False, '', '') then
+      Exit;
   // The remote probe could not see the name, and the copy refused to replace
   // it. That is the overwrite question, not a failed transfer.
   if (AError.Code = vecAlreadyExists) and (not AOverwrite) and
@@ -1862,7 +1866,7 @@ begin
   // be checked is copied without that permission, so an existing file comes
   // back as "already exists" and the question is shown then.
   AllowOverwrite := FJob.OverwriteMode <> jomSkip;
-  if ADestUnconfirmed and (FJob.OverwriteMode = jomAsk) then
+  if (ADestUnconfirmed or IsTmpPanelUri(ADstURI)) and (FJob.OverwriteMode = jomAsk) then
     AllowOverwrite := False;
   StartTransferInvalidate(ASrcURI, ADstURI, AIndex, AllowOverwrite, False);
 end;
@@ -2304,14 +2308,16 @@ begin
   DstPath := FileUriToPath(ADstURI);
   NewLine := ANewLine;
   ExistingLine := AExistingLine;
-  if NewLine = '' then
+  if IsTmpPanelUri(ADstURI) then
+    DstPath := SrcPath
+  else if NewLine = '' then
   begin
     if SrcPath <> '' then
       NewLine := FormatConflictFileLine('New', SrcPath)
     else
       NewLine := 'New      ' + VfsUriTitle(ASrcURI);
   end;
-  if ExistingLine = '' then
+  if (ExistingLine = '') and not IsTmpPanelUri(ADstURI) then
   begin
     if DstPath <> '' then
       ExistingLine := FormatConflictFileLine('Existing', DstPath)

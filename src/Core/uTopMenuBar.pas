@@ -343,8 +343,10 @@ type
     /// <summary>Name drawn in the gap of a separator row ('' = a plain line).</summary>
     function CategorySeparatorTitle(ACategoryIndex, AItemIndex: Integer): string;
     /// <summary>The whole menu as a flat list, for searching it: every item
-    /// that is not a separator, with the title of its category.</summary>
-    procedure ListItems(const AOnItem: TProc<string, TSubmenuItem>);
+    /// that is not a separator, with the title of its category.
+    /// AAllBuiltIn selects the built-in menu before context filtering.</summary>
+    procedure ListItems(const AOnItem: TProc<string, TSubmenuItem>;
+      AAllBuiltIn: Boolean = False);
     /// <summary>The item under the cursor of the open submenu; False while no
     /// submenu is open.</summary>
     function CurrentItem(out AItem: TSubmenuItem): Boolean;
@@ -862,8 +864,10 @@ begin
   Result := FCategories[ACategoryIndex].Items[AItemIndex].Caption;
 end;
 
-procedure TTopMenuController.ListItems(const AOnItem: TProc<string, TSubmenuItem>);
+procedure TTopMenuController.ListItems(const AOnItem: TProc<string, TSubmenuItem>;
+  AAllBuiltIn: Boolean);
 var
+  Categories: TArray<TTopMenuCategory>;
   Cat: TTopMenuCategory;
 
   procedure Visit(const ATitle: string; const AItems: TArray<TSubmenuItem>);
@@ -878,7 +882,11 @@ var
   end;
 
 begin
-  for Cat in FCategories do
+  if AAllBuiltIn then
+    Categories := FBuiltIn
+  else
+    Categories := FCategories;
+  for Cat in Categories do
     Visit(Cat.Title, Cat.Items);
 end;
 

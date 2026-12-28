@@ -50,6 +50,8 @@ Esc while a search runs asks “Stop the search?”: **Stop** ends the search, *
 
 **Operations on search results.** Before copying, moving or deleting an item from a results panel, MTN2 compares its type, size, modification time and file identity. If it changed, disappeared or cannot be verified, Refresh reads its metadata again and skips it in this job. Skip leaves the result unchanged. Proceed acts on the current item at that path. Cancel stops the job. A file can still change between verification and the operation.
 
+If the full path is already listed, **F5** asks for confirmation, skips the entry or replaces it according to the selected mode. Replacing an entry leaves the file on disk unchanged. Files with the same name in different folders are separate entries.
+
 In the Temporary panel, **F7** removes entries from the list after confirmation. **F8** deletes the actual files and folders from disk. [Drives and special places](drives.md)
 
 ---

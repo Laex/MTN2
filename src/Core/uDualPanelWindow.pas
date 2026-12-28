@@ -196,6 +196,7 @@ type
     FOnExportSettings: TSettingsFileEvent;
     FOnImportSettings: TSettingsFileEvent;
     FOnSwitchConfigMode: TSwitchConfigModeEvent;
+    FOnToggleFullscreen: TNotifyEvent;
     FOnToggleConsole: TQuitRequestEvent;
     FOnOpenTerminal: TOpenTerminalEvent;
     FOnQueryConsoleKeyCapture: TFunc<Boolean>;
@@ -956,6 +957,7 @@ type
     procedure OpenSshTerminal(const AConnectionId: string);
     procedure OpenUserAssociationsDialog;
     procedure OpenThemeDialog;
+    function ActiveColumnsScheme: string;
     procedure OpenColumnsConfigDialog;
     procedure OpenMaskGroupsDialog;
     procedure OpenDisplayDialog;
@@ -1563,6 +1565,7 @@ type
     /// first, then the settings move to the other place.</summary>
     property OnSwitchConfigMode: TSwitchConfigModeEvent
       read FOnSwitchConfigMode write FOnSwitchConfigMode;
+    property OnToggleFullscreen: TNotifyEvent read FOnToggleFullscreen write FOnToggleFullscreen;
     property OnToggleConsole: TQuitRequestEvent read FOnToggleConsole write FOnToggleConsole;
     property OnOpenTerminal: TOpenTerminalEvent read FOnOpenTerminal write FOnOpenTerminal;
     /// <summary>True while the Ctrl+O console hands the keys to its program
@@ -3337,8 +3340,11 @@ begin
   if not JobUiPrepareAsk(FDialog, FDialogKind, FJobProgressRes, FJobAskDeferred) then
     Exit;
   FDialogKind := hdkOverwriteAsk;
-  FDialog.Open(BuildOverwriteAskDialog(APath, ANewLine, AExistingLine,
-    Area.Width, Area.Height), DialogCommand);
+  if IsTmpPanelUri(FJobs.State.PendingDstURI) then
+    FDialog.Open(BuildTmpDuplicateDialog(APath, Area.Width, Area.Height), DialogCommand)
+  else
+    FDialog.Open(BuildOverwriteAskDialog(APath, ANewLine, AExistingLine,
+      Area.Width, Area.Height), DialogCommand);
 end;
 
 procedure TDualPanelWindow.HostOpenDeleteError(const APath, AHeadline, AQuestion,
@@ -4045,7 +4051,19 @@ begin
     begin
       Key := 0;
       KeyChar := #0;
-      HandleKeymapActionPrimary(AAction, Key, KeyChar);
+      case AAction of
+        kaTopMenu: FTopMenu.ActivateMenu(FTopMenu.PanelCategory, False);
+        kaPluginsMenu: FTopMenu.OpenPluginsMenu;
+        kaToggleFullscreen:
+          if Assigned(FOnToggleFullscreen) then
+            FOnToggleFullscreen(Self);
+        kaCommandPalette: OpenCommandPalette;
+        kaReloadKeymap: ExecuteTopMenuAction(tmaOptReloadKeymap);
+        kaZoomReset: ExecuteTopMenuAction(tmaOptResetZoom);
+      else
+        if not HandleKeymapActionPrimary(AAction, Key, KeyChar) then
+          HandleKeymapActionFunctionKeys(AAction, Key, KeyChar);
+      end;
     end;
   FPalette.OnOpenDrive :=
     procedure(const AUri: string)
@@ -4055,12 +4073,12 @@ begin
   FPalette.OnSettingFields :=
     function: TArray<TSettingField>
     begin
-      Result := FSettings.SettingFields;
+      Result := FSettings.SettingFields(ActiveColumnsScheme, Assigned(FOnOpenUpdates));
     end;
   FPalette.OnOpenSetting :=
     procedure(const AFieldId: string)
     begin
-      FSettings.OpenSettingField(AFieldId);
+      FSettings.OpenSettingField(AFieldId, OpenColumnsConfigDialog, OpenUpdates);
     end;
   FSettings := TSettingsDialogController.Create(FDialog,
     DialogCommand, HostSetDialogKind, NotifyChanged, CanStartOperation,
@@ -8625,7 +8643,7 @@ begin
               Exit;
             NavigateActiveTo('tmp:///');
             NotifyChanged;
-          end);
+          end, True);
     end);
 end;
 
@@ -11056,6 +11074,7 @@ end;
 procedure TDualPanelWindow.OpenCommandPalette;
 begin
   HostEnsureAllPlugins;
+  FPalette.HasFullscreen := Assigned(FOnToggleFullscreen);
   FPalette.OpenList;
 end;
 
@@ -11237,20 +11256,26 @@ begin
   FThemeDlg.OpenPicker;
 end;
 
+function TDualPanelWindow.ActiveColumnsScheme: string;
+var
+  Ws: TDualPanelWorkspaceTab;
+begin
+  Result := '';
+  Ws := ActiveWorkspace;
+  if Ws.Kind = wkPanels then
+    Result := PluginColumnSchemeOf(ActiveTab(ActivePanel(Ws)).CurrentURI);
+end;
+
 procedure TDualPanelWindow.OpenColumnsConfigDialog;
 var
-  Scheme: string;
   Config: TCustomColumnsConfig;
   Ws: TDualPanelWorkspaceTab;
 begin
-  Scheme := '';
   Ws := ActiveWorkspace;
-  if Ws.Kind = wkPanels then
-    Scheme := PluginColumnSchemeOf(ActiveTab(ActivePanel(Ws)).CurrentURI);
   Config := DefaultCustomColumnsConfig;
   if Ws.Kind = wkPanels then
     Config := ActivePanel(Ws).CustomColumns;
-  FSettings.OpenColumns(Config, Scheme);
+  FSettings.OpenColumns(Config, ActiveColumnsScheme);
 end;
 
 procedure TDualPanelWindow.OpenMaskGroupsDialog;

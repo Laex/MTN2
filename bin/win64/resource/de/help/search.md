@@ -48,6 +48,8 @@ Suchergebnisse öffnen sich als Panel – die üblichen Operationen funktioniere
 
 Esc während einer laufenden Suche fragt „Suche beenden?“: **Stopp** beendet die Suche, **Fortsetzen** (Esc) lässt sie weiterlaufen.
 
+Ist der vollständige Pfad bereits in der Liste, fragt **F5** je nach Modus nach, überspringt den Eintrag oder ersetzt ihn. Die Datei auf dem Datenträger bleibt unverändert. Gleichnamige Dateien aus verschiedenen Ordnern erhalten eigene Einträge.
+
 Im temporären Panel entfernt **F7** nach Bestätigung Einträge aus der Liste. **F8** löscht die Dateien und Ordner auf dem Datenträger. [Laufwerke und besondere Orte](drives.md)
 
 ---

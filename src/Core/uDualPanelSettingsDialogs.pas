@@ -132,10 +132,8 @@ type
     procedure OpenInterface;
     procedure OpenExternalTools;
     procedure OpenConsoleOptions;
-    /// <summary>The fields of the settings window, for the command palette.</summary>
-    function SettingFields: TArray<TSettingField>;
-    /// <summary>Opens the settings window with the focus on the field AFieldId.</summary>
-    procedure OpenSettingField(const AFieldId: string);
+    function SettingFields(const AScheme: string; AIncludeUpdates: Boolean): TArray<TSettingField>;
+    procedure OpenSettingField(const AFieldId: string; const AOpenColumns, AOpenUpdates: TProc);
     procedure OpenMarkdownColors;
     procedure OpenTerminalProfiles;
     procedure OpenConsoleProfiles;
@@ -198,7 +196,7 @@ implementation
 
 uses
   uDescriptIon,
-  System.Math, uDialogResources, uColorCoding, uColorPickerControl, uConsoleSettings,
+  System.Math, System.Generics.Collections, uDialogResources, uColorCoding, uColorPickerControl, uConsoleSettings,
   uShellProfileOptions, uColumnSets, uMaskGroups, uDialogTabs, uKeyChord, uToast;
 
 // Drops the controls that only matter when the host draws with a font of its own.
@@ -576,9 +574,15 @@ begin
           Start := I;
           Break;
         end;
-    // The Console section is the last page of the Interface source.
     ssConsole:
-      Start := High(FSettingsPages.Pages);
+      for I := 0 to High(FSettingsDecl.Controls) do
+        if FSettingsDecl.Controls[I].Id = 'scrollback' then
+        begin
+          Start := DialogTabItemOfPage(
+            FSettingsDecl.Controls[DialogTabStripIndex(FSettingsDecl.Controls)],
+            FSettingsDecl.Controls[I].TabPage);
+          Break;
+        end;
   end;
   if Start >= 0 then
     FDialog.SetTabItems(cSettingsStripId, FSettingsPages.Captions,
@@ -1242,22 +1246,142 @@ begin
   Notify;
 end;
 
-function TSettingsDialogController.SettingFields: TArray<TSettingField>;
+// Dialog-qualified ids keep fields with the same name distinct in recent commands.
+procedure AppendDialogFields(AList: TList<TSettingField>; const AResource: string;
+  const ADecl: TDialogDeclaration);
+
+  function LabelText(const AId: string): string;
+  var
+    L: TDialogControl;
+  begin
+    for L in ADecl.Controls do
+      if L.Id = AId then
+        Exit(StringReplace(L.Text, '&', '', [rfReplaceAll]).TrimRight([':']));
+    Result := '';
+  end;
+
+var
+  C: TDialogControl;
+  F: TSettingField;
+  P: Integer;
+  Minimum: string;
+begin
+  for C in ADecl.Controls do
+  begin
+    if (C.Id = '') or not (C.Kind in [dckCheckbox, dckInput, dckDropDown, dckList]) then
+      Continue;
+    F := Default(TSettingField);
+    F.Id := AResource + '.' + C.Id;
+    F.Section := ADecl.Title;
+    F.Hint := C.Hint;
+    if C.Kind = dckCheckbox then
+      F.Caption := StringReplace(C.Text, '&', '', [rfReplaceAll])
+    else if AResource = cResDialogMarkdownColors then
+    begin
+      // The row identifies the element and the column identifies its property.
+      P := LastDelimiter('_', C.Id);
+      F.Caption := LabelText('lbl_' + Copy(C.Id, 4, P - 4)) + ' / ' +
+        LabelText('lbl_' + Copy(C.Id, P + 1, MaxInt));
+    end
+    else if C.Id = 'set_name' then
+      F.Caption := LabelText('set_label')
+    else if C.Id = 'sets' then
+      F.Caption := LabelText('sets_label')
+    else if C.Id = 'gname' then
+      F.Caption := LabelText('lbl_name')
+    else if C.Id = 'gmasks' then
+      F.Caption := LabelText('lbl_masks')
+    else if C.Id = 'profiles' then
+      F.Caption := LabelText('lbl_prompt')
+    else
+      F.Caption := LabelText('lbl_' + C.Id);
+    if C.Id = 'brief_width' then
+    begin
+      Minimum := T('ui.briefMinimum', 'Minimum (10-50):').TrimRight([':']);
+      F.Aliases := LabelText('lbl_brief_mode') + ', ' + F.Caption + ', ' + Minimum;
+      if GBriefWidthMode <> bwmManual then
+        F.Caption := Minimum;
+    end;
+    if C.Kind = dckDropDown then
+      F.Aliases := F.Aliases + ', ' + string.Join(', ', C.Items);
+    if F.Caption <> '' then
+      AList.Add(F);
+  end;
+end;
+
+function TSettingsDialogController.SettingFields(const AScheme: string;
+  AIncludeUpdates: Boolean): TArray<TSettingField>;
 var
   Display, Iface, Merged: TDialogDeclaration;
   Pages: TSettingsPages;
+  Fields: TList<TSettingField>;
+
+  procedure AddDialog(const AResource: string);
+  var
+    Decl: TDialogDeclaration;
+  begin
+    RequireDialogResource(AResource, Decl);
+    AppendDialogFields(Fields, AResource, Decl);
+  end;
+
 begin
   RequireDialogResource(cResDialogDisplay, Display);
   RequireDialogResource(cResDialogInterface, Iface);
   if not GFontSettingsApply then
     RemoveFontControls(Display);
   Merged := MergeSettingsPages([Display, Iface], [], '', Pages);
-  Result := SettingsFields(Merged, Pages);
+  Fields := TList<TSettingField>.Create;
+  try
+    Fields.AddRange(SettingsFields(Merged, Pages));
+    // The active plugin can hide built-in columns and supply its own.
+    AppendDialogFields(Fields, cResDialogColumnsConfig,
+      BuildColumnsConfigDialog(False, False, False, False, False, False, False, AScheme));
+    AddDialog(cResDialogExternalTools);
+    AddDialog(cResDialogMaskGroups);
+    AddDialog(cResDialogConsoleProfile);
+    AddDialog(cResDialogMarkdownColors);
+    if AIncludeUpdates then
+      AddDialog(cResDialogUpdates);
+    Result := Fields.ToArray;
+  finally
+    Fields.Free;
+  end;
 end;
 
-procedure TSettingsDialogController.OpenSettingField(const AFieldId: string);
+procedure TSettingsDialogController.OpenSettingField(const AFieldId: string;
+  const AOpenColumns, AOpenUpdates: TProc);
+var
+  P: Integer;
+  Resource, Id: string;
 begin
-  OpenSettings(ssDisplay, AFieldId);
+  P := Pos('.', AFieldId);
+  if P = 0 then
+  begin
+    OpenSettings(ssDisplay, AFieldId);
+    Exit;
+  end;
+  Resource := Copy(AFieldId, 1, P - 1);
+  Id := Copy(AFieldId, P + 1, MaxInt);
+  if Resource = cResDialogColumnsConfig then
+  begin
+    AOpenColumns();
+    if (Id = 'brief_width') and FBriefWidthDisabled then
+      Id := 'brief_mode';
+  end
+  else if Resource = cResDialogExternalTools then
+    OpenExternalTools
+  else if Resource = cResDialogMaskGroups then
+    OpenMaskGroups
+  else if Resource = cResDialogConsoleProfile then
+    OpenConsoleProfiles
+  else if Resource = cResDialogMarkdownColors then
+    OpenMarkdownColors
+  else if Resource = cResDialogUpdates then
+    AOpenUpdates()
+  else
+    Exit;
+  if FDialog.Visible then
+    FDialog.FocusControlById(Id);
 end;
 
 procedure TSettingsDialogController.OpenConsoleOptions;

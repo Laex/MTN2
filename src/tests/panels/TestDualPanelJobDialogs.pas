@@ -38,6 +38,7 @@ type
     [Test] procedure TestConsumeJobListCancelAll;
     [Test] procedure TestConsumeStopConfirm;
     [Test] procedure TestKeepConfirmIfDialogStayed;
+    [Test] procedure TemporaryPanelDuplicateOffersReferenceActions;
     [Test] procedure TestOverwriteAskOffersCompare;
     [Test] procedure TestOverwritePathFitsAvailableRows;
     [Test] procedure TestOverwritePathWrapsAtDirectoryBoundaries;
@@ -1061,6 +1062,34 @@ begin
         'compare fits the width');
     end;
   Assert.IsTrue(Found, 'the overwrite prompt has a compare button');
+end;
+
+procedure TTestDualPanelJobDialogs.TemporaryPanelDuplicateOffersReferenceActions;
+var
+  D: TDialogDeclaration;
+  C: TDialogControl;
+  Highlight: string;
+  Replace, Skip, Cancel, Remember: Boolean;
+begin
+  D := BuildTmpDuplicateDialog('C:\Docs\file.txt', 80, 25);
+  Replace := False;
+  Skip := False;
+  Cancel := False;
+  Remember := False;
+  for C in D.Controls do
+    if C.Kind = dckButton then
+    begin
+      if C.Id = cDlgCmdOverwrite then Replace := True
+      else if C.Id = cDlgCmdSkip then Skip := True
+      else if C.Id = cDlgCmdCancel then Cancel := True
+      else Assert.Fail('unexpected file operation: ' + C.Id);
+    end
+    else if C.Id = 'remember' then
+      Remember := True
+    else if C.Marked then
+      Highlight := Highlight + C.Text;
+  Assert.IsTrue(Replace and Skip and Cancel and Remember);
+  Assert.AreEqual('file.txt', Highlight);
 end;
 
 procedure TTestDualPanelJobDialogs.TestOverwritePathWrapsAtDirectoryBoundaries;

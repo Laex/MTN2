@@ -1544,6 +1544,8 @@
     "hotlist.groupNamePrompt": "分组名称:",
     "hotlist.groupPrompt": "分组(留空 - 无):",
     "briefMinimum": "最小值（10-50）：",
+    "tmpDuplicate.title": "临时面板中已存在此项",
+    "tmpDuplicate.question": "替换列表中的条目？磁盘上的内容不会改变。",
     "tmpRemove.title": "从列表中移除",
     "tmpRemove.one": "从临时面板移除“%s”？",
     "tmpRemove.many": "从临时面板移除 %d 个项目？",

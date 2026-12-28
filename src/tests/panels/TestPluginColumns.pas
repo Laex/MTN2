@@ -29,6 +29,9 @@ type
     [Test] procedure TestHeaderSortCyclesPerPluginColumn;
     [Test] procedure TestColumnsDialogListsPluginColumns;
     [Test] procedure BriefWidthModeControlsInput;
+    [Test] procedure PaletteOpensBriefSettingsInEachMode;
+    [Test] procedure PaletteListsStandaloneSettings;
+    [Test] procedure ConsoleOptionsOpenTheScrollbackPage;
     [Test] procedure BriefFieldsStayInsideFrame;
     [Test] procedure TestColumnsDialogOkSwitchesToCustomModeOnlyWhenChanged;
     [Test] procedure TestColumnSetButtonsKeepTheDialogOpen;
@@ -47,7 +50,7 @@ uses
   uVfsTypes, uVfsCdeclAdapter, uDialogTypes, uDialogBuilders, uDualPanelTypes, uPanelColumns, uPluginColumns, uPluginServices, uStrings,
   System.UITypes, uThemeTypes, uDisplaySettings, uDialogV2Layout,
   uDialogLocaleLayout, uSession, uDialogHost, uDualPanelUiTypes,
-  uDualPanelSettingsDialogs, uColumnSets;
+  uDualPanelSettingsDialogs, uColumnSets, uCommandPalette, uDialogResources;
 
 const
   cScheme = 'demo';
@@ -386,6 +389,141 @@ begin
   Decl := BuildColumnsConfigDialog(False, True, True, False, False, False, True, cScheme);
   Assert.IsFalse(ControlById(Decl, 'pcol_0').Checked, 'the saved choice is shown');
   Assert.IsTrue(ControlById(Decl, 'pcol_2').Checked);
+end;
+
+procedure TTestPluginColumns.PaletteOpensBriefSettingsInEachMode;
+const
+  cBrief = #$041A#$0440#$0430#$0442#$043A#$0438#$0439' '#$0432#$0438#$0434;
+  cMinimum = #$041C#$0438#$043D#$0438#$043C#$0443#$043C' (10-50)';
+  cWidth = #$0428#$0438#$0440#$0438#$043D#$0430' (10-50)';
+var
+  Host: TDialogHost;
+  Settings: TSettingsDialogController;
+  Entries: TArray<TPaletteEntry>;
+  Mode, Saved: TBriefWidthMode;
+
+  procedure Check(const AQuery, AId, AFocus: string);
+  var
+    E: TPaletteEntry;
+  begin
+    for E in Entries do
+      if E.SettingId = cResDialogColumnsConfig + '.' + AId then
+      begin
+        Assert.IsTrue(PaletteMatchScore(AQuery, E) >= 0, AQuery + ' / ' + E.Title + ' / ' + E.Aliases);
+        Settings.OpenSettingField(E.SettingId,
+          procedure
+          begin
+            Settings.OpenColumns(DefaultCustomColumnsConfig, cScheme);
+          end, nil);
+        Assert.AreEqual(AFocus, Host.FocusedControlId, AQuery);
+        Assert.IsTrue(GBriefWidthMode = Mode);
+        Host.Close;
+        Exit;
+      end;
+    Assert.Fail(AId);
+  end;
+
+begin
+  Saved := GBriefWidthMode;
+  Host := TDialogHost.Create(nil);
+  Settings := TSettingsDialogController.Create(Host, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+    nil, nil, nil);
+  try
+    SetLocale('ru');
+    for Mode := Low(TBriefWidthMode) to High(TBriefWidthMode) do
+    begin
+      GBriefWidthMode := Mode;
+      Entries := nil;
+      AppendSettingEntries(Settings.SettingFields(cScheme, False), Entries);
+      Check(cBrief, 'brief_mode', 'brief_mode');
+      if Mode = bwmAuto then
+        Check(cMinimum, 'brief_width', 'brief_mode')
+      else
+      begin
+        Check(cMinimum, 'brief_width', 'brief_width');
+        Check(cWidth, 'brief_width', 'brief_width');
+      end;
+    end;
+  finally
+    SetLocale('');
+    GBriefWidthMode := Saved;
+    Settings.Free;
+    Host.Free;
+  end;
+end;
+
+procedure TTestPluginColumns.ConsoleOptionsOpenTheScrollbackPage;
+var
+  Host: TDialogHost;
+  Settings: TSettingsDialogController;
+  I, Page: Integer;
+begin
+  Host := TDialogHost.Create(nil);
+  Settings := TSettingsDialogController.Create(Host, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+    nil, nil, nil);
+  try
+    Settings.OpenConsoleOptions;
+    Page := -1;
+    for I := 0 to Host.ControlCount - 1 do
+      if Host.GetControl(I).Id = 'scrollback' then
+        Page := Host.GetControl(I).TabPage;
+    Assert.IsTrue(Page > 0);
+    Assert.AreEqual(Page, Host.ActiveTabPage);
+  finally
+    Settings.Free;
+    Host.Free;
+  end;
+end;
+
+procedure TTestPluginColumns.PaletteListsStandaloneSettings;
+var
+  Host: TDialogHost;
+  Settings: TSettingsDialogController;
+  Entries: TArray<TPaletteEntry>;
+  Resource: string;
+  Decl: TDialogDeclaration;
+  C: TDialogControl;
+  E: TPaletteEntry;
+  Count: Integer;
+begin
+  Host := TDialogHost.Create(nil);
+  Settings := TSettingsDialogController.Create(Host, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+    nil, nil, nil);
+  try
+    AppendSettingEntries(Settings.SettingFields(cScheme, True), Entries);
+    Settings.OpenSettingField(cResDialogExternalTools + '.editor', nil, nil);
+    Assert.AreEqual('editor', Host.FocusedControlId);
+    Host.Close;
+    Settings.OpenSettingField(cResDialogMaskGroups + '.gmasks', nil, nil);
+    Assert.AreEqual('gmasks', Host.FocusedControlId);
+    Host.Close;
+    Settings.OpenSettingField(cResDialogMarkdownColors + '.md_tableHeader_style', nil, nil);
+    Assert.AreEqual('md_tableHeader_style', Host.FocusedControlId);
+    Host.Close;
+    for Resource in [cResDialogColumnsConfig, cResDialogExternalTools, cResDialogMaskGroups,
+      cResDialogConsoleProfile, cResDialogMarkdownColors, cResDialogUpdates] do
+    begin
+      if Resource = cResDialogColumnsConfig then
+        Decl := BuildColumnsConfigDialog(False, True, True, False, False, False, True, cScheme)
+      else
+        RequireDialogResource(Resource, Decl);
+      for C in Decl.Controls do
+        if C.Kind in [dckCheckbox, dckInput, dckDropDown, dckList] then
+        begin
+          Count := 0;
+          for E in Entries do
+            if E.SettingId = Resource + '.' + C.Id then
+            begin
+              Assert.IsTrue((E.Title <> '') and (E.Category <> ''), E.SettingId);
+              Inc(Count);
+            end;
+          Assert.AreEqual(1, Count, Resource + '.' + C.Id);
+        end;
+    end;
+  finally
+    Settings.Free;
+    Host.Free;
+  end;
 end;
 
 procedure TTestPluginColumns.BriefFieldsStayInsideFrame;
