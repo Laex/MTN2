@@ -9,6 +9,7 @@ This file describes what changes for the user from version to version: new featu
 ### Changed
 
 - Large folders, streaming file viewing, regex content search, WebAssembly syntax highlighting, plugin VFS listings and graphical text rendering run faster with fewer per-row lookups and allocations.
+- Word-wrapped file viewing, terminal output (including full-screen console programs), custom column drawing, folder copy/verification, ZIP entry lookup, and the SDL/TUI hosts run faster with lower idle CPU usage.
 
 ## Dev v0.6.1.7 – 2026-12-29
 

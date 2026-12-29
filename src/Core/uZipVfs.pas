@@ -177,18 +177,17 @@ end;
 
 function FindZipEntryIndex(AZip: TZipFile; const AName: string): Integer;
 var
-  Names: TArray<string>;
-  I: Integer;
-  Want, Have: string;
+  I, Count: Integer;
+  Want: string;
 begin
-  Names := AZip.FileNames;
   Want := NormZipName(AName);
-  for I := 0 to AZip.FileCount - 1 do
-  begin
-    Have := NormZipName(Names[I]);
-    if SameText(Have, Want) then
+  Result := AZip.IndexOf(Want);
+  if Result >= 0 then
+    Exit;
+  Count := AZip.FileCount;
+  for I := 0 to Count - 1 do
+    if SameText(NormZipName(AZip.FileName[I]), Want) then
       Exit(I);
-  end;
   Result := -1;
 end;
 

@@ -26,10 +26,13 @@ type
     FCursorShown: Boolean;
     FCursorX: Integer;
     FCursorY: Integer;
+    FOut: TStringBuilder;
+    FChanged: TArray<Boolean>;
     function CellChanged(const AGrid: TTerminalGrid; ARow, ACol: Integer): Boolean;
     function FindCaret(const AGrid: TTerminalGrid; out AX, AY: Integer): Boolean;
   public
     constructor Create;
+    destructor Destroy; override;
     property ColorMode: TAnsiColorMode read FColorMode write FColorMode;
     /// <summary>The next Render writes every cell.</summary>
     procedure Invalidate;
@@ -142,46 +145,63 @@ begin
     Result := acm256;
 end;
 
-function AnsiSgrFor(AFg, ABg: TAlphaColor; AAttr: TCharCellAttributes;
-  AMode: TAnsiColorMode): string;
+procedure AppendAnsiSgr(AOut: TStringBuilder; AFg, ABg: TAlphaColor;
+  AAttr: TCharCellAttributes; AMode: TAnsiColorMode);
 var
   F, B: TAlphaColorRec;
   I: Integer;
 begin
   F.Color := AFg;
   B.Color := ABg;
-  Result := #27'[0';
+  AOut.Append(#27'[0');
   if ccaBold in AAttr then
-    Result := Result + ';1';
+    AOut.Append(';1');
   if ccaItalic in AAttr then
-    Result := Result + ';3';
+    AOut.Append(';3');
   if ccaUnderline in AAttr then
-    Result := Result + ';4';
+    AOut.Append(';4');
   if ccaBlink in AAttr then
-    Result := Result + ';5';
+    AOut.Append(';5');
   if ccaReverse in AAttr then
-    Result := Result + ';7';
+    AOut.Append(';7');
   if ccaStrike in AAttr then
-    Result := Result + ';9';
+    AOut.Append(';9');
   case AMode of
     acm256:
-      Result := Result + Format(';38;5;%d;48;5;%dm', [Index256(AFg), Index256(ABg)]);
+      AOut.Append(';38;5;').Append(Index256(AFg))
+          .Append(';48;5;').Append(Index256(ABg)).Append('m');
     acm16:
       begin
         I := Index16(AFg);
         if I < 8 then
-          Result := Result + Format(';%d', [30 + I])
+          AOut.Append(';').Append(30 + I)
         else
-          Result := Result + Format(';%d', [90 + I - 8]);
+          AOut.Append(';').Append(90 + I - 8);
         I := Index16(ABg);
         if I < 8 then
-          Result := Result + Format(';%dm', [40 + I])
+          AOut.Append(';').Append(40 + I).Append('m')
         else
-          Result := Result + Format(';%dm', [100 + I - 8]);
+          AOut.Append(';').Append(100 + I - 8).Append('m');
       end;
   else
-    Result := Result + Format(';38;2;%d;%d;%d;48;2;%d;%d;%dm',
-      [F.R, F.G, F.B, B.R, B.G, B.B]);
+    AOut.Append(';38;2;').Append(Integer(F.R)).Append(';').Append(Integer(F.G))
+        .Append(';').Append(Integer(F.B))
+        .Append(';48;2;').Append(Integer(B.R)).Append(';').Append(Integer(B.G))
+        .Append(';').Append(Integer(B.B)).Append('m');
+  end;
+end;
+
+function AnsiSgrFor(AFg, ABg: TAlphaColor; AAttr: TCharCellAttributes;
+  AMode: TAnsiColorMode): string;
+var
+  SB: TStringBuilder;
+begin
+  SB := TStringBuilder.Create(48);
+  try
+    AppendAnsiSgr(SB, AFg, ABg, AAttr, AMode);
+    Result := SB.ToString;
+  finally
+    SB.Free;
   end;
 end;
 
@@ -251,6 +271,13 @@ constructor TAnsiFrameWriter.Create;
 begin
   inherited Create;
   FPrevValid := False;
+  FOut := TStringBuilder.Create(4096);
+end;
+
+destructor TAnsiFrameWriter.Destroy;
+begin
+  FOut.Free;
+  inherited Destroy;
 end;
 
 procedure TAnsiFrameWriter.Invalidate;
@@ -286,7 +313,6 @@ end;
 function TAnsiFrameWriter.Render(const AGrid: TTerminalGrid): TBytes;
 var
   Rows, Cols, Y, X, RunEnd, K, GapEnd: Integer;
-  Out_: TStringBuilder;
   CurFg, CurBg: TAlphaColor;
   CurAttr: TCharCellAttributes;
   HaveSgr: Boolean;
@@ -295,7 +321,6 @@ var
   CaretX, CaretY: Integer;
   HasCaret: Boolean;
   Tail: string;
-  Changed: TArray<Boolean>;
   Attr: TCharCellAttributes;
   Ch: Char;
 begin
@@ -309,134 +334,131 @@ begin
     FCols := Cols;
     FPrevValid := False;
   end;
-  Out_ := TStringBuilder.Create(4096);
-  try
-    HaveSgr := False;
-    CurFg := 0;
-    CurBg := 0;
-    CurAttr := [];
-    CursorX := -1;
-    CursorY := -1;
-    HasCaret := False;
-    CaretX := -1;
-    CaretY := -1;
-    SetLength(Changed, Cols);
-    SetLength(FPrev, Rows);
-    for Y := 0 to Rows - 1 do
+  FOut.Clear;
+  HaveSgr := False;
+  CurFg := 0;
+  CurBg := 0;
+  CurAttr := [];
+  CursorX := -1;
+  CursorY := -1;
+  HasCaret := False;
+  CaretX := -1;
+  CaretY := -1;
+  if Length(FChanged) <> Cols then
+    SetLength(FChanged, Cols);
+  SetLength(FPrev, Rows);
+  for Y := 0 to Rows - 1 do
+  begin
+    if Length(AGrid[Y]) <> Cols then
+      Continue;
+    if Length(FPrev[Y]) <> Cols then
+      SetLength(FPrev[Y], Cols);
+    // Changed cells of the row and caret position in one pass; a wide
+    // character is rewritten whole.
+    RunEnd := 0;
+    for X := 0 to Cols - 1 do
     begin
-      if Length(AGrid[Y]) <> Cols then
-        Continue;
-      if Length(FPrev[Y]) <> Cols then
-        SetLength(FPrev[Y], Cols);
-      // Changed cells of the row and caret position in one pass; a wide
-      // character is rewritten whole.
-      RunEnd := 0;
-      for X := 0 to Cols - 1 do
+      if not HasCaret and (ccaInsertCaret in AGrid[Y][X].Attributes) then
       begin
-        if not HasCaret and (ccaInsertCaret in AGrid[Y][X].Attributes) then
-        begin
-          HasCaret := True;
-          CaretX := X;
-          CaretY := Y;
-        end;
-        Changed[X] := CellChanged(AGrid, Y, X);
-        if Changed[X] then
-          Inc(RunEnd);
+        HasCaret := True;
+        CaretX := X;
+        CaretY := Y;
       end;
-      if RunEnd = 0 then
-        Continue;
-      for X := 0 to Cols - 1 do
-        if Changed[X] then
-        begin
-          if (ccaWide in AGrid[Y][X].Attributes) and (X < Cols - 1) then
-            Changed[X + 1] := True;
-          if (ccaWideTail in AGrid[Y][X].Attributes) and (X > 0) then
-            Changed[X - 1] := True;
-        end;
-      X := 0;
-      while X < Cols do
+      FChanged[X] := CellChanged(AGrid, Y, X);
+      if FChanged[X] then
+        Inc(RunEnd);
+    end;
+    if RunEnd = 0 then
+      Continue;
+    for X := 0 to Cols - 1 do
+      if FChanged[X] then
       begin
-        if not Changed[X] then
+        if (ccaWide in AGrid[Y][X].Attributes) and (X < Cols - 1) then
+          FChanged[X + 1] := True;
+        if (ccaWideTail in AGrid[Y][X].Attributes) and (X > 0) then
+          FChanged[X - 1] := True;
+      end;
+    X := 0;
+    while X < Cols do
+    begin
+      if not FChanged[X] then
+      begin
+        Inc(X);
+        Continue;
+      end;
+      // A run of changes; a gap of up to three unchanged cells is cheaper
+      // to rewrite than to jump over.
+      RunEnd := X;
+      while RunEnd < Cols do
+      begin
+        if FChanged[RunEnd] then
         begin
-          Inc(X);
+          Inc(RunEnd);
           Continue;
         end;
-        // A run of changes; a gap of up to three unchanged cells is cheaper
-        // to rewrite than to jump over.
-        RunEnd := X;
-        while RunEnd < Cols do
-        begin
-          if Changed[RunEnd] then
-          begin
-            Inc(RunEnd);
-            Continue;
-          end;
-          GapEnd := RunEnd;
-          while (GapEnd < Cols) and not Changed[GapEnd] and (GapEnd - RunEnd < 4) do
-            Inc(GapEnd);
-          if (GapEnd < Cols) and Changed[GapEnd] and (GapEnd - RunEnd <= 3) then
-            RunEnd := GapEnd
-          else
-            Break;
-        end;
-        if (CursorY <> Y) or (CursorX <> X) then
-          Out_.Append(#27'[').Append(Y + 1).Append(';').Append(X + 1).Append('H');
-        K := X;
-        while K < RunEnd do
-        begin
-          Cell := AGrid[Y][K];
-          if ccaWideTail in Cell.Attributes then
-          begin
-            // The first half drew both cells.
-            Inc(K);
-            Continue;
-          end;
-          Attr := Cell.Attributes * [ccaBold, ccaItalic, ccaUnderline, ccaBlink,
-            ccaReverse, ccaStrike];
-          if not HaveSgr or (Cell.FgColor <> CurFg) or (Cell.BgColor <> CurBg) or
-             (Attr <> CurAttr) then
-          begin
-            Out_.Append(AnsiSgrFor(Cell.FgColor, Cell.BgColor, Attr, FColorMode));
-            CurFg := Cell.FgColor;
-            CurBg := Cell.BgColor;
-            CurAttr := Attr;
-            HaveSgr := True;
-          end;
-          Ch := Cell.CharValue;
-          if (Ch < ' ') or (Ch = #127) then
-            Ch := ' ';
-          Out_.Append(Ch);
-          Inc(K);
-        end;
-        CursorY := Y;
-        CursorX := RunEnd;
-        X := RunEnd;
+        GapEnd := RunEnd;
+        while (GapEnd < Cols) and not FChanged[GapEnd] and (GapEnd - RunEnd < 4) do
+          Inc(GapEnd);
+        if (GapEnd < Cols) and FChanged[GapEnd] and (GapEnd - RunEnd <= 3) then
+          RunEnd := GapEnd
+        else
+          Break;
       end;
-      if Cols > 0 then
-        Move(AGrid[Y][0], FPrev[Y][0], Cols * SizeOf(TCharCell));
+      if (CursorY <> Y) or (CursorX <> X) then
+        FOut.Append(#27'[').Append(Y + 1).Append(';').Append(X + 1).Append('H');
+      K := X;
+      while K < RunEnd do
+      begin
+        Cell := AGrid[Y][K];
+        if ccaWideTail in Cell.Attributes then
+        begin
+          // The first half drew both cells.
+          Inc(K);
+          Continue;
+        end;
+        Attr := Cell.Attributes * [ccaBold, ccaItalic, ccaUnderline, ccaBlink,
+          ccaReverse, ccaStrike];
+        if not HaveSgr or (Cell.FgColor <> CurFg) or (Cell.BgColor <> CurBg) or
+           (Attr <> CurAttr) then
+        begin
+          AppendAnsiSgr(FOut, Cell.FgColor, Cell.BgColor, Attr, FColorMode);
+          CurFg := Cell.FgColor;
+          CurBg := Cell.BgColor;
+          CurAttr := Attr;
+          HaveSgr := True;
+        end;
+        Ch := Cell.CharValue;
+        if (Ch < ' ') or (Ch = #127) then
+          Ch := ' ';
+        FOut.Append(Ch);
+        Inc(K);
+      end;
+      CursorY := Y;
+      CursorX := RunEnd;
+      X := RunEnd;
     end;
-    Tail := '';
-    if HasCaret then
-    begin
-      if (Out_.Length > 0) or not FCursorShown or (CaretX <> FCursorX) or
-         (CaretY <> FCursorY) then
-        Tail := Format(#27'[%d;%dH'#27'[6 q'#27'[?25h', [CaretY + 1, CaretX + 1]);
-    end
-    else if FCursorShown then
-      Tail := #27'[?25l';
-    FCursorShown := HasCaret;
-    FCursorX := CaretX;
-    FCursorY := CaretY;
-    if (Out_.Length = 0) and (Tail = '') then
-      Result := nil
-    else if Out_.Length = 0 then
-      Result := TEncoding.UTF8.GetBytes(Tail)
-    else
-      Result := TEncoding.UTF8.GetBytes(
-        #27'[?2026h'#27'[?25l' + Out_.ToString + Tail + #27'[?2026l');
-  finally
-    Out_.Free;
+    if Cols > 0 then
+      Move(AGrid[Y][0], FPrev[Y][0], Cols * SizeOf(TCharCell));
   end;
+  Tail := '';
+  if HasCaret then
+  begin
+    if (FOut.Length > 0) or not FCursorShown or (CaretX <> FCursorX) or
+       (CaretY <> FCursorY) then
+      Tail := Format(#27'[%d;%dH'#27'[6 q'#27'[?25h', [CaretY + 1, CaretX + 1]);
+  end
+  else if FCursorShown then
+    Tail := #27'[?25l';
+  FCursorShown := HasCaret;
+  FCursorX := CaretX;
+  FCursorY := CaretY;
+  if (FOut.Length = 0) and (Tail = '') then
+    Result := nil
+  else if FOut.Length = 0 then
+    Result := TEncoding.UTF8.GetBytes(Tail)
+  else
+    Result := TEncoding.UTF8.GetBytes(
+      #27'[?2026h'#27'[?25l' + FOut.ToString + Tail + #27'[?2026l');
   FPrevValid := True;
 end;
 

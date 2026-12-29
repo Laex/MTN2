@@ -6,8 +6,8 @@ unit uFileVfsScanner;
 interface
 
 uses
-  System.SysUtils, System.Classes, System.IOUtils,
-  uVfsTypes, uVfsUtils;
+  System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
+  uVfsTypes, uVfsUtils, uPlatformFileOps;
 
 type
   /// <summary>Scanner for local disk filesystem directory structures.</summary>
@@ -20,43 +20,35 @@ implementation
 
 class function TFileVfsScanner.ScanDirectory(const APath: string; out AEntries: TArray<TVfsEntry>): Boolean;
 var
-  LFiles, LDirs: TArray<string>;
-  LItem: string;
-  LCount: Integer;
+  List: TList<TVfsEntry>;
+  Denied, Cancelled: Boolean;
+  I: Integer;
+  E: TVfsEntry;
+  Prefix: string;
 begin
   SetLength(AEntries, 0);
   if not TDirectory.Exists(APath) then
     Exit(False);
 
+  List := TList<TVfsEntry>.Create;
   try
-    LDirs := TDirectory.GetDirectories(APath);
-    LFiles := TDirectory.GetFiles(APath);
-
-    SetLength(AEntries, Length(LDirs) + Length(LFiles));
-    LCount := 0;
-
-    for LItem in LDirs do
+    if not PlatformCollectDirectoryEntries(APath, List, nil, Denied, Cancelled) then
+      Exit(False);
+    Prefix := IncludeTrailingPathDelimiter(APath);
+    SetLength(AEntries, List.Count);
+    for I := 0 to List.Count - 1 do
     begin
-      AEntries[LCount].Name := ExtractFileName(LItem);
-      AEntries[LCount].TargetURI := PathToFileUri(LItem);
-      AEntries[LCount].IsDirectory := True;
-      AEntries[LCount].Size := 0;
-      Inc(LCount);
+      E := List[I];
+      E.TargetURI := PathToFileUri(Prefix + E.Name);
+      if E.IsDirectory then
+        E.Size := 0;
+      AEntries[I] := E;
     end;
-
-    for LItem in LFiles do
-    begin
-      AEntries[LCount].Name := ExtractFileName(LItem);
-      AEntries[LCount].TargetURI := PathToFileUri(LItem);
-      AEntries[LCount].IsDirectory := False;
-      AEntries[LCount].Size := TFile.GetSize(LItem);
-      Inc(LCount);
-    end;
-
     Result := True;
   except
     Result := False;
   end;
+  List.Free;
 end;
 
 end.

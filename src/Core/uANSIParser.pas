@@ -26,6 +26,10 @@ type
   /// the final byte (G d E F @ P L M S T r) and its first two parameters (0 when
   /// absent); 'R' stands for ESC M (reverse index).</summary>
   TAnsiEditEvent = reference to procedure(ACmd: Char; AP1, AP2: Integer);
+  /// <summary>Contiguous printable ASCII run [AStart..AStart+ALen-1] (1-based)
+  /// sharing identical color and attributes.</summary>
+  TAnsiTextRunEvent = reference to procedure(const AText: string; AStart, ALen: Integer;
+    AFg, ABg: TAlphaColor; AAttrs: TCharCellAttributes);
 
   TANSIParser = class(TInterfacedObject, IANSIParser)
   private
@@ -47,6 +51,7 @@ type
     FDefaultBg: TAlphaColor;
     FOnEraseChars: TProc<Integer>;
     FOnEdit: TAnsiEditEvent;
+    FOnTextRun: TAnsiTextRunEvent;
     FLastChar: Char;
     procedure ResetState;
     procedure FlushCsiParam;
@@ -67,6 +72,7 @@ type
     /// <summary>ECH (CSI n X): blank n cells at the cursor without moving it.</summary>
     property OnEraseChars: TProc<Integer> read FOnEraseChars write FOnEraseChars;
     property OnEdit: TAnsiEditEvent read FOnEdit write FOnEdit;
+    property OnTextRun: TAnsiTextRunEvent read FOnTextRun write FOnTextRun;
     property CurrentFg: TAlphaColor read FCurrentFg write FCurrentFg;
     property CurrentBg: TAlphaColor read FCurrentBg write FCurrentBg;
     property CurrentAttrs: TCharCellAttributes read FCurrentAttrs write FCurrentAttrs;
@@ -269,7 +275,7 @@ procedure TANSIParser.ParseText(const AText: string;
   AOnCursorPos: TProc<Integer, Integer>; AOnCursorMove: TProc<Char, Integer>;
   AOnCursorSaveRestore: TProc<Boolean>; AOnSetMode: TProc<Integer, Boolean>);
 var
-  I, Len, ElMode, EdMode, Row, Col, N, J: Integer;
+  I, Len, ElMode, EdMode, Row, Col, N, J, RunStart: Integer;
   C: Char;
   FinalCmd: Char;
   IsPrivate: Boolean;
@@ -449,6 +455,16 @@ begin
 
       psText:
         begin
+          if (C >= #32) and (C < #127) and Assigned(FOnTextRun) then
+          begin
+            RunStart := I;
+            Inc(I);
+            while (I <= Len) and (AText[I] >= #32) and (AText[I] < #127) do
+              Inc(I);
+            FLastChar := AText[I - 1];
+            FOnTextRun(AText, RunStart, I - RunStart, FCurrentFg, FCurrentBg, FCurrentAttrs);
+            Continue;
+          end;
           case C of
             #27: FState := psEscape;
             #10: if Assigned(AOnNewline) then AOnNewline();

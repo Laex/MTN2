@@ -207,6 +207,13 @@ type
     FClicks: TMouseClickCounter; // double = word, triple = line
     FWordWrap: Boolean;
     FShowMarks: Boolean;
+    // Prefix sums of wrapped screen rows per logical line (length = LineCount + 1)
+    // for O(1) total row count and O(log N) display-row mapping in FViewOnly mode.
+    FWrapPrefix: TArray<Integer>;
+    FWrapCacheW: Integer;
+    FWrapCacheGen: Cardinal;
+    FWrapCacheLines: Integer;
+    FWrapCacheStreaming: Boolean;
     /// <summary>Follow mode (viewer only): the cursor stays on the last line
     /// of a file that grows; FFollowLines is the line count it last saw.</summary>
     FFollow: Boolean;
@@ -217,6 +224,7 @@ type
     FOnContentChanged: TNotifyEvent;
     FDialogs: TEditorDialogController;
     FKeymapHost: TEditorKeymapHost;
+    procedure EnsureWrapPrefix(ATextW: Integer);
     procedure BindKeymapHost;
     procedure SaveDoc;
     function FindNeedleEmpty: Boolean;
@@ -1145,6 +1153,13 @@ begin
     FMdLineCacheOrder.Clear;
     FMdImageUriCache.Clear;
     FMdImageSizeCache.Clear;
+    FWrapCacheW := 0;
+    FWrapCacheLines := 0;
+  end
+  else if not FDoc.Streaming then
+  begin
+    FWrapCacheW := 0;
+    FWrapCacheLines := 0;
   end;
   // Auto Hex for binary payloads. F3 stays view-only; F4 keeps hex editable.
   if FDoc.Ready and FDoc.Binary then
@@ -1602,33 +1617,112 @@ begin
   Result := TEditorHexFormatter.HexRowCount(FDoc.ByteCount, TextWidth);
 end;
 
-function TEditorWindow.GetWrappedRowCount(ATextW: Integer): Integer;
+procedure TEditorWindow.EnsureWrapPrefix(ATextW: Integer);
+var
+  LineCount, StartIdx, I, Accum: Integer;
 begin
-  Result := CountWrappedRows(FDoc.LineCount, ATextW,
-    function(AIndex: Integer): string
-    begin
-      Result := FDoc.GetLine(AIndex);
-    end);
+  LineCount := FDoc.LineCount;
+  if (ATextW <= 0) or (LineCount <= 0) then
+  begin
+    SetLength(FWrapPrefix, 1);
+    FWrapPrefix[0] := 0;
+    FWrapCacheW := ATextW;
+    FWrapCacheGen := FDoc.ContentGen;
+    FWrapCacheLines := 0;
+    FWrapCacheStreaming := FDoc.Streaming;
+    Exit;
+  end;
+  if (FWrapCacheW = ATextW) and (FWrapCacheGen = FDoc.ContentGen) and
+     (FWrapCacheStreaming = FDoc.Streaming) and (Length(FWrapPrefix) = LineCount + 1) and
+     (FWrapCacheLines = LineCount) then
+    Exit;
+  // Incremental extension when a streaming file grows or finishes indexing.
+  if (FWrapCacheW = ATextW) and (FWrapCacheGen = FDoc.ContentGen) and
+     (FWrapCacheStreaming = FDoc.Streaming) and (FWrapCacheLines > 0) and
+     (FWrapCacheLines < LineCount) and (Length(FWrapPrefix) >= FWrapCacheLines + 1) then
+  begin
+    StartIdx := FWrapCacheLines;
+    SetLength(FWrapPrefix, LineCount + 1);
+    Accum := FWrapPrefix[StartIdx];
+  end
+  else
+  begin
+    StartIdx := 0;
+    SetLength(FWrapPrefix, LineCount + 1);
+    FWrapPrefix[0] := 0;
+    Accum := 0;
+  end;
+  for I := StartIdx to LineCount - 1 do
+  begin
+    Inc(Accum, WrappedLineRows(FDoc.GetLine(I), ATextW));
+    FWrapPrefix[I + 1] := Accum;
+  end;
+  FWrapCacheW := ATextW;
+  FWrapCacheGen := FDoc.ContentGen;
+  FWrapCacheLines := LineCount;
+  FWrapCacheStreaming := FDoc.Streaming;
+end;
+
+function TEditorWindow.GetWrappedRowCount(ATextW: Integer): Integer;
+var
+  LineCount: Integer;
+begin
+  LineCount := FDoc.LineCount;
+  if (ATextW <= 0) or (LineCount <= 0) then
+    Exit(0);
+  EnsureWrapPrefix(ATextW);
+  Result := FWrapPrefix[LineCount];
 end;
 
 function TEditorWindow.MapDisplayRowToLine(ADisplayRow, ATextW: Integer; out ALineIdx, ACharOffset: Integer): Boolean;
+var
+  LineCount, Lo, Hi, Mid: Integer;
+  Line: string;
 begin
-  Result := MapWrappedDisplayToLine(FDoc.LineCount, ADisplayRow, ATextW,
-    function(AIndex: Integer): string
-    begin
-      Result := FDoc.GetLine(AIndex);
-    end, ALineIdx, ACharOffset);
+  Result := False;
+  ALineIdx := -1;
+  ACharOffset := 0;
+  LineCount := FDoc.LineCount;
+  if (ATextW <= 0) or (ADisplayRow < 0) or (LineCount <= 0) then
+    Exit;
+  EnsureWrapPrefix(ATextW);
+  if ADisplayRow >= FWrapPrefix[LineCount] then
+    Exit;
+  // Binary search for largest Lo where FWrapPrefix[Lo] <= ADisplayRow.
+  Lo := 0;
+  Hi := LineCount - 1;
+  while Lo < Hi do
+  begin
+    Mid := (Lo + Hi + 1) div 2;
+    if FWrapPrefix[Mid] <= ADisplayRow then
+      Lo := Mid
+    else
+      Hi := Mid - 1;
+  end;
+  ALineIdx := Lo;
+  Line := FDoc.GetLine(ALineIdx);
+  ACharOffset := WrappedChunkStart(Line, ADisplayRow - FWrapPrefix[ALineIdx], ATextW);
+  Result := True;
 end;
 
 function TEditorWindow.MapLineToDisplayRow(ALineIdx, ACharOffset, ATextW: Integer): Integer;
+var
+  LineCount: Integer;
 begin
   if not FDoc.Ready then
     Exit(0);
-  Result := MapWrappedLineToDisplay(FDoc.LineCount, ALineIdx, ACharOffset, ATextW,
-    function(AIndex: Integer): string
-    begin
-      Result := FDoc.GetLine(AIndex);
-    end);
+  LineCount := FDoc.LineCount;
+  if (ATextW <= 0) or (LineCount <= 0) then
+    Exit(0);
+  EnsureWrapPrefix(ATextW);
+  if ALineIdx <= 0 then
+    Result := 0
+  else if ALineIdx >= LineCount then
+    Exit(FWrapPrefix[LineCount])
+  else
+    Result := FWrapPrefix[ALineIdx];
+  if (ALineIdx >= 0) and (ALineIdx < LineCount) then
+    Inc(Result, WrappedChunkOf(FDoc.GetLine(ALineIdx), ACharOffset, ATextW));
 end;
 
 function TEditorWindow.MarkdownLineScreenRows(ALineIdx, ATextW, ARemainRows: Integer): Integer;

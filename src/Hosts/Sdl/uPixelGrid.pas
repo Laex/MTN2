@@ -31,6 +31,7 @@ type
     FDirty: TRect;
     FBlinkOn: Boolean;
     FBlinkWas: Boolean;
+    FHasBlinkCells: Boolean;
     FForceAll: Boolean;
     procedure Reallocate(ACols, ARows: Integer);
     procedure MarkDirty(const ARect: TRect);
@@ -42,6 +43,8 @@ type
       AColor: Cardinal);
     procedure PaintCell(const AGrid: TTerminalGrid; AX, AY: Integer);
     function IconSpan(const AGrid: TTerminalGrid; AX, AY: Integer): Integer;
+    function IconSpanData(const AGrid: TTerminalGrid; AX, AY: Integer;
+      out AIconW, AIconH: Integer; out AIconPixels: TBytes): Integer;
     function CellUnitDiffers(const AGrid: TTerminalGrid; AX, AY: Integer): Boolean;
     function GetPixels: PByte;
   public
@@ -76,6 +79,7 @@ type
     property CellHeight: Integer read FCellH;
     property Cols: Integer read FCols;
     property Rows: Integer read FRows;
+    property HasBlinkCells: Boolean read FHasBlinkCells;
   end;
 
 implementation
@@ -186,77 +190,106 @@ end;
 
 procedure TPixelGridRenderer.FillRect(const ARect: TRect; AColor: Cardinal);
 var
-  Y, X: Integer;
+  Y, X, Span, RowBytes: Integer;
   R: TRect;
+  FirstRow, DstRow: PCardinal;
 begin
   R := TRect.Intersect(ARect, TRect.Create(0, 0, FWidth, FHeight));
-  for Y := R.Top to R.Bottom - 1 do
-    for X := R.Left to R.Right - 1 do
-      FPixels[Y * FWidth + X] := AColor;
+  Span := R.Right - R.Left;
+  if (Span <= 0) or (R.Bottom <= R.Top) then
+    Exit;
+  FirstRow := @FPixels[R.Top * FWidth + R.Left];
+  DstRow := FirstRow;
+  for X := 0 to Span - 1 do
+  begin
+    DstRow^ := AColor;
+    Inc(DstRow);
+  end;
+  RowBytes := Span * SizeOf(Cardinal);
+  for Y := R.Top + 1 to R.Bottom - 1 do
+    Move(FirstRow^, FPixels[Y * FWidth + R.Left], RowBytes);
 end;
 
 // Mixes the color over what is there: APercent of AColor, the rest of the pixel that is there.
 procedure TPixelGridRenderer.BlendRect(const ARect: TRect; AColor: Cardinal;
   APercent: Integer);
 var
-  Y, X, Idx: Integer;
+  Y, X: Integer;
   R: TRect;
-  Old: Cardinal;
-
-  function Mix(AOld, ANew: Cardinal; AShift: Integer): Cardinal;
-  begin
-    Result := (((AOld shr AShift) and $FF) * Cardinal(100 - APercent) +
-      ((ANew shr AShift) and $FF) * Cardinal(APercent)) div 100;
-  end;
-
+  Old, W, InvW, Nr, Ng, Nb, Or_, Og, Ob: Cardinal;
+  P: PCardinal;
 begin
   R := TRect.Intersect(ARect, TRect.Create(0, 0, FWidth, FHeight));
+  if (R.Right <= R.Left) or (R.Bottom <= R.Top) then
+    Exit;
+  W := Cardinal(APercent);
+  InvW := Cardinal(100 - APercent);
+  Nr := ((AColor shr 16) and $FF) * W;
+  Ng := ((AColor shr 8) and $FF) * W;
+  Nb := (AColor and $FF) * W;
   for Y := R.Top to R.Bottom - 1 do
+  begin
+    P := @FPixels[Y * FWidth + R.Left];
     for X := R.Left to R.Right - 1 do
     begin
-      Idx := Y * FWidth + X;
-      Old := FPixels[Idx];
-      FPixels[Idx] := $FF000000 or (Mix(Old, AColor, 16) shl 16) or
-        (Mix(Old, AColor, 8) shl 8) or Mix(Old, AColor, 0);
+      Old := P^;
+      Or_ := (((Old shr 16) and $FF) * InvW + Nr) div 100;
+      Og := (((Old shr 8) and $FF) * InvW + Ng) div 100;
+      Ob := ((Old and $FF) * InvW + Nb) div 100;
+      P^ := $FF000000 or (Or_ shl 16) or (Og shl 8) or Ob;
+      Inc(P);
     end;
+  end;
 end;
 
 procedure TPixelGridRenderer.DrawGlyph(const AGlyph: TGlyphBitmap; AOriginX,
   AOriginY: Integer; const AClip: TRect; AColor: Cardinal);
 var
-  GX, GY, PX, PY, Idx: Integer;
-  A, Inv: Cardinal;
-  Old: Cardinal;
-  Fr, Fg, Fb: Cardinal;
+  GX, GY, GX0, GX1, GY0, GY1, GW: Integer;
+  A, Inv, Old, Fr, Fg, Fb, Tr, Tg, Tb: Cardinal;
+  AlphaRow: PByte;
+  DstRow: PCardinal;
 begin
+  GW := AGlyph.Width;
+  if (GW <= 0) or (AGlyph.Height <= 0) then
+    Exit;
+  GY0 := Max(0, AClip.Top - AOriginY);
+  GY1 := Min(AGlyph.Height, AClip.Bottom - AOriginY) - 1;
+  GX0 := Max(0, AClip.Left - AOriginX);
+  GX1 := Min(GW, AClip.Right - AOriginX) - 1;
+  if (GY0 > GY1) or (GX0 > GX1) then
+    Exit;
+
   Fr := (AColor shr 16) and $FF;
   Fg := (AColor shr 8) and $FF;
   Fb := AColor and $FF;
-  for GY := 0 to AGlyph.Height - 1 do
+  for GY := GY0 to GY1 do
   begin
-    PY := AOriginY + GY;
-    if (PY < AClip.Top) or (PY >= AClip.Bottom) then
-      Continue;
-    for GX := 0 to AGlyph.Width - 1 do
+    AlphaRow := @AGlyph.Alpha[GY * GW + GX0];
+    DstRow := @FPixels[(AOriginY + GY) * FWidth + AOriginX + GX0];
+    for GX := GX0 to GX1 do
     begin
-      PX := AOriginX + GX;
-      if (PX < AClip.Left) or (PX >= AClip.Right) then
-        Continue;
-      A := AGlyph.Alpha[GY * AGlyph.Width + GX];
-      if A = 0 then
-        Continue;
-      Idx := PY * FWidth + PX;
-      if A = 255 then
+      A := AlphaRow^;
+      if A <> 0 then
       begin
-        FPixels[Idx] := AColor;
-        Continue;
+        if A = 255 then
+          DstRow^ := AColor
+        else
+        begin
+          Inv := 255 - A;
+          Old := DstRow^;
+          // Exact division by 255 for 0 <= T <= 65025 without integer division.
+          Tr := ((Old shr 16) and $FF) * Inv + Fr * A + 128;
+          Tg := ((Old shr 8) and $FF) * Inv + Fg * A + 128;
+          Tb := (Old and $FF) * Inv + Fb * A + 128;
+          DstRow^ := $FF000000 or
+            (((Tr + (Tr shr 8)) shr 8) shl 16) or
+            (((Tg + (Tg shr 8)) shr 8) shl 8) or
+            ((Tb + (Tb shr 8)) shr 8);
+        end;
       end;
-      Inv := 255 - A;
-      Old := FPixels[Idx];
-      FPixels[Idx] := $FF000000 or
-        ((((Old shr 16) and $FF) * Inv + Fr * A + 127) div 255) shl 16 or
-        ((((Old shr 8) and $FF) * Inv + Fg * A + 127) div 255) shl 8 or
-        (((Old and $FF) * Inv + Fb * A + 127) div 255);
+      Inc(AlphaRow);
+      Inc(DstRow);
     end;
   end;
 end;
@@ -282,17 +315,19 @@ end;
 
 // How many cells the icon of a cell covers: 0 when the cell has no icon that
 // can be drawn, 2 when the blank cell to its right is its filler.
-function TPixelGridRenderer.IconSpan(const AGrid: TTerminalGrid; AX, AY: Integer): Integer;
+function TPixelGridRenderer.IconSpanData(const AGrid: TTerminalGrid; AX, AY: Integer;
+  out AIconW, AIconH: Integer; out AIconPixels: TBytes): Integer;
 var
   Cell, Next: TCharCell;
-  W, H: Integer;
-  Pixels: TBytes;
 begin
   Result := 0;
+  AIconW := 0;
+  AIconH := 0;
+  AIconPixels := nil;
   Cell := AGrid[AY][AX];
   if not Assigned(FIcons) or (Cell.IconId <= 0) or (ccaWide in Cell.Attributes) then
     Exit;
-  if not FIcons(Cell.IconId, W, H, Pixels) then
+  if not FIcons(Cell.IconId, AIconW, AIconH, AIconPixels) then
     Exit;
   Result := 1;
   if AX + 1 < FCols then
@@ -302,6 +337,14 @@ begin
        (Next.Attributes = []) then
       Result := 2;
   end;
+end;
+
+function TPixelGridRenderer.IconSpan(const AGrid: TTerminalGrid; AX, AY: Integer): Integer;
+var
+  W, H: Integer;
+  Pixels: TBytes;
+begin
+  Result := IconSpanData(AGrid, AX, AY, W, H, Pixels);
 end;
 
 procedure TPixelGridRenderer.PaintCell(const AGrid: TTerminalGrid; AX, AY: Integer);
@@ -319,7 +362,7 @@ begin
   Cells := 1;
   if (ccaWide in Cell.Attributes) and (AX + 1 < FCols) then
     Cells := 2;
-  Span := IconSpan(AGrid, AX, AY);
+  Span := IconSpanData(AGrid, AX, AY, IconW, IconH, IconPixels);
   if Span > 0 then
     Cells := Span;
   PX := AX * FCellW;
@@ -336,7 +379,7 @@ begin
   if (ccaBlink in Cell.Attributes) and not FBlinkOn then
     Fg := Bg;
   FillRect(Cl, Bg);
-  if (Span > 0) and FIcons(Cell.IconId, IconW, IconH, IconPixels) then
+  if Span > 0 then
   begin
     // As large as the row allows and centered in the cells it covers.
     Side := Min(W - 1, FCellH - 2);
@@ -431,12 +474,15 @@ begin
     MarkDirty(TRect.Create(0, 0, FWidth, FHeight));
   end;
   Result := Full;
+  FHasBlinkCells := False;
   for Y := 0 to Rows - 1 do
   begin
     if Full then
     begin
       for X := 0 to Cols - 1 do
       begin
+        if ccaBlink in AGrid[Y][X].Attributes then
+          FHasBlinkCells := True;
         if (X > 0) and (AGrid[Y][X - 1].IconId > 0) and (IconSpan(AGrid, X - 1, Y) = 2) then
           Continue;
         if not (ccaWideTail in AGrid[Y][X].Attributes) or (X = 0) then
@@ -449,6 +495,8 @@ begin
       RowDirty := False;
       for X := 0 to Cols - 1 do
       begin
+        if ccaBlink in AGrid[Y][X].Attributes then
+          FHasBlinkCells := True;
         if not CellUnitDiffers(AGrid, X, Y) then
           Continue;
         RowDirty := True;

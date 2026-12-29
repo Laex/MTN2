@@ -432,6 +432,10 @@ var
   Selected, HasDecorations: Boolean;
   SelKeys: TArray<string>;
   Mode: TPanelColumnMode;
+  ResolvedMode: TPanelColumnMode;
+  ResolvedCustom: TCustomColumnsConfig;
+  CustomDefs: TCustomColumnDefs;
+  HaveCustomDefs: Boolean;
   Gaps: TArray<Integer>;
   GapOff, MarkWidth: Integer;
   Mark: TSourceMark;
@@ -626,6 +630,18 @@ begin
 
   if GColumnSeparators then
     Gaps := ColumnGapOffsets(Mode, ACustom, ABounds.Width, Scheme);
+  HaveCustomDefs := False;
+  if MetaW > 0 then
+  begin
+    ResolvedMode := Mode;
+    ResolvedCustom := ACustom;
+    ResolveSchemeColumnMode(ResolvedMode, ResolvedCustom, Scheme);
+    if ResolvedMode = pcmCustom then
+    begin
+      CustomDefs := BuildCustomColumnDefs(ResolvedCustom, Scheme, MetaW);
+      HaveCustomDefs := True;
+    end;
+  end;
   for Y := 0 to ViewH - 1 do
   begin
     Idx := ATab.ScrollOffset + Y;
@@ -653,7 +669,8 @@ begin
     end;
     if MetaW > 0 then
     begin
-      MetaPart := FormatPanelRowMeta(Mode, ACustom, Row, MetaW, Scheme, ATab.CurrentURI);
+      MetaPart := FormatPanelRowMetaPrepared(Mode, ACustom, Row, MetaW, Scheme,
+        ATab.CurrentURI, CustomDefs, HaveCustomDefs);
       PutGridText(ABuffer, ABounds.Left + IconRes + NameW + 1, ABounds.Top + Y,
         MetaPart, Fg, Bg);
       if GColumnSeparators then

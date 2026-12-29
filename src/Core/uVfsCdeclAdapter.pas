@@ -18,7 +18,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, System.Math,
-  uVfsTypes, uTextEncoding, uPluginHostAbi;
+  System.Threading, uVfsTypes, uTextEncoding, uPluginHostAbi;
 
 const
   /// <summary>Single-shot buffer size for ListDirectory/ReadText/ReadBytes.
@@ -218,6 +218,28 @@ begin
   end;
 end;
 
+threadvar
+  GCdeclVfsBuf: TBytes;
+
+function AcquireCdeclBuf: TBytes;
+begin
+  if Length(GCdeclVfsBuf) < cCdeclVfsBufferSize then
+    SetLength(GCdeclVfsBuf, cCdeclVfsBufferSize);
+  Result := GCdeclVfsBuf;
+end;
+
+procedure RunCdeclWorker(const AProc: TProc);
+begin
+  TTask.Run(
+    procedure
+    begin
+      try
+        AProc();
+      except
+      end;
+    end);
+end;
+
 constructor TCdeclVfsBackend.Create(const ACallbacks: TVfsCallbacksCdecl; AUserData: Pointer);
 begin
   inherited Create;
@@ -253,7 +275,7 @@ begin
   OnDone := AOnDone;
   Callbacks := FCallbacks;
   UserData := FUserData;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Buf: TBytes;
@@ -269,7 +291,7 @@ begin
         Err := TVfsError.Make(vecNotSupported, 'Plugin has no ListDirectory callback', URI)
       else
       begin
-        SetLength(Buf, cCdeclVfsBufferSize);
+        Buf := AcquireCdeclBuf;
         Code := Callbacks.ListDirectory(PAnsiChar(UTF8String(URI)), UserData,
           PAnsiChar(Buf), Length(Buf), Negotiated);
         if Code = 0 then
@@ -292,7 +314,7 @@ begin
           if Assigned(OnDone) then
             OnDone(Items, Err);
         end);
-    end).Start;
+    end);
 end;
 
 procedure TCdeclVfsBackend.DeleteAsync(const AURI: string; AMode: TVfsDeleteMode;
@@ -310,7 +332,7 @@ begin
   OnDone := AOnDone;
   Callbacks := FCallbacks;
   UserData := FUserData;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Code: Int64;
@@ -334,7 +356,7 @@ begin
           if Assigned(OnDone) then
             OnDone(Ok, Err);
         end);
-    end).Start;
+    end);
 end;
 
 procedure TCdeclVfsBackend.CreateDirectoryAsync(const AURI: string;
@@ -349,7 +371,7 @@ begin
   OnDone := AOnDone;
   Callbacks := FCallbacks;
   UserData := FUserData;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Code: Int64;
@@ -373,7 +395,7 @@ begin
           if Assigned(OnDone) then
             OnDone(Ok, Err);
         end);
-    end).Start;
+    end);
 end;
 
 function TCdeclVfsBackend.CopyOnWorker(const AFromURI, AToURI: string;
@@ -403,7 +425,7 @@ begin
   Overwrite := AOverwrite;
   OnDone := AOnDone;
   Worker := Self;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Err: TVfsError;
@@ -415,7 +437,7 @@ begin
           if Assigned(OnDone) then
             OnDone(Err.Code = vecOk, Err);
         end);
-    end).Start;
+    end);
 end;
 
 procedure TCdeclVfsBackend.MoveAsync(const AFromURI, AToURI: string;
@@ -434,7 +456,7 @@ begin
   OnDone := AOnDone;
   Callbacks := FCallbacks;
   UserData := FUserData;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Code: Int64;
@@ -462,7 +484,7 @@ begin
           if Assigned(OnDone) then
             OnDone(Ok, Err);
         end);
-    end).Start;
+    end);
 end;
 
 procedure TCdeclVfsBackend.ReadTextAsync(const AURI: string; AMaxBytes: Int64;
@@ -479,7 +501,7 @@ begin
   OnDone := AOnDone;
   Callbacks := FCallbacks;
   UserData := FUserData;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Buf: TBytes;
@@ -494,7 +516,7 @@ begin
         Err := TVfsError.Make(vecNotSupported, 'Plugin has no ReadText callback', URI)
       else
       begin
-        SetLength(Buf, cCdeclVfsBufferSize);
+        Buf := AcquireCdeclBuf;
         Code := Callbacks.ReadText(PAnsiChar(UTF8String(URI)), MaxBytes, UserData,
           PAnsiChar(Buf), Length(Buf), Negotiated);
         if Code = 0 then
@@ -508,7 +530,7 @@ begin
           if Assigned(OnDone) then
             OnDone(Text, tfeUtf8, Err);
         end);
-    end).Start;
+    end);
 end;
 
 procedure TCdeclVfsBackend.ReadBytesAsync(const AURI: string; AMaxBytes: Int64;
@@ -525,7 +547,7 @@ begin
   OnDone := AOnDone;
   Callbacks := FCallbacks;
   UserData := FUserData;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Buf: TBytes;
@@ -540,7 +562,7 @@ begin
         Err := TVfsError.Make(vecNotSupported, 'Plugin has no ReadBytes callback', URI)
       else
       begin
-        SetLength(Buf, cCdeclVfsBufferSize);
+        Buf := AcquireCdeclBuf;
         Code := Callbacks.ReadBytes(PAnsiChar(UTF8String(URI)), MaxBytes, UserData,
           PByte(Buf), Length(Buf), Negotiated);
         if Code = 0 then
@@ -559,7 +581,7 @@ begin
           if Assigned(OnDone) then
             OnDone(Result, Err);
         end);
-    end).Start;
+    end);
 end;
 
 procedure TCdeclVfsBackend.WriteTextAsync(const AURI, AText: string;
@@ -575,7 +597,7 @@ begin
   OnDone := AOnDone;
   Callbacks := FCallbacks;
   UserData := FUserData;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Code: Int64;
@@ -600,7 +622,7 @@ begin
           if Assigned(OnDone) then
             OnDone(Ok, Err);
         end);
-    end).Start;
+    end);
 end;
 
 procedure TCdeclVfsBackend.ExistsAsync(const AURI: string; ACancel: IJobCancelToken;
@@ -615,7 +637,7 @@ begin
   OnDone := AOnDone;
   Callbacks := FCallbacks;
   UserData := FUserData;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Code: Int64;
@@ -643,7 +665,7 @@ begin
           if Assigned(OnDone) then
             OnDone(Exists, IsDir <> 0, Err);
         end);
-    end).Start;
+    end);
 end;
 
 procedure TCdeclVfsBackend.GetFreeSpaceAsync(const ARootURI: string;
@@ -658,7 +680,7 @@ begin
   OnDone := AOnDone;
   Callbacks := FCallbacks;
   UserData := FUserData;
-  TThread.CreateAnonymousThread(
+  RunCdeclWorker(
     procedure
     var
       Code, LFree, LTotal: Int64;
@@ -679,7 +701,7 @@ begin
           if Assigned(OnDone) then
             OnDone(LFree, LTotal, Err);
         end);
-    end).Start;
+    end);
 end;
 
 end.

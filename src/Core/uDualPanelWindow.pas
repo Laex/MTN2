@@ -5417,8 +5417,11 @@ end;
 procedure TDualPanelWindow.SelectionTotalsOf(ASide: TPanelSide; const ATab: TTab;
   out ABytes: Int64; out AFiles, AFolders: Integer);
 var
-  I: Integer;
+  I, Count: Integer;
   Same: Boolean;
+  M: IPanelModel;
+  SelKeys: TArray<string>;
+  Row: TPanelRow;
 begin
   Same := FSelTotals[ASide].Valid and
     (Length(FSelTotals[ASide].Source) = Length(ATab.SelectedURIs));
@@ -5431,7 +5434,36 @@ begin
       end;
   if not Same then
   begin
-    PanelSelectionTotals(ATab, RowsForSide(ASide), ABytes, AFiles, AFolders);
+    ABytes := 0;
+    AFiles := 0;
+    AFolders := 0;
+    if Length(ATab.SelectedURIs) > 0 then
+    begin
+      M := ModelForSide(ASide);
+      if Assigned(M) then
+      begin
+        SelKeys := TabSelectionKeys(ATab);
+        Count := M.ItemCount;
+        for I := 0 to Count - 1 do
+        begin
+          Row := M.GetRow(I);
+          if Row.IsParent or not SelectionKeysHas(SelKeys, Row.URI) then
+            Continue;
+          if Row.IsDirectory then
+          begin
+            Inc(AFolders);
+            if Row.Size > 0 then
+              Inc(ABytes, Row.Size);
+          end
+          else
+          begin
+            Inc(AFiles);
+            if Row.Size > 0 then
+              Inc(ABytes, Row.Size);
+          end;
+        end;
+      end;
+    end;
     FSelTotals[ASide].Source := Copy(ATab.SelectedURIs);
     FSelTotals[ASide].Bytes := ABytes;
     FSelTotals[ASide].Files := AFiles;

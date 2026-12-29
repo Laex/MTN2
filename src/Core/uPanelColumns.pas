@@ -135,6 +135,11 @@ function PanelGroupTitle(AKey: Integer): string;
 function FormatPanelRowMeta(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   const ARow: TPanelRow; AMetaW: Integer; const AScheme: string = '';
   const AFolderUri: string = ''): string;
+/// <summary>Same as FormatPanelRowMeta, reusing precomputed custom column defs
+/// across visible rows in pcmCustom mode.</summary>
+function FormatPanelRowMetaPrepared(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
+  const ARow: TPanelRow; AMetaW: Integer; const AScheme, AFolderUri: string;
+  const ACustomDefs: TCustomColumnDefs; AHaveCustomDefs: Boolean): string;
 
 function FormatPanelRowName(const ARow: TPanelRow; ANameW: Integer;
   AStripExt: Boolean = False; AKeepName: Boolean = False): string;
@@ -919,22 +924,19 @@ var
   Idx: TArray<Integer>;
   NameKeys: TArray<string>;
   RowsRef, Sorted: TPanelRows;
+  Cmp: IComparer<Integer>;
+  AlreadySorted: Boolean;
 begin
   Count := Length(ARows);
   if ((ACol = pscNone) and not AByPriority and not AGrouped) or (Count < 2) then
     Exit;
 
-  SetLength(Idx, Count);
   SetLength(NameKeys, Count);
   for I := 0 to Count - 1 do
-  begin
-    Idx[I] := I;
     NameKeys[I] := RowNameKey(ARows[I]);
-  end;
 
   RowsRef := ARows;
-  TArray.Sort<Integer>(Idx,
-    TComparer<Integer>.Construct(
+  Cmp := TComparer<Integer>.Construct(
       function(const L, R: Integer): Integer
       var
         Primary: Integer;
@@ -1006,7 +1008,25 @@ begin
         if Primary = 0 then
           Primary := CompareNaturalText(NameKeys[L], NameKeys[R]);
         Result := Primary;
-      end));
+      end);
+
+  // Fast O(N) check skips sort and full array rebuild when VFS already returned
+  // entries in the requested order (the common case for local directories).
+  AlreadySorted := True;
+  for I := 0 to Count - 2 do
+    if Cmp.Compare(I, I + 1) > 0 then
+    begin
+      AlreadySorted := False;
+      Break;
+    end;
+  if AlreadySorted then
+    Exit;
+
+  SetLength(Idx, Count);
+  for I := 0 to Count - 1 do
+    Idx[I] := I;
+
+  TArray.Sort<Integer>(Idx, Cmp);
 
   SetLength(Sorted, Count);
   for I := 0 to Count - 1 do
@@ -1112,51 +1132,76 @@ end;
 function FormatPanelRowMeta(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
   const ARow: TPanelRow; AMetaW: Integer; const AScheme: string;
   const AFolderUri: string): string;
+begin
+  Result := FormatPanelRowMetaPrepared(AMode, ACustom, ARow, AMetaW, AScheme,
+    AFolderUri, nil, False);
+end;
+
+function FormatPanelRowMetaPrepared(AMode: TPanelColumnMode; ACustom: TCustomColumnsConfig;
+  const ARow: TPanelRow; AMetaW: Integer; const AScheme, AFolderUri: string;
+  const ACustomDefs: TCustomColumnDefs; AHaveCustomDefs: Boolean): string;
 var
-  SizePart, DateSrc, AttrPart, ExtPart, TypePart, FieldText: string;
+  DateSrc, FieldText: string;
   Defs: TCustomColumnDefs;
   I: Integer;
   Cell: TVfsExtraCell;
+
+  function MakeSizePart: string;
+  begin
+    Result := PadLeft(ARow.SizeText, cSizeW);
+  end;
+
+  function MakeAttrPart: string;
+  begin
+    Result := ARow.AttrText;
+    if Result = '' then
+      Result := StringOfChar('-', AttrColumnWidth);
+    Result := PadRight(Copy(Result, 1, AttrColumnWidth), AttrColumnWidth);
+  end;
+
+  function MakeExtPart: string;
+  begin
+    Result := ARow.Extension;
+    if (Result <> '') and (Result[1] = '.') then
+      Result := Copy(Result, 2, MaxInt);
+    Result := PadRight(Copy(Result, 1, cExtW), cExtW);
+  end;
+
+  function MakeTypePart: string;
+  begin
+    Result := PadRight(Copy(ARow.FileType, 1, cTypeW), cTypeW);
+  end;
+
 begin
   Result := '';
   if AMetaW <= 0 then
     Exit;
   ResolveSchemeColumnMode(AMode, ACustom, AScheme);
 
-  SizePart := PadLeft(ARow.SizeText, cSizeW);
-  AttrPart := ARow.AttrText;
-  if AttrPart = '' then
-    AttrPart := StringOfChar('-', AttrColumnWidth);
-  AttrPart := PadRight(Copy(AttrPart, 1, AttrColumnWidth), AttrColumnWidth);
-
-  ExtPart := ARow.Extension;
-  if (ExtPart <> '') and (ExtPart[1] = '.') then
-    ExtPart := Copy(ExtPart, 2, MaxInt);
-  ExtPart := PadRight(Copy(ExtPart, 1, cExtW), cExtW);
-
-  TypePart := PadRight(Copy(ARow.FileType, 1, cTypeW), cTypeW);
-
   case AMode of
     pcmBrief:
       Result := '';
     pcmSize:
-      Result := SizePart;
+      Result := MakeSizePart;
     pcmDate:
-      Result := SizePart + ' ' + FormatMetaDateField(ARow.DateText);
+      Result := MakeSizePart + ' ' + FormatMetaDateField(ARow.DateText);
     pcmFull:
-      Result := SizePart + ' ' + FormatMetaDateField(ARow.DateText) + ' ' + AttrPart;
+      Result := MakeSizePart + ' ' + FormatMetaDateField(ARow.DateText) + ' ' + MakeAttrPart;
     pcmCreated:
       begin
         DateSrc := ARow.CreatedText;
         if DateSrc = '' then
           DateSrc := ARow.DateText;
-        Result := SizePart + ' ' + FormatMetaDateField(DateSrc) + ' ' + AttrPart;
+        Result := MakeSizePart + ' ' + FormatMetaDateField(DateSrc) + ' ' + MakeAttrPart;
       end;
     pcmTypes:
-      Result := ExtPart + ' ' + SizePart + ' ' + TypePart + ' ' + AttrPart;
+      Result := MakeExtPart + ' ' + MakeSizePart + ' ' + MakeTypePart + ' ' + MakeAttrPart;
     pcmCustom:
       begin
-        Defs := BuildCustomColumnDefs(ACustom, AScheme, AMetaW);
+        if AHaveCustomDefs then
+          Defs := ACustomDefs
+        else
+          Defs := BuildCustomColumnDefs(ACustom, AScheme, AMetaW);
         Result := '';
         for I := 0 to High(Defs) do
         begin
@@ -1173,13 +1218,13 @@ begin
           end
           else
           case Defs[I].SortCol of
-            pscExt:      FieldText := ExtPart;
-            pscSize:     FieldText := SizePart;
+            pscExt:      FieldText := MakeExtPart;
+            pscSize:     FieldText := MakeSizePart;
             pscModified: FieldText := PadRight(Copy(ARow.DateText, 1, cDateW), cDateW);
             pscCreated:  FieldText := PadRight(Copy(ARow.CreatedText, 1, cDateW), cDateW);
             pscAccessed: FieldText := PadRight(Copy(ARow.AccessedText, 1, cDateW), cDateW);
-            pscType:     FieldText := TypePart;
-            pscAttr:     FieldText := AttrPart;
+            pscType:     FieldText := MakeTypePart;
+            pscAttr:     FieldText := MakeAttrPart;
           else
             FieldText := '';
           end;

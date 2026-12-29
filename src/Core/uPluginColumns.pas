@@ -565,6 +565,19 @@ begin
       GCells.Delete(I);
 end;
 
+var
+  GLastCellFolderUri: string = '';
+  GLastCellFolderKey: string = '';
+
+function CachedCellFolderKey(const AFolderUri: string): string;
+begin
+  if AFolderUri = GLastCellFolderUri then
+    Exit(GLastCellFolderKey);
+  Result := CellFolderKey(AFolderUri);
+  GLastCellFolderUri := AFolderUri;
+  GLastCellFolderKey := Result;
+end;
+
 function FolderCell(const AFolderUri, AName, AColumnId: string; out ACell: TVfsExtraCell): Boolean;
 var
   Key: string;
@@ -575,7 +588,7 @@ begin
   ACell := Default(TVfsExtraCell);
   if (GCells = nil) or (GCells.Count = 0) then
     Exit;
-  Key := CellFolderKey(AFolderUri);
+  Key := CachedCellFolderKey(AFolderUri);
   for I := GCells.Count - 1 downto 0 do
     if (GCells[I].Key = Key) and GCells[I].Names.TryGetValue(CellName(AName), Cells) and
        Cells.TryGetValue(AColumnId, ACell) then
@@ -590,7 +603,7 @@ begin
   Result := False;
   if (GCells = nil) or (GCells.Count = 0) then
     Exit;
-  Key := CellFolderKey(AFolderUri);
+  Key := CachedCellFolderKey(AFolderUri);
   for I := GCells.Count - 1 downto 0 do
     if GCells[I].Key = Key then
       Exit(True);

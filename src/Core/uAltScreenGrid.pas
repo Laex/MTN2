@@ -33,6 +33,8 @@ type
     procedure Reflow(ACols, ARows: Integer);
     procedure ClearAll(AFg, ABg: TAlphaColor);
     procedure PutCell(ACh: Char; AFg, ABg: TAlphaColor; AAttrs: TCharCellAttributes);
+    procedure PutAsciiRun(const AText: string; AStart, ALen: Integer;
+      AFg, ABg: TAlphaColor; AAttrs: TCharCellAttributes);
     procedure NewLine(AFg, ABg: TAlphaColor);
     procedure CarriageReturn;
     procedure Backspace;
@@ -201,6 +203,52 @@ begin
   end
   else
     Inc(FCursorCol, W);
+end;
+
+procedure TAltScreenGrid.PutAsciiRun(const AText: string; AStart, ALen: Integer;
+  AFg, ABg: TAlphaColor; AAttrs: TCharCellAttributes);
+var
+  I, Stop, Col, LastCol: Integer;
+  Cell: TCharCell;
+  OldAttr: TCharCellAttributes;
+  Row: TTerminalRow;
+begin
+  if (FCols <= 0) or (FRows <= 0) or (ALen <= 0) then
+    Exit;
+  Cell := TCharCell.Make(' ', AFg, ABg, AAttrs - [ccaWide, ccaWideTail]);
+  Stop := AStart + ALen - 1;
+  LastCol := FCols - 1;
+  I := AStart;
+  while I <= Stop do
+  begin
+    if FWrapPending then
+    begin
+      FCursorCol := 0;
+      NewLine(AFg, ABg);
+    end;
+    Row := FGrid[FCursorRow];
+    Col := FCursorCol;
+    while (I <= Stop) and (Col <= LastCol) do
+    begin
+      OldAttr := Row[Col].Attributes;
+      if (ccaWide in OldAttr) and (Col < LastCol) then
+        Row[Col + 1] := TCharCell.Make(' ', Row[Col + 1].FgColor, Row[Col + 1].BgColor)
+      else if (ccaWideTail in OldAttr) and (Col > 0) then
+        Row[Col - 1] := TCharCell.Make(' ', Row[Col - 1].FgColor, Row[Col - 1].BgColor);
+      Cell.CharValue := AText[I];
+      Row[Col] := Cell;
+      Inc(I);
+      if Col = LastCol then
+      begin
+        FCursorCol := LastCol;
+        FWrapPending := True;
+        Break;
+      end;
+      Inc(Col);
+    end;
+    if not FWrapPending then
+      FCursorCol := Col;
+  end;
 end;
 
 procedure TAltScreenGrid.NewLine(AFg, ABg: TAlphaColor);

@@ -147,6 +147,8 @@ type
     // Parser callbacks of AppendOutputEx. Each one goes to the alternate
     // screen while it is active, otherwise to the primary buffer.
     procedure ParsedCellLocked(AChar: Char; AFg, ABg: TAlphaColor; AAttrs: TCharCellAttributes);
+    procedure ParsedAsciiRunLocked(const AText: string; AStart, ALen: Integer;
+      AFg, ABg: TAlphaColor; AAttrs: TCharCellAttributes);
     procedure ParsedNewLineLocked;
     procedure ParsedCarriageReturnLocked;
     procedure ParsedBackspaceLocked(AIsLocalInput: Boolean);
@@ -429,6 +431,7 @@ begin
   FPlainLines := TRingList<string>.Create;
   FCellLines := TRingList<TConsoleRow>.Create;
   FAnsiParser := TANSIParser.Create;
+  FAnsiParser.OnTextRun := ParsedAsciiRunLocked;
   FAnsiParser.OnEraseChars :=
     procedure(ACount: Integer)
     begin
@@ -1283,6 +1286,28 @@ begin
     TabLocked(AFg, ABg, AAttrs)
   else
     PutCharLocked(AChar, AFg, ABg, AAttrs);
+end;
+
+procedure TConsoleBuffer.ParsedAsciiRunLocked(const AText: string; AStart, ALen: Integer;
+  AFg, ABg: TAlphaColor; AAttrs: TCharCellAttributes);
+var
+  I: Integer;
+begin
+  if FGridEnabled and not FAltActive and not FSuppressingBackspaceEcho then
+  begin
+    FPendingCR := False;
+    FActiveGrid.PutAsciiRun(AText, AStart, ALen, AFg, ABg, AAttrs);
+    Exit;
+  end;
+  if FAltActive then
+  begin
+    FAltGrid.PutAsciiRun(AText, AStart, ALen, AFg, ABg, AAttrs);
+    Exit;
+  end;
+  if FSuppressingBackspaceEcho then
+    Exit;
+  for I := AStart to AStart + ALen - 1 do
+    ParsedCellLocked(AText[I], AFg, ABg, AAttrs);
 end;
 
 procedure TConsoleBuffer.ParsedNewLineLocked;

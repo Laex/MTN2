@@ -28,6 +28,10 @@ function WrappedSegCount(ALineLen, ATextW: Integer): Integer;
 function WrapChunkLen(const ALine: string; AStart, ATextW: Integer; AOrigin: Integer = 0): Integer;
 /// <summary>Rows ALine takes at width ATextW cells (wide characters take two).</summary>
 function WrappedLineRows(const ALine: string; ATextW: Integer): Integer;
+/// <summary>Character offset (0-based) where chunk AChunk of ALine starts.</summary>
+function WrappedChunkStart(const ALine: string; AChunk, ATextW: Integer): Integer;
+/// <summary>Chunk index of ALine that holds character offset AOffset.</summary>
+function WrappedChunkOf(const ALine: string; AOffset, ATextW: Integer): Integer;
 function CountWrappedRows(ALineCount, ATextW: Integer;
   const AGetLine: TEditorLineTextFn): Integer;
 function MapWrappedDisplayToLine(ALineCount, ADisplayRow, ATextW: Integer;

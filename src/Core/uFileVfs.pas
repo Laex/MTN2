@@ -412,19 +412,26 @@ begin
   Result := True;
 end;
 
+threadvar
+  GCopyBuf: TBytes;
+  GVerifyBufA: TBytes;
+  GVerifyBufB: TBytes;
+
 // Streams ATotal bytes of ASrc into ADst and returns how many were copied; a
 // cancel is reported in AError. Exceptions go to the caller.
 function PumpCopyBytes(ASrcStream, ADstStream: TFileStream; const ASrc, ADst: string;
   ACancel: IJobCancelToken; AOnProgress: TVfsProgressCallback; ABaseDoneBytes,
   AReportTotal, ATotal: Int64; var AError: TVfsError): Int64;
+const
+  cCopyBufSize = 256 * 1024;
 var
-  Buf: TBytes;
   N, Want: Integer;
 begin
   Result := 0;
-  // 256 KiB: fewer read/write calls and throttle checks per file than a
-  // 64 KiB block, which matters most on network shares and large files.
-  SetLength(Buf, 256 * 1024);
+  // 256 KiB reused per worker thread: avoids allocating/zeroing 256 KiB on
+  // every small file in a recursive tree copy.
+  if Length(GCopyBuf) < cCopyBufSize then
+    SetLength(GCopyBuf, cCopyBufSize);
   while Result < ATotal do
   begin
     if JobCancelRequested(ACancel) then
@@ -436,17 +443,17 @@ begin
     // an application is still appending to would otherwise keep feeding
     // bytes, and the copy would end up larger than the size everything
     // downstream (progress totals, verification) was computed from.
-    Want := Length(Buf);
+    Want := cCopyBufSize;
     if ATotal - Result < Want then
       Want := Integer(ATotal - Result);
-    N := ASrcStream.Read(Buf[0], Want);
+    N := ASrcStream.Read(GCopyBuf[0], Want);
     // A failed read (an offline cloud placeholder, a drive that went away)
     // reports the system's own reason, not just a short copy.
     if N < 0 then
       RaiseLastOSError;
     if N = 0 then
       Break;
-    ADstStream.WriteBuffer(Buf[0], N);
+    ADstStream.WriteBuffer(GCopyBuf[0], N);
     Inc(Result, N);
     // ADone/ATotal stay cumulative across the whole item (base + this file's
     // progress so far), so inside a recursive folder copy the "Total" bar
@@ -461,15 +468,18 @@ end;
 
 procedure VerifyCopiedContent(const ASrc, AWritePath: string; ALength: Int64;
   ACancel: IJobCancelToken; var AError: TVfsError);
+const
+  cVerifyBufSize = 256 * 1024;
 var
   SrcStream, DstStream: TFileStream;
-  BufA, BufB: TBytes;
   Done: Int64;
   Want, NA, NB: Integer;
   Mismatch: Boolean;
 begin
-  SetLength(BufA, 256 * 1024);
-  SetLength(BufB, 256 * 1024);
+  if Length(GVerifyBufA) < cVerifyBufSize then
+    SetLength(GVerifyBufA, cVerifyBufSize);
+  if Length(GVerifyBufB) < cVerifyBufSize then
+    SetLength(GVerifyBufB, cVerifyBufSize);
   Done := 0;
   Mismatch := False;
   try
@@ -484,12 +494,12 @@ begin
             AError := TVfsError.Make(vecCancelled, 'Cancelled', PathToFileUri(ASrc));
             Exit;
           end;
-          Want := Length(BufA);
+          Want := cVerifyBufSize;
           if ALength - Done < Want then
             Want := Integer(ALength - Done);
-          NA := SrcStream.Read(BufA[0], Want);
-          NB := DstStream.Read(BufB[0], Want);
-          if (NA <> NB) or (NA <= 0) or not CompareMem(@BufA[0], @BufB[0], NA) then
+          NA := SrcStream.Read(GVerifyBufA[0], Want);
+          NB := DstStream.Read(GVerifyBufB[0], Want);
+          if (NA <> NB) or (NA <= 0) or not CompareMem(@GVerifyBufA[0], @GVerifyBufB[0], NA) then
             Mismatch := True
           else
             Inc(Done, NA);

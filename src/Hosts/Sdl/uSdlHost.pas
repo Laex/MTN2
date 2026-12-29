@@ -630,7 +630,7 @@ begin
           LogError(Ex.ClassName + ': ' + Ex.Message);
       end;
     FEvents.Clear;
-    if FShell.Dirty or FMustPresent or BlinkFlipped then
+    if FShell.Dirty or FMustPresent or (BlinkFlipped and FGrid.HasBlinkCells) then
     begin
       FLastFrame := PlatformTickCount64;
       try

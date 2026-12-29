@@ -1158,7 +1158,7 @@ end;
 
 function TTerminalRenderer.RowDiffersFromPrev(AY: Integer): Boolean;
 var
-  X, LastX: Integer;
+  X, Count: Integer;
   CurRow, PrevRow: TTerminalRow;
 begin
   if (AY < 0) or (AY >= Length(FGrid)) or (AY >= Length(FPrevGrid)) then
@@ -1167,8 +1167,13 @@ begin
   PrevRow := FPrevGrid[AY];
   if Length(CurRow) <> Length(PrevRow) then
     Exit(True);
-  LastX := Min(FCols, Length(CurRow)) - 1;
-  for X := 0 to LastX do
+  Count := Min(FCols, Length(CurRow));
+  if Count <= 0 then
+    Exit(False);
+  // Byte-equal rows are identical; only mismatching rows fall back to field checks.
+  if CompareMem(@CurRow[0], @PrevRow[0], Count * SizeOf(TCharCell)) then
+    Exit(False);
+  for X := 0 to Count - 1 do
     if not SameCharCell(CurRow[X], PrevRow[X]) then
       Exit(True);
   Result := False;

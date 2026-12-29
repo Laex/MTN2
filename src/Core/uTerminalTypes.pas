@@ -262,15 +262,11 @@ end;
 class function TCharCell.Make(const AChar: Char; AFg, ABg: TAlphaColor;
   AAttributes: TCharCellAttributes): TCharCell;
 begin
+  Result := Default(TCharCell);
   Result.CharValue := AChar;
   Result.FgColor := AFg;
   Result.BgColor := ABg;
   Result.Attributes := AAttributes;
-  Result.IconId := 0;
-  Result.Edges := [];
-  Result.EdgeThick := 0;
-  Result.EdgeSpan := esFull;
-  Result.EdgeColor := 0;
 end;
 
 procedure AllocTerminalGrid(var AGrid: TTerminalGrid; ACols, ARows: Integer);

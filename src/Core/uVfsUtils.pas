@@ -163,6 +163,8 @@ var
   end;
 
 begin
+  if Left = Right then
+    Exit(0);
   IL := 1;
   IR := 1;
   LenL := Length(Left);
