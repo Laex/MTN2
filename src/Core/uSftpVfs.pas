@@ -91,7 +91,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
-  System.DateUtils, System.StrUtils, uPlatformProcess, uShellProfiles, uVfsUtils,
+  System.DateUtils, System.StrUtils, System.SyncObjs, uPlatformProcess, uShellProfiles, uVfsUtils,
   uCopiedSource, uPlatformFileOps,
   uSourceStream, uPlatformPaths;
 
@@ -102,6 +102,165 @@ const
   cTransferTimeoutMs = 30 * 60 * 1000;
   cTransientRetries = 1;
   cDefaultReadMaxBytes = 2 * 1024 * 1024;
+  cSftpListCacheTtlMs = 5000;
+  cSftpListCacheMaxEntries = 32;
+
+type
+  TSftpDirCacheItem = record
+    Key: string;
+    Authority: string;
+    RemotePath: string;
+    StampMs: UInt64;
+    Entries: TArray<TVfsEntry>;
+  end;
+
+var
+  GSftpCacheLock: TCriticalSection;
+  GSftpCache: TArray<TSftpDirCacheItem>;
+
+function NormalizeSftpCachePath(const APath: string): string;
+begin
+  Result := APath;
+  while (Length(Result) > 1) and (Result[Length(Result)] = '/') do
+    SetLength(Result, Length(Result) - 1);
+  if Result = '' then
+    Result := '/';
+end;
+
+function SftpParentRemotePath(const APath: string): string;
+var
+  Norm: string;
+  Slash: Integer;
+begin
+  Norm := NormalizeSftpCachePath(APath);
+  if Norm = '/' then
+    Exit('/');
+  Slash := LastDelimiter('/', Norm);
+  if Slash <= 1 then
+    Result := '/'
+  else
+    Result := Copy(Norm, 1, Slash - 1);
+end;
+
+function SftpCacheKey(const AAuthority, ARemotePath: string): string;
+begin
+  Result := LowerCase(AAuthority) + '|' + NormalizeSftpCachePath(ARemotePath);
+end;
+
+function SftpCacheTryGet(const AAuthority, ARemotePath: string;
+  out AEntries: TArray<TVfsEntry>): Boolean;
+var
+  Key: string;
+  NowMs: UInt64;
+  I: Integer;
+begin
+  Result := False;
+  Key := SftpCacheKey(AAuthority, ARemotePath);
+  NowMs := TThread.GetTickCount64;
+  GSftpCacheLock.Enter;
+  try
+    for I := 0 to High(GSftpCache) do
+      if GSftpCache[I].Key = Key then
+      begin
+        if NowMs - GSftpCache[I].StampMs <= cSftpListCacheTtlMs then
+        begin
+          AEntries := Copy(GSftpCache[I].Entries);
+          Exit(True);
+        end;
+        Exit(False);
+      end;
+  finally
+    GSftpCacheLock.Leave;
+  end;
+end;
+
+procedure SftpCachePut(const AAuthority, ARemotePath: string;
+  const AEntries: TArray<TVfsEntry>);
+var
+  Key, NormAuth, NormPath: string;
+  NowMs, OldestMs: UInt64;
+  I, Slot: Integer;
+begin
+  NormAuth := LowerCase(AAuthority);
+  NormPath := NormalizeSftpCachePath(ARemotePath);
+  Key := NormAuth + '|' + NormPath;
+  NowMs := TThread.GetTickCount64;
+  GSftpCacheLock.Enter;
+  try
+    Slot := -1;
+    for I := 0 to High(GSftpCache) do
+      if GSftpCache[I].Key = Key then
+      begin
+        Slot := I;
+        Break;
+      end;
+    if Slot < 0 then
+    begin
+      if Length(GSftpCache) < cSftpListCacheMaxEntries then
+      begin
+        Slot := Length(GSftpCache);
+        SetLength(GSftpCache, Slot + 1);
+      end
+      else
+      begin
+        Slot := 0;
+        OldestMs := GSftpCache[0].StampMs;
+        for I := 1 to High(GSftpCache) do
+          if GSftpCache[I].StampMs < OldestMs then
+          begin
+            OldestMs := GSftpCache[I].StampMs;
+            Slot := I;
+          end;
+      end;
+    end;
+    GSftpCache[Slot].Key := Key;
+    GSftpCache[Slot].Authority := NormAuth;
+    GSftpCache[Slot].RemotePath := NormPath;
+    GSftpCache[Slot].StampMs := NowMs;
+    GSftpCache[Slot].Entries := Copy(AEntries);
+  finally
+    GSftpCacheLock.Leave;
+  end;
+end;
+
+procedure SftpCacheInvalidate(const AAuthority, ARemotePath: string);
+var
+  NormAuth, NormPath, ParentPath, Prefix: string;
+  I, WriteIdx: Integer;
+  ItemPath: string;
+  Drop: Boolean;
+begin
+  NormAuth := LowerCase(AAuthority);
+  NormPath := NormalizeSftpCachePath(ARemotePath);
+  ParentPath := SftpParentRemotePath(NormPath);
+  if NormPath = '/' then
+    Prefix := '/'
+  else
+    Prefix := NormPath + '/';
+  GSftpCacheLock.Enter;
+  try
+    WriteIdx := 0;
+    for I := 0 to High(GSftpCache) do
+    begin
+      Drop := False;
+      if GSftpCache[I].Authority = NormAuth then
+      begin
+        ItemPath := GSftpCache[I].RemotePath;
+        Drop := (ItemPath = NormPath) or (ItemPath = ParentPath) or
+          ((Prefix = '/') or ItemPath.StartsWith(Prefix));
+      end;
+      if not Drop then
+      begin
+        if WriteIdx <> I then
+          GSftpCache[WriteIdx] := GSftpCache[I];
+        Inc(WriteIdx);
+      end;
+    end;
+    SetLength(GSftpCache, WriteIdx);
+  finally
+    GSftpCacheLock.Leave;
+  end;
+end;
 
 type
   TSftpFailRule = record
@@ -528,7 +687,7 @@ end;
 
 function SftpListEntries(const AAuthority, ARemotePath: string;
   ACancel: IJobCancelToken; out AEntries: TArray<TVfsEntry>;
-  out AError: TVfsError): Boolean;
+  out AError: TVfsError; AUseCache: Boolean = False): Boolean;
 var
   Output: string;
   Lines: TArray<string>;
@@ -537,6 +696,11 @@ var
   Items: TList<TVfsEntry>;
 begin
   SetLength(AEntries, 0);
+  if AUseCache and SftpCacheTryGet(AAuthority, ARemotePath, AEntries) then
+  begin
+    AError := TVfsError.Ok;
+    Exit(True);
+  end;
   if not RunSftpLine(AAuthority, 'ls -la ' + QuoteRemotePath(ARemotePath),
     cListTimeoutMs, ACancel, cTransientRetries, Output, AError) then
     Exit(False);
@@ -550,6 +714,7 @@ begin
   finally
     Items.Free;
   end;
+  SftpCachePut(AAuthority, ARemotePath, AEntries);
   AError := TVfsError.Ok;
   Result := True;
 end;
@@ -583,7 +748,7 @@ begin
     Parent := Copy(ARemotePath, 1, Slash - 1);
     Base := Copy(ARemotePath, Slash + 1, MaxInt);
   end;
-  if not SftpListEntries(AAuthority, Parent, ACancel, Entries, AError) then
+  if not SftpListEntries(AAuthority, Parent, ACancel, Entries, AError, True) then
     Exit(False);
   // A server may tell 'a' from 'A': the exact name wins.
   for E in Entries do
@@ -611,6 +776,7 @@ begin
         MakeSftpUri(AAuthority, ARemotePath));
     Exit(False);
   end;
+  SftpCacheInvalidate(AAuthority, ARemotePath);
   AError := TVfsError.Ok;
   Result := True;
 end;
@@ -623,6 +789,8 @@ begin
   Result := RunSftpLine(AAuthority, IfThen(AIsDir, 'rmdir ', 'rm ') +
     QuoteRemotePath(ARemotePath), cListTimeoutMs, ACancel, cTransientRetries,
     Output, AError);
+  if Result then
+    SftpCacheInvalidate(AAuthority, ARemotePath);
 end;
 
 function FailTransfer(out AError: TVfsError; ACode: TVfsErrorCode;
@@ -701,6 +869,11 @@ var
 begin
   Result := RunSftpLine(AAuthority, 'rename ' + QuoteRemotePath(AFrom) + ' ' +
     QuoteRemotePath(ATo), cListTimeoutMs, ACancel, 0, Output, AError);
+  if Result then
+  begin
+    SftpCacheInvalidate(AAuthority, AFrom);
+    SftpCacheInvalidate(AAuthority, ATo);
+  end;
 end;
 
 // The bytes land in APart first. ADest is renamed aside and restored if the
@@ -1129,6 +1302,11 @@ begin
     'rename ' + QuoteRemotePath(SftpRemotePathOf(AFromURI)) + ' ' +
     QuoteRemotePath(SftpRemotePathOf(AToURI)),
     cListTimeoutMs, ACancel, cTransientRetries, Output, AError);
+  if Result then
+  begin
+    SftpCacheInvalidate(SftpAuthorityOf(AFromURI), SftpRemotePathOf(AFromURI));
+    SftpCacheInvalidate(SftpAuthorityOf(AToURI), SftpRemotePathOf(AToURI));
+  end;
 end;
 
 function ReadTempFileCapped(const ATempPath, AURI: string; AMaxBytes: Int64;
@@ -1615,5 +1793,11 @@ begin
         OnDone(-1, -1, TVfsError.Make(vecNotSupported, 'Not supported', URI));
       end);
 end;
+
+initialization
+  GSftpCacheLock := TCriticalSection.Create;
+
+finalization
+  FreeAndNil(GSftpCacheLock);
 
 end.

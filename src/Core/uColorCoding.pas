@@ -139,7 +139,9 @@ function ColorCodingResolveItem(const AItem: TColorCodingItem;
 /// <summary>SortPriority of the first enabled group that matches the row
 /// (same matching as ColorCodingResolve); 0 when no group matches.</summary>
 function ColorCodingSortPriority(const AName: string; AIsDirectory: Boolean): Integer;
-function ColorCodingSortPriorityItem(const AItem: TColorCodingItem): Integer;
+function ColorCodingSortPriorityItem(const AItem: TColorCodingItem): Integer; overload;
+function ColorCodingSortPriorityItem(const AItem: TColorCodingItem;
+  AMoment: TDateTime): Integer; overload;
 /// <summary>An item that knows only its name and kind.</summary>
 function ColorCodingNameItem(const AName: string; AIsDirectory: Boolean): TColorCodingItem;
 /// <summary>True when AItem satisfies ACond; ANow is the reference time for
@@ -215,10 +217,11 @@ uses
   System.Generics.Collections, uFileFind;
 
 type
-  // Masks compiled when the groups are stored. Building a mask for every row
-  // stalls sorting and drawing a large folder.
+  // Masks compiled when the groups are stored. Simple *.ext masks go into a
+  // hash table for O(1) extension checks; complex patterns stay as TMask.
   TGroupMasks = record
     All: Boolean;
+    Exts: TDictionary<string, Boolean>;
     Items: TArray<TMask>;
   end;
 
@@ -228,20 +231,56 @@ var
   GMasks: TArray<TGroupMasks>;
   GDefaultsProvider: TColorCodingDefaultsProvider;
 
+function TryExtractSimpleExtMask(const AMask: string; out AExtLower: string): Boolean;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := False;
+  if (Length(AMask) < 3) or (AMask[1] <> '*') or (AMask[2] <> '.') then
+    Exit;
+  for I := 3 to Length(AMask) do
+  begin
+    C := AMask[I];
+    if (C = '*') or (C = '?') or (C = '[') or (C = ']') or (C = '.') then
+      Exit;
+  end;
+  AExtLower := LowerCase(Copy(AMask, 3, Length(AMask) - 2));
+  Result := True;
+end;
+
+function ExtractLowerSimpleExt(const AName: string; out AExtLower: string): Boolean;
+var
+  I: Integer;
+begin
+  for I := Length(AName) downto 1 do
+    if AName[I] = '.' then
+    begin
+      if I = Length(AName) then
+        Exit(False);
+      AExtLower := LowerCase(Copy(AName, I + 1, Length(AName) - I));
+      Exit(True);
+    end;
+  Result := False;
+end;
+
 procedure FreeGroupMasks;
 var
   I, J: Integer;
 begin
   for I := 0 to High(GMasks) do
+  begin
+    GMasks[I].Exts.Free;
     for J := 0 to High(GMasks[I].Items) do
       GMasks[I].Items[J].Free;
+  end;
   SetLength(GMasks, 0);
 end;
 
 procedure CompileGroupMasks;
 var
   I, N: Integer;
-  M: string;
+  M, ExtLower: string;
 begin
   FreeGroupMasks;
   SetLength(GMasks, Length(GGroups));
@@ -258,6 +297,13 @@ begin
         GMasks[I].All := True;
         Break;
       end;
+      if TryExtractSimpleExtMask(M, ExtLower) then
+      begin
+        if GMasks[I].Exts = nil then
+          GMasks[I].Exts := TDictionary<string, Boolean>.Create;
+        GMasks[I].Exts.AddOrSetValue(ExtLower, True);
+        Continue;
+      end;
       try
         GMasks[I].Items[N] := TMask.Create(M);
         Inc(N);
@@ -268,6 +314,7 @@ begin
     end;
     if GMasks[I].All then
     begin
+      FreeAndNil(GMasks[I].Exts);
       for N := 0 to High(GMasks[I].Items) do
         GMasks[I].Items[N].Free;
       SetLength(GMasks[I].Items, 0);
@@ -277,13 +324,17 @@ begin
   end;
 end;
 
-function GroupMatchesName(AIndex: Integer; const AName: string): Boolean;
+function GroupMatchesName(AIndex: Integer; const AName, AExtLower: string;
+  AHasExt: Boolean): Boolean;
 var
   J: Integer;
 begin
   if (AIndex < 0) or (AIndex > High(GMasks)) then
     Exit(False);
   if GMasks[AIndex].All then
+    Exit(True);
+  if AHasExt and (GMasks[AIndex].Exts <> nil) and
+     GMasks[AIndex].Exts.ContainsKey(AExtLower) then
     Exit(True);
   for J := 0 to High(GMasks[AIndex].Items) do
     if (GMasks[AIndex].Items[J] <> nil) and GMasks[AIndex].Items[J].Matches(AName) then
@@ -538,6 +589,8 @@ function ColorCodingResolveItem(const AItem: TColorCodingItem;
   out AFg, ABg: TAlphaColor): Boolean;
 var
   I: Integer;
+  ExtLower: string;
+  HasExt: Boolean;
 begin
   AFg := 0;
   ABg := 0;
@@ -545,6 +598,7 @@ begin
   EnsureGroups;
   if AItem.Name = '' then
     Exit;
+  HasExt := ExtractLowerSimpleExt(AItem.Name, ExtLower);
   // First mask match wins outright -
   // the winning group's color for AState governs even when it's unset
   // (Result = False then, i.e. "this group has no opinion here, defer to
@@ -560,7 +614,7 @@ begin
       Continue;
     if (GGroups[I].ApplyTo = ccaDirsOnly) and not AItem.IsDirectory then
       Continue;
-    if GroupMatchesName(I, AItem.Name) and
+    if GroupMatchesName(I, AItem.Name, ExtLower, HasExt) and
        ColorCodingConditionMet(GGroups[I].Cond, AItem, AMoment) then
     begin
       AFg := GGroups[I].Colors[AState].Fg;
@@ -576,15 +630,22 @@ begin
 end;
 
 function ColorCodingSortPriorityItem(const AItem: TColorCodingItem): Integer;
+begin
+  Result := ColorCodingSortPriorityItem(AItem, Now);
+end;
+
+function ColorCodingSortPriorityItem(const AItem: TColorCodingItem;
+  AMoment: TDateTime): Integer;
 var
   I: Integer;
-  Moment: TDateTime;
+  ExtLower: string;
+  HasExt: Boolean;
 begin
   Result := 0;
   EnsureGroups;
   if AItem.Name = '' then
     Exit;
-  Moment := Now;
+  HasExt := ExtractLowerSimpleExt(AItem.Name, ExtLower);
   for I := 0 to High(GGroups) do
   begin
     if not GGroups[I].Enabled then
@@ -593,8 +654,8 @@ begin
       Continue;
     if (GGroups[I].ApplyTo = ccaDirsOnly) and not AItem.IsDirectory then
       Continue;
-    if GroupMatchesName(I, AItem.Name) and
-       ColorCodingConditionMet(GGroups[I].Cond, AItem, Moment) then
+    if GroupMatchesName(I, AItem.Name, ExtLower, HasExt) and
+       ColorCodingConditionMet(GGroups[I].Cond, AItem, AMoment) then
       Exit(GGroups[I].SortPriority);
   end;
 end;

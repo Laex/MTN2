@@ -172,7 +172,7 @@ type
     procedure CacheLine(AIndex: Integer; const AValue: string);
     /// <summary>Forgets the decoded lines and the block read from the file.</summary>
     procedure ResetLineCache;
-    function ReadStreamSpan(AStart, AEnd: Int64): TBytes;
+    function EnsureStreamBlock(AStart, AEnd: Int64; out AOffset, ALen: Integer): Boolean;
     // Stats APath (Exists/GetSize/GetLastWriteTime) on a background thread
     // and delivers the result back via AOnDone on the main thread - never
     // call TFile.Exists/GetSize/GetLastWriteTime directly here (see
@@ -324,7 +324,7 @@ type
 implementation
 
 uses
-  System.IOUtils, uPlatformFileOps,
+  System.IOUtils, System.Threading, uPlatformFileOps,
   uVfsRegistry, uVfsUtils, uStrings,
   uSourceStream;
 
@@ -486,18 +486,21 @@ begin
   FBlockStart := 0;
 end;
 
-// The bytes AStart..AEnd of the streamed file, from the block read last or
-// from a new one: read after AStart when going down the file, before AEnd
-// when going up, so a walk over the lines reads the file once.
-function TEditorDoc.ReadStreamSpan(AStart, AEnd: Int64): TBytes;
+// Ensures AStart..AEnd is loaded inside FBlock (reading forward when going
+// down and backward when going up) and returns the slice offset and length
+// so callers can decode directly without copying per line.
+function TEditorDoc.EnsureStreamBlock(AStart, AEnd: Int64;
+  out AOffset, ALen: Integer): Boolean;
 var
   FS: TFileStream;
   From: Int64;
-  Len, Got: Integer;
+  WantLen, Got: Integer;
 begin
-  Len := AEnd - AStart;
-  if Len <= 0 then
-    Exit(nil);
+  AOffset := 0;
+  ALen := 0;
+  WantLen := AEnd - AStart;
+  if WantLen <= 0 then
+    Exit(False);
   if (AStart < FBlockStart) or (AEnd > FBlockStart + Length(FBlock)) then
   begin
     From := AStart;
@@ -517,12 +520,16 @@ begin
       FS.Free;
     end;
   end;
-  Result := Copy(FBlock, Integer(AStart - FBlockStart), Len);
+  AOffset := Integer(AStart - FBlockStart);
+  if (AOffset < 0) or (AOffset >= Length(FBlock)) then
+    Exit(False);
+  ALen := Min(WantLen, Length(FBlock) - AOffset);
+  Result := ALen > 0;
 end;
 
 function TEditorDoc.StreamingGetLine(AIndex: Integer): string;
 var
-  Buf: TBytes;
+  Off, Len: Integer;
   S: string;
 begin
   if (AIndex < 0) or (AIndex >= FIndexCount - 1) then
@@ -530,26 +537,26 @@ begin
   if FLineCache.TryGetValue(AIndex, Result) then
     Exit;
 
-  Buf := ReadStreamSpan(FLineOffsets[AIndex], FLineOffsets[AIndex + 1]);
-  if Length(Buf) > 0 then
+  if EnsureStreamBlock(FLineOffsets[AIndex], FLineOffsets[AIndex + 1], Off, Len) then
   begin
-  // Offsets mark spans including the trailing line terminator; strip it.
-    // UTF-16 lines carry a 2-byte code unit per terminator (see
-    // Utf16PairIsLF) - a single trailing byte check would only ever see the
-    // unit's zero half and strip nothing, leaving a stray CR/LF in the text.
+    // Offsets mark spans including the trailing line terminator; strip it.
+    // UTF-16 lines carry a 2-byte code unit per terminator.
     if FStreamEncoding = tfeUtf16LE then
-      while (Length(Buf) >= 2) and
-            ((Buf[High(Buf) - 1] = 10) or (Buf[High(Buf) - 1] = 13)) and (Buf[High(Buf)] = 0) do
-        SetLength(Buf, Length(Buf) - 2)
+      while (Len >= 2) and
+            ((FBlock[Off + Len - 2] = 10) or (FBlock[Off + Len - 2] = 13)) and
+            (FBlock[Off + Len - 1] = 0) do
+        Dec(Len, 2)
     else if FStreamEncoding = tfeUtf16BE then
-      while (Length(Buf) >= 2) and (Buf[High(Buf) - 1] = 0) and
-            ((Buf[High(Buf)] = 10) or (Buf[High(Buf)] = 13)) do
-        SetLength(Buf, Length(Buf) - 2)
+      while (Len >= 2) and (FBlock[Off + Len - 2] = 0) and
+            ((FBlock[Off + Len - 1] = 10) or (FBlock[Off + Len - 1] = 13)) do
+        Dec(Len, 2)
     else
-      while (Length(Buf) > 0) and ((Buf[High(Buf)] = 10) or (Buf[High(Buf)] = 13)) do
-        SetLength(Buf, Length(Buf) - 1);
-  end;
-  S := DecodeTextWithEncoding(Buf, FStreamEncoding);
+      while (Len > 0) and ((FBlock[Off + Len - 1] = 10) or (FBlock[Off + Len - 1] = 13)) do
+        Dec(Len);
+    S := DecodeTextSpanWithEncoding(FBlock, Off, Len, FStreamEncoding);
+  end
+  else
+    S := '';
   CacheLine(AIndex, S);
   Result := S;
 end;
@@ -774,15 +781,17 @@ begin
     FReadOnly := False;
     Exit;
   end;
-  TThread.CreateAnonymousThread(
+  TTask.Run(
     procedure
     var
       Ro: Boolean;
+      Entry: TVfsEntry;
     begin
       Ro := False;
       try
-        if TFile.Exists(WinApiPath(Path)) then
-          Ro := PlatformIsReadOnlyFile(Path);
+        Entry := Default(TVfsEntry);
+        if PlatformStatPath(Path, Entry) and not Entry.IsDirectory then
+          Ro := Entry.IsReadOnly;
       except
         Ro := False;
       end;
@@ -801,7 +810,7 @@ begin
             NotifyChanged;
           end;
         end);
-    end).Start;
+    end);
 end;
 
 procedure TEditorDoc.StatFileAsync(const APath: string; AGen: Cardinal;
@@ -810,9 +819,10 @@ var
   Life: ILifeFlag;
 begin
   Life := FLife;
-  TThread.CreateAnonymousThread(
+  TTask.Run(
     procedure
     var
+      Entry: TVfsEntry;
       Sz: Int64;
       Wt: TDateTime;
       Ex: Boolean;
@@ -821,11 +831,12 @@ begin
       Wt := 0;
       Ex := False;
       try
-        Ex := TFile.Exists(WinApiPath(APath));
+        Entry := Default(TVfsEntry);
+        Ex := PlatformStatPath(APath, Entry) and not Entry.IsDirectory;
         if Ex then
         begin
-          Sz := TFile.GetSize(WinApiPath(APath));
-          Wt := TFile.GetLastWriteTime(WinApiPath(APath));
+          Sz := Entry.Size;
+          Wt := Entry.ModificationTime;
         end;
       except
         Ex := False;
@@ -837,7 +848,7 @@ begin
             Exit;
           AOnDone(Ex, Sz, Wt);
         end);
-    end).Start;
+    end);
 end;
 
 procedure TEditorDoc.RecordKnownFileStat;

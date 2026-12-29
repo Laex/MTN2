@@ -20,6 +20,7 @@ type
     [Test] procedure TestBlockCommentCarriesOverTheLines;
     [Test] procedure TestEditedLineRecolorsTheLinesBelow;
     [Test] procedure TestWholeFileIsColoredQuickly;
+    [Test] procedure TestMarkdownIsColoredQuicklyAndCarriesFenceState;
     [Test] procedure TestManifestListsTheRegisteredExtensions;
     [Test] procedure TestUnloadedPluginColorsNothing;
     [Test] procedure TestFirstFileOfALanguageLoadsThePlugin;
@@ -227,6 +228,48 @@ begin
     Assert.IsTrue(Tracker.Reach(High(Lines), Get, 60000), 'every line has its state');
     Assert.IsTrue(Watch.ElapsedMilliseconds < 20000,
       Format('%d lines in %d ms', [Length(Lines), Watch.ElapsedMilliseconds]));
+  finally
+    Tracker.Free;
+  end;
+end;
+
+procedure TTestHighlightPlugin.TestMarkdownIsColoredQuicklyAndCarriesFenceState;
+var
+  Id, S1, S2, S3: Integer;
+  Spans: THighlightSpans;
+  Lines: TArray<string>;
+  Tracker: THighlightTracker;
+  Get: TFunc<Integer, string>;
+  Watch: TStopwatch;
+begin
+  RequirePlugin;
+  Id := HighlighterForFile('notes.md');
+  Assert.IsTrue(Id <> 0, 'Markdown registered');
+  Assert.IsTrue(HighlightLineState(Id, '# Title', 0, Spans, S1), 'heading colored');
+  Assert.AreEqual<Integer>(cHighlightKeyword, Spans[0].Kind, 'heading is keyword');
+  Assert.AreEqual<Integer>(0, S1, 'heading leaves normal state');
+
+  Assert.IsTrue(HighlightLineState(Id, '```rust', 0, Spans, S1), 'opening fence');
+  Assert.IsTrue(S1 > 0, 'fence opens stateful block');
+  Assert.IsTrue(HighlightLineState(Id, 'let x = 1;', S1, Spans, S2), 'line inside fence');
+  Assert.AreEqual<Integer>(cHighlightString, Spans[0].Kind, 'fenced code is string/raw');
+  Assert.AreEqual<Integer>(S1, S2, 'fence state stays open');
+  Assert.IsTrue(HighlightLineState(Id, '```', S2, Spans, S3), 'closing fence');
+  Assert.AreEqual<Integer>(0, S3, 'closing fence returns to normal state');
+
+  Lines := TFile.ReadAllLines(ExpandFileName(TPath.Combine(ExtractFilePath(ParamStr(0)),
+    NativePath('../../../docs/ARCHITECTURE.md'))));
+  Assert.IsTrue(Length(Lines) > 200, 'real Markdown doc');
+  Get := function(AIndex: Integer): string
+    begin
+      Result := Lines[AIndex];
+    end;
+  Tracker := THighlightTracker.Create(Id);
+  try
+    Watch := TStopwatch.StartNew;
+    Assert.IsTrue(Tracker.Reach(High(Lines), Get, 5000), 'all Markdown lines colored');
+    Assert.IsTrue(Watch.ElapsedMilliseconds < 1000,
+      Format('Markdown %d lines took %d ms', [Length(Lines), Watch.ElapsedMilliseconds]));
   finally
     Tracker.Free;
   end;

@@ -6,7 +6,7 @@ unit uFileFind;
 interface
 
 uses
-  System.SysUtils, System.Classes, System.Masks,
+  System.SysUtils, System.Classes, System.Masks, System.Generics.Collections,
   uVfsTypes, uTextEncoding;
 
 const
@@ -75,6 +75,8 @@ type
   // stalls a search, a filter or a selection on a large folder.
   TNameMaskSet = class
   private
+    FMatchAll: Boolean;
+    FExts: TDictionary<string, Boolean>;
     FMasks: TArray<string>;
     FItems: TArray<TMask>;
     FBuilt: TArray<Boolean>;
@@ -234,7 +236,7 @@ function ReadFindHit(const APath: string; out Hit: TFindHit): TFindHitState;
 implementation
 
 uses
-  System.IOUtils, System.Math, System.Generics.Collections,
+  System.IOUtils, System.Math,
   System.RegularExpressions, uPlatformFileOps, uFindArchive, uMaskGroups,
   uSourceStream, uDriveInfo, uStrings;
 
@@ -603,18 +605,84 @@ begin
   end;
 end;
 
+function TryMaskSimpleExt(const AMask: string; out AExtLower: string): Boolean;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := False;
+  if (Length(AMask) < 3) or (AMask[1] <> '*') or (AMask[2] <> '.') then
+    Exit;
+  for I := 3 to Length(AMask) do
+  begin
+    C := AMask[I];
+    if (C = '*') or (C = '?') or (C = '[') or (C = ']') or (C = '.') then
+      Exit;
+  end;
+  AExtLower := LowerCase(Copy(AMask, 3, Length(AMask) - 2));
+  Result := True;
+end;
+
+function ExtractNameExtLower(const AName: string; out AExtLower: string): Boolean;
+var
+  I: Integer;
+begin
+  for I := Length(AName) downto 1 do
+    if AName[I] = '.' then
+    begin
+      if I = Length(AName) then
+        Exit(False);
+      AExtLower := LowerCase(Copy(AName, I + 1, Length(AName) - I));
+      Exit(True);
+    end;
+  Result := False;
+end;
+
 constructor TNameMaskSet.Create(const AMasks: TArray<string>);
+var
+  I, N: Integer;
+  M, ExtLower: string;
 begin
   inherited Create;
-  FMasks := Copy(AMasks);
-  SetLength(FItems, Length(FMasks));
-  SetLength(FBuilt, Length(FMasks));
+  FMatchAll := False;
+  FExts := nil;
+  SetLength(FMasks, Length(AMasks));
+  N := 0;
+  for I := 0 to High(AMasks) do
+  begin
+    M := AMasks[I];
+    // FAR / Win32: * and *.* match every name, including names without a dot.
+    // System.Masks treats '.' as literal, so a bare mask '*.*' would skip
+    // extensionless files like hash-{GUID} temp names.
+    if SameText(M, '*') or SameText(M, '*.*') then
+    begin
+      FMatchAll := True;
+      FreeAndNil(FExts);
+      SetLength(FMasks, 0);
+      Exit;
+    end;
+    if TryMaskSimpleExt(M, ExtLower) then
+    begin
+      if FExts = nil then
+        FExts := TDictionary<string, Boolean>.Create;
+      FExts.AddOrSetValue(ExtLower, True);
+    end
+    else
+    begin
+      FMasks[N] := M;
+      Inc(N);
+    end;
+  end;
+  SetLength(FMasks, N);
+  SetLength(FItems, N);
+  SetLength(FBuilt, N);
 end;
 
 destructor TNameMaskSet.Destroy;
 var
   I: Integer;
 begin
+  FExts.Free;
   for I := 0 to High(FItems) do
     FItems[I].Free;
   inherited;
@@ -623,14 +691,15 @@ end;
 function TNameMaskSet.Matches(const AName: string): Boolean;
 var
   I: Integer;
+  ExtLower: string;
 begin
+  if FMatchAll then
+    Exit(True);
+  if (FExts <> nil) and ExtractNameExtLower(AName, ExtLower) and
+     FExts.ContainsKey(ExtLower) then
+    Exit(True);
   for I := 0 to High(FMasks) do
   begin
-    // FAR / Win32: * and *.* match every name, including names without a dot.
-    // System.Masks treats '.' as literal, so a bare mask '*.*' would skip
-    // extensionless files like hash-{GUID} temp names.
-    if SameText(FMasks[I], '*') or SameText(FMasks[I], '*.*') then
-      Exit(True);
     if not FBuilt[I] then
     begin
       FItems[I] := TMask.Create(FMasks[I]);

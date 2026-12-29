@@ -475,6 +475,7 @@ var
   LFT: TFileTime;
   DosDate, DosTime: Word;
 begin
+  {$WARN SYMBOL_PLATFORM OFF}
   ASR := Default(TSearchRec);
   ASR.ExcludeAttr := 0;
   ASR.FindHandle := FindFirstFileExW(PChar(APattern),
@@ -493,6 +494,7 @@ begin
     ASR.Time := (Integer(DosDate) shl 16) or DosTime;
     {$WARN SYMBOL_DEPRECATED ON}
   end;
+  {$WARN SYMBOL_PLATFORM ON}
   Result := 0;
 end;
 

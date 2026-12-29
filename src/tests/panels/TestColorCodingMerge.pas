@@ -25,6 +25,7 @@ type
     [Test] procedure TestSortPriorityParsedWrittenAndResolved;
     [Test] procedure TestColorHexRoundTrip;
     [Test] procedure TestColorCodingGroupsToJsonRoundTrip;
+    [Test] procedure TestSimpleAndCompoundExtensionMasksMatch;
   end;
 
 implementation
@@ -272,6 +273,27 @@ end;
 procedure TTestColorCodingMerge.TestColorCodingGroupsToJsonRoundTrip;
 begin
   TestColorCodingMerge.TestColorCodingGroupsToJsonRoundTrip;
+end;
+
+procedure TTestColorCodingMerge.TestSimpleAndCompoundExtensionMasksMatch;
+var
+  Groups: TArray<TColorCodingGroup>;
+  Fg, Bg: TAlphaColor;
+begin
+  Assert.IsTrue(ParseColorCodingJson(
+    '{"groups":[' +
+    '{"name":"Tarballs","mask":"*.tar.gz","normal":{"fg":"#112233"}},' +
+    '{"name":"Code","mask":"*.pas;*.gitignore","normal":{"fg":"#445566"}}' +
+    ']}', Groups));
+  SetActiveColorCodingGroups(Groups);
+  Assert.IsTrue(ColorCodingResolve('backup.tar.gz', False, ccsNormal, Fg, Bg));
+  Assert.AreEqual(TAlphaColor($FF112233), Fg, 'compound extension stays on TMask');
+  Assert.IsTrue(ColorCodingResolve('MAIN.PAS', False, ccsNormal, Fg, Bg));
+  Assert.AreEqual(TAlphaColor($FF445566), Fg, 'simple extension matches case-insensitively');
+  Assert.IsTrue(ColorCodingResolve('.gitignore', False, ccsNormal, Fg, Bg));
+  Assert.AreEqual(TAlphaColor($FF445566), Fg, 'dotfile matches *.ext mask');
+  Assert.IsFalse(ColorCodingResolve('trailing.', False, ccsNormal, Fg, Bg),
+    'trailing dot does not match *.ext');
 end;
 
 initialization

@@ -27,6 +27,7 @@ type
     [Test] procedure TestUtf7RoundTrip;
     [Test] procedure TestUtf7IsNeverDetected;
     [Test] procedure TestUpperCaseCyrillicSingleByteDetected;
+    [Test] procedure TestDecodeTextSpanWithEncoding;
   end;
 
 implementation
@@ -271,6 +272,31 @@ begin
   Assert.IsFalse(IsChinese(Enc), 'one CP1251 capitals word');
   Assert.IsTrue(DetectAndDecodeText(BytesIn(UpperCase(cPrivet), 866), Text, Enc, IsBin));
   Assert.IsFalse(IsChinese(Enc), 'one CP866 capitals word');
+end;
+
+procedure TTestTextEncoding.TestDecodeTextSpanWithEncoding;
+var
+  Buf, Inner: TBytes;
+begin
+  Buf := TEncoding.UTF8.GetBytes('xx' + cPrivet + 'yy');
+  Assert.AreEqual(cPrivet, DecodeTextSpanWithEncoding(Buf, 2, Length(Buf) - 4, tfeUtf8),
+    'UTF-8 slice matches without copying');
+
+  Inner := EncodeTextBytes(cPrivet, tfeUtf7);
+  SetLength(Buf, 3 + Length(Inner) + 2);
+  Buf[0] := Ord('A'); Buf[1] := Ord('B'); Buf[2] := Ord('C');
+  Move(Inner[0], Buf[3], Length(Inner));
+  Buf[3 + Length(Inner)] := Ord('Z'); Buf[4 + Length(Inner)] := Ord('Z');
+  Assert.AreEqual(cPrivet, DecodeTextSpanWithEncoding(Buf, 3, Length(Inner), tfeUtf7),
+    'UTF-7 slice matches');
+
+  Inner := EncodeTextBytes(cPrivet, tfeOem);
+  SetLength(Buf, 1 + Length(Inner) + 1);
+  Buf[0] := Ord('!');
+  Move(Inner[0], Buf[1], Length(Inner));
+  Buf[1 + Length(Inner)] := Ord('!');
+  Assert.AreEqual(cPrivet, DecodeTextSpanWithEncoding(Buf, 1, Length(Inner), tfeOem),
+    'OEM slice uses cached code page');
 end;
 
 initialization

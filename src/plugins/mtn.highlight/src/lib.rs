@@ -54,6 +54,7 @@ struct Engine {
     states: Vec<Entry>,
     generation: u32,
     classes: HashMap<Scope, Option<u8>>,
+    mapping_keys: HashMap<Scope, bool>,
 }
 
 static mut ENGINE: Option<Engine> = None;
@@ -70,6 +71,7 @@ fn engine() -> &'static mut Engine {
                 states: Vec::new(),
                 generation: 1,
                 classes: HashMap::new(),
+                mapping_keys: HashMap::new(),
             }
         })
     }
@@ -155,8 +157,11 @@ fn class_of(eng: &mut Engine, stack: &ScopeStack) -> u8 {
     // A quoted key of a mapping (JSON) is a key, not a string.
     if found == STRING {
         for scope in scopes.iter() {
-            let name = scope.build_string();
-            if name.starts_with("meta.mapping.key") || name.starts_with("meta.property-name") {
+            let is_key = *eng.mapping_keys.entry(*scope).or_insert_with(|| {
+                let name = scope.build_string();
+                name.starts_with("meta.mapping.key") || name.starts_with("meta.property-name")
+            });
+            if is_key {
                 return KEY;
             }
         }
@@ -170,15 +175,14 @@ fn state_id(generation: u32, index: usize) -> i32 {
 
 fn intern(eng: &mut Engine, lang: usize, parse: ParseState, stack: ScopeStack) -> i32 {
     if stack.is_empty() {
-        if eng.fresh[lang].is_none() {
-            eng.fresh[lang] = Some(ParseState::new(&eng.set.syntaxes()[lang]));
-        }
-        if eng.fresh[lang].as_ref() == Some(&parse) {
+        let fresh = eng.fresh[lang]
+            .get_or_insert_with(|| ParseState::new(&eng.set.syntaxes()[lang]));
+        if *fresh == parse {
             return 0;
         }
     }
     for (i, e) in eng.states.iter().enumerate() {
-        if e.lang == lang && e.parse == parse && e.stack == stack {
+        if e.lang == lang && e.stack == stack && e.parse == parse {
             return state_id(eng.generation, i);
         }
     }
@@ -218,18 +222,28 @@ pub extern "C" fn hl_line(
 ) -> i32 {
     let eng = engine();
     let lang = lang as usize;
-    if lang == eng.set.syntaxes().len() {
+    let syntax_count = eng.set.syntaxes().len();
+    if lang == syntax_count {
         let bytes = unsafe {
             std::slice::from_raw_parts(line_ptr as usize as *const u8, line_len as usize)
         };
         let spans = plain_line(&String::from_utf8_lossy(bytes));
         return write_out(out_ptr, out_cap, 0, &spans);
     }
-    if lang > eng.set.syntaxes().len() {
+    if lang == syntax_count + 1 {
+        let bytes = unsafe {
+            std::slice::from_raw_parts(line_ptr as usize as *const u8, line_len as usize)
+        };
+        let (state_out, spans) = markdown_line(&String::from_utf8_lossy(bytes), state_in);
+        return write_out(out_ptr, out_cap, state_out, &spans);
+    }
+    if lang > syntax_count + 1 {
         return -1;
     }
     let (mut parse, mut stack) = if state_in == 0 {
-        (ParseState::new(&eng.set.syntaxes()[lang]), ScopeStack::new())
+        let fresh = eng.fresh[lang]
+            .get_or_insert_with(|| ParseState::new(&eng.set.syntaxes()[lang]));
+        (fresh.clone(), ScopeStack::new())
     } else {
         let idx = (state_in as u32 & 0xffff) as usize;
         let gen = (state_in as u32 >> 16) & 0x7fff;
@@ -272,6 +286,296 @@ pub extern "C" fn hl_line(
 
     let state_out = intern(eng, lang, parse, stack);
     write_out(out_ptr, out_cap, state_out, &spans)
+}
+
+/// Fast stateful Markdown lexer: avoids syntect's heavy regex-fancy Markdown grammar
+/// while coloring headings, fences, math blocks, HTML comments, quotes, lists, tables,
+/// inline code, links, emphasis and URLs in linear time.
+const MD_NORMAL: i32 = 0;
+const MD_FENCE_TICK: i32 = 1;
+const MD_FENCE_TILDE: i32 = 2;
+const MD_MATH_BLOCK: i32 = 3;
+const MD_HTML_COMMENT: i32 = 4;
+
+fn is_md_fence_close(trimmed: &str, ch: u8) -> bool {
+    let b = trimmed.as_bytes();
+    let mut n = 0usize;
+    while n < b.len() && b[n] == ch {
+        n += 1;
+    }
+    n >= 3 && b[n..].iter().all(|&x| x == b' ' || x == b'\t')
+}
+
+fn is_md_thematic_break(trimmed: &str) -> bool {
+    let b = trimmed.as_bytes();
+    if b.is_empty() {
+        return false;
+    }
+    let ch = b[0];
+    if !matches!(ch, b'-' | b'*' | b'_') {
+        return false;
+    }
+    let mut count = 0usize;
+    for &x in b {
+        if x == ch {
+            count += 1;
+        } else if x != b' ' && x != b'\t' {
+            return false;
+        }
+    }
+    count >= 3
+}
+
+fn scan_md_inline(line: &str, start: usize, spans: &mut Vec<(usize, usize, u8)>) -> i32 {
+    let bytes = line.as_bytes();
+    let n = bytes.len();
+    let mut i = start;
+    while i < n {
+        let rest = &line[i..];
+        // HTML comment
+        if rest.starts_with("<!--") {
+            if let Some(end) = rest[4..].find("-->") {
+                let to = i + 4 + end + 3;
+                push_span(spans, n, i, to, COMMENT);
+                i = to;
+                continue;
+            } else {
+                push_span(spans, n, i, n, COMMENT);
+                return MD_HTML_COMMENT;
+            }
+        }
+        let b = bytes[i];
+        // Inline code: `...` or ``...``
+        if b == b'`' {
+            let mut ticks = 0usize;
+            while i + ticks < n && bytes[i + ticks] == b'`' {
+                ticks += 1;
+            }
+            let pat = &line[i..i + ticks];
+            if let Some(rel) = line[i + ticks..].find(pat) {
+                let to = i + ticks + rel + ticks;
+                push_span(spans, n, i, to, STRING);
+                i = to;
+                continue;
+            }
+            push_span(spans, n, i, i + ticks, OPERATOR);
+            i += ticks;
+            continue;
+        }
+        // Wikilink [[...]]
+        if rest.starts_with("[[") {
+            if let Some(rel) = rest[2..].find("]]") {
+                push_span(spans, n, i, i + 2, OPERATOR);
+                push_span(spans, n, i + 2, i + 2 + rel, CONSTANT);
+                push_span(spans, n, i + 2 + rel, i + 4 + rel, OPERATOR);
+                i += 4 + rel;
+                continue;
+            }
+        }
+        // Image or link: ![text](url) or [text](url)
+        if b == b'[' || (b == b'!' && i + 1 < n && bytes[i + 1] == b'[') {
+            let lb = if b == b'!' { i + 1 } else { i };
+            if let Some(rb_rel) = line[lb + 1..].find(']') {
+                let rb = lb + 1 + rb_rel;
+                if rb + 1 < n && bytes[rb + 1] == b'(' {
+                    if let Some(rp_rel) = line[rb + 2..].find(')') {
+                        let rp = rb + 2 + rp_rel;
+                        push_span(spans, n, i, lb + 1, OPERATOR);
+                        push_span(spans, n, lb + 1, rb, FUNCTION);
+                        push_span(spans, n, rb, rb + 2, OPERATOR);
+                        push_span(spans, n, rb + 2, rp, CONSTANT);
+                        push_span(spans, n, rp, rp + 1, OPERATOR);
+                        i = rp + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        // Bare URLs
+        let at_word = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+        if at_word
+            && (rest.starts_with("http://")
+                || rest.starts_with("https://")
+                || rest.starts_with("ftp://")
+                || rest.starts_with("www."))
+        {
+            let len = rest
+                .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '\'' | ')'))
+                .unwrap_or(rest.len());
+            let trimmed = rest[..len].trim_end_matches(|ch| matches!(ch, '.' | ',' | ';' | ':' | '!' | '?'));
+            let step = trimmed.len().max(1);
+            push_span(spans, n, i, i + step, CONSTANT);
+            i += step;
+            continue;
+        }
+        // Bold spans (double asterisk or double underscore)
+        if rest.starts_with("**") || rest.starts_with("__") {
+            let delim = &line[i..i + 2];
+            if let Some(rel) = line[i + 2..].find(delim) {
+                if rel > 0 {
+                    let to = i + 4 + rel;
+                    push_span(spans, n, i, to, TYPE);
+                    i = to;
+                    continue;
+                }
+            }
+        }
+        // Inline math $...$
+        if b == b'$' && i + 1 < n && bytes[i + 1] != b' ' && bytes[i + 1] != b'$' {
+            if let Some(rel) = line[i + 1..].find('$') {
+                if rel > 0 && bytes[i + rel] != b' ' {
+                    let to = i + 2 + rel;
+                    push_span(spans, n, i, to, CONSTANT);
+                    i = to;
+                    continue;
+                }
+            }
+        }
+        // Table column separator
+        if b == b'|' {
+            push_span(spans, n, i, i + 1, OPERATOR);
+            i += 1;
+            continue;
+        }
+        // Simple HTML tag <tag ...> or </tag>
+        if b == b'<' && i + 1 < n && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'/') {
+            if let Some(gt_rel) = line[i + 1..].find('>') {
+                let to = i + 2 + gt_rel;
+                push_span(spans, n, i, to, KEYWORD);
+                i = to;
+                continue;
+            }
+        }
+        // Advance one UTF-8 character safely.
+        let ch_len = rest.chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+        i += ch_len;
+    }
+    MD_NORMAL
+}
+
+fn markdown_line(line: &str, state_in: i32) -> (i32, Vec<(usize, usize, u8)>) {
+    let n = line.len();
+    let mut spans: Vec<(usize, usize, u8)> = Vec::new();
+    if n == 0 {
+        return (state_in, spans);
+    }
+    let bytes = line.as_bytes();
+    let mut indent = 0usize;
+    while indent < n && (bytes[indent] == b' ' || bytes[indent] == b'\t') {
+        indent += 1;
+    }
+    let trimmed = &line[indent..];
+
+    match state_in {
+        MD_FENCE_TICK => {
+            if indent <= 3 && is_md_fence_close(trimmed, b'`') {
+                push_span(&mut spans, n, indent, n, PREPROCESSOR);
+                return (MD_NORMAL, spans);
+            }
+            push_span(&mut spans, n, 0, n, STRING);
+            return (MD_FENCE_TICK, spans);
+        }
+        MD_FENCE_TILDE => {
+            if indent <= 3 && is_md_fence_close(trimmed, b'~') {
+                push_span(&mut spans, n, indent, n, PREPROCESSOR);
+                return (MD_NORMAL, spans);
+            }
+            push_span(&mut spans, n, 0, n, STRING);
+            return (MD_FENCE_TILDE, spans);
+        }
+        MD_MATH_BLOCK => {
+            push_span(&mut spans, n, 0, n, CONSTANT);
+            if trimmed.contains("$$") {
+                return (MD_NORMAL, spans);
+            }
+            return (MD_MATH_BLOCK, spans);
+        }
+        MD_HTML_COMMENT => {
+            if let Some(end) = line.find("-->") {
+                let to = end + 3;
+                push_span(&mut spans, n, 0, to, COMMENT);
+                let out = scan_md_inline(line, to, &mut spans);
+                return (out, spans);
+            }
+            push_span(&mut spans, n, 0, n, COMMENT);
+            return (MD_HTML_COMMENT, spans);
+        }
+        _ => {}
+    }
+
+    // Opening fenced code block
+    if indent <= 3 && trimmed.starts_with("```") {
+        push_span(&mut spans, n, indent, n, PREPROCESSOR);
+        return (MD_FENCE_TICK, spans);
+    }
+    if indent <= 3 && trimmed.starts_with("~~~") {
+        push_span(&mut spans, n, indent, n, PREPROCESSOR);
+        return (MD_FENCE_TILDE, spans);
+    }
+    // Display math block $$
+    if trimmed.starts_with("$$") {
+        push_span(&mut spans, n, indent, n, CONSTANT);
+        if trimmed[2..].contains("$$") {
+            return (MD_NORMAL, spans);
+        }
+        return (MD_MATH_BLOCK, spans);
+    }
+    // ATX heading: # .. ######
+    if indent <= 3 && trimmed.starts_with('#') {
+        let mut hashes = 0usize;
+        while hashes < trimmed.len() && hashes < 6 && trimmed.as_bytes()[hashes] == b'#' {
+            hashes += 1;
+        }
+        if hashes == trimmed.len()
+            || matches!(trimmed.as_bytes()[hashes], b' ' | b'\t')
+        {
+            push_span(&mut spans, n, indent, n, KEYWORD);
+            return (MD_NORMAL, spans);
+        }
+    }
+    // Thematic break: --- / *** / ___
+    if indent <= 3 && is_md_thematic_break(trimmed) {
+        push_span(&mut spans, n, indent, n, OPERATOR);
+        return (MD_NORMAL, spans);
+    }
+    // Blockquote: > ...
+    if trimmed.starts_with('>') {
+        let mut pos = indent;
+        while pos < n && matches!(bytes[pos], b'>' | b' ' | b'\t') {
+            pos += 1;
+        }
+        push_span(&mut spans, n, indent, pos, OPERATOR);
+        push_span(&mut spans, n, pos, n, COMMENT);
+        return (MD_NORMAL, spans);
+    }
+    // Unordered or ordered list marker
+    let mut inline_from = indent;
+    let tb = trimmed.as_bytes();
+    if tb.len() >= 2 && matches!(tb[0], b'-' | b'*' | b'+') && matches!(tb[1], b' ' | b'\t') {
+        push_span(&mut spans, n, indent, indent + 1, OPERATOR);
+        inline_from = indent + 2;
+        // Task list checkbox: [ ] or [x]
+        if inline_from + 3 <= n
+            && bytes[inline_from] == b'['
+            && bytes[inline_from + 2] == b']'
+            && matches!(bytes[inline_from + 1], b' ' | b'x' | b'X')
+        {
+            push_span(&mut spans, n, inline_from, inline_from + 3, KEYWORD);
+            inline_from += 3;
+        }
+    } else if !tb.is_empty() && tb[0].is_ascii_digit() {
+        let mut d = 0usize;
+        while d < tb.len() && tb[d].is_ascii_digit() {
+            d += 1;
+        }
+        if d > 0 && d + 1 < tb.len() && matches!(tb[d], b'.' | b')') && matches!(tb[d + 1], b' ' | b'\t') {
+            push_span(&mut spans, n, indent, indent + d + 1, NUMBER);
+            inline_from = indent + d + 2;
+        }
+    }
+
+    let state_out = scan_md_inline(line, inline_from, &mut spans);
+    (state_out, spans)
 }
 
 /// Colors plain text: numbers, punctuation and links. Spans are byte ranges of the line.
@@ -350,6 +654,7 @@ pub extern "C" fn mtn_plugin_init() -> i32 {
     let mut order: Vec<usize> = (0..eng.set.syntaxes().len()).collect();
     // C++ before C and Objective-C: a header (.h) is read as C++.
     order.sort_by_key(|&i| if eng.set.syntaxes()[i].name == "C++" { 0 } else { 1 });
+    let markdown_lang = (eng.set.syntaxes().len() + 1) as i32;
     let mut claimed: HashSet<String> = HashSet::new();
     for idx in order {
         let syn = &eng.set.syntaxes()[idx];
@@ -366,13 +671,18 @@ pub extern "C" fn mtn_plugin_init() -> i32 {
             continue;
         }
         let joined = exts.join(";");
+        let lang_id = if syn.name == "Markdown" {
+            markdown_lang
+        } else {
+            idx as i32
+        };
         unsafe {
             register_highlighter_state(
                 joined.as_ptr() as usize as i32,
                 joined.len() as i32,
                 export.as_ptr() as usize as i32,
                 export.len() as i32,
-                idx as i32,
+                lang_id,
             );
         }
     }

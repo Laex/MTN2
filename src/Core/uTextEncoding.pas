@@ -40,6 +40,10 @@ function DetectAndDecodeText(const ABytes: TBytes; out AText: string;
 /// <summary>Force-decode with a chosen encoding (skips BOM for UTF-8/16 when present).</summary>
 function DecodeTextWithEncoding(const ABytes: TBytes;
   AEncoding: TTextFileEncoding): string;
+/// <summary>Force-decode a slice ABytes[AIndex .. AIndex + ACount - 1] without
+/// copying the byte buffer.</summary>
+function DecodeTextSpanWithEncoding(const ABytes: TBytes;
+  AIndex, ACount: Integer; AEncoding: TTextFileEncoding): string;
 function EncodeTextBytes(const AText: string; AEncoding: TTextFileEncoding): TBytes;
 /// <summary>Drop a trailing UTF-8 multi-byte sequence left incomplete by an
 /// arbitrary byte-count sample cut (not a real encoding error). Callers that
@@ -59,16 +63,63 @@ function BytesSurviveDecoding(const ABytes: TBytes; AEncoding: TTextFileEncoding
 implementation
 
 uses
-  uPlatformInfo;
+  System.SyncObjs, uPlatformInfo;
 
 const
   cCpGbk = 936;
   cCpBig5 = 950;
   cCpGb18030 = 54936;
 
-function OemEncoding: TEncoding;
+type
+  TCachedEncodingSlot = record
+    CodePage: Integer;
+    Tried: Boolean;
+    Encoding: TEncoding;
+  end;
+
+var
+  GEncLock: TCriticalSection;
+  GEncSlots: array[0..3] of TCachedEncodingSlot;
+
+function CachedCodePageEncoding(ACodePage: Integer): TEncoding;
+var
+  I, FreeIdx: Integer;
+  Enc: TEncoding;
 begin
-  Result := TEncoding.GetEncoding(PlatformOemCodePage);
+  Result := nil;
+  if ACodePage <= 0 then
+    Exit;
+  GEncLock.Enter;
+  try
+    FreeIdx := -1;
+    for I := Low(GEncSlots) to High(GEncSlots) do
+    begin
+      if GEncSlots[I].Tried and (GEncSlots[I].CodePage = ACodePage) then
+        Exit(GEncSlots[I].Encoding);
+      if (FreeIdx < 0) and not GEncSlots[I].Tried then
+        FreeIdx := I;
+    end;
+    try
+      Enc := TEncoding.GetEncoding(ACodePage);
+    except
+      on Exception do
+        Enc := nil;
+    end;
+    if FreeIdx >= 0 then
+    begin
+      GEncSlots[FreeIdx].CodePage := ACodePage;
+      GEncSlots[FreeIdx].Tried := True;
+      GEncSlots[FreeIdx].Encoding := Enc;
+    end;
+    Result := Enc;
+  finally
+    GEncLock.Leave;
+  end;
+end;
+
+function CachedOemEncoding: TEncoding;
+begin
+  Result := CachedCodePageEncoding(PlatformOemCodePage);
 end;
 
 { Byte-for-char fallback when TEncoding cannot map the buffer. }
@@ -139,21 +190,19 @@ end;
 // A code page the platform cannot provide leaves the bytes as Latin-1 on
 // decoding and as the low bytes of the characters on encoding, like any other
 // mapping failure.
-function DecodeCodePage(const ABytes: TBytes; ACodePage: Integer): string;
+function DecodeCodePageSpan(const ABytes: TBytes; AIndex, ACount, ACodePage: Integer): string;
 var
   Enc: TEncoding;
 begin
-  try
-    Enc := TEncoding.GetEncoding(ACodePage);
-  except
-    on E: Exception do
-      Exit(BytesAsLatin1(ABytes, 0, Length(ABytes)));
-  end;
-  try
-    Result := SafeGetString(Enc, ABytes);
-  finally
-    Enc.Free;
-  end;
+  Enc := CachedCodePageEncoding(ACodePage);
+  if Enc = nil then
+    Exit(BytesAsLatin1(ABytes, AIndex, ACount));
+  Result := SafeGetString(Enc, ABytes, AIndex, ACount);
+end;
+
+function DecodeCodePage(const ABytes: TBytes; ACodePage: Integer): string;
+begin
+  Result := DecodeCodePageSpan(ABytes, 0, Length(ABytes), ACodePage);
 end;
 
 function EncodeCodePage(const AText: string; ACodePage: Integer): TBytes;
@@ -161,45 +210,49 @@ var
   Enc: TEncoding;
   I: Integer;
 begin
-  try
-    Enc := TEncoding.GetEncoding(ACodePage);
-  except
-    on E: Exception do
-    begin
-      SetLength(Result, Length(AText));
-      for I := 1 to Length(AText) do
-        Result[I - 1] := Byte(Ord(AText[I]) and $FF);
-      Exit;
-    end;
+  Enc := CachedCodePageEncoding(ACodePage);
+  if Enc = nil then
+  begin
+    SetLength(Result, Length(AText));
+    for I := 1 to Length(AText) do
+      Result[I - 1] := Byte(Ord(AText[I]) and $FF);
+    Exit;
   end;
-  try
-    Result := SafeGetBytes(Enc, AText);
-  finally
-    Enc.Free;
-  end;
+  Result := SafeGetBytes(Enc, AText);
 end;
 
 const
   cB64Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-function Base64Value(AByte: Byte): Integer;
+function Base64Value(AByte: Byte): Integer; inline;
 begin
-  if AByte < $80 then
-    Result := Pos(Char(AByte), cB64Alphabet) - 1
+  case AByte of
+    $41..$5A: Result := AByte - $41;       // 'A'..'Z'
+    $61..$7A: Result := AByte - $61 + 26;  // 'a'..'z'
+    $30..$39: Result := AByte - $30 + 52;  // '0'..'9'
+    $2B: Result := 62;                     // '+'
+    $2F: Result := 63;                     // '/'
   else
     Result := -1;
+  end;
 end;
 
 // UTF-7 is decoded here instead of through TEncoding so that it behaves the
 // same on every platform. A stray byte >= $80 is kept as a Latin-1 character.
-function DecodeUtf7(const ABytes: TBytes; AIndex: Integer = 0): string;
+function DecodeUtf7(const ABytes: TBytes; AIndex: Integer = 0;
+  ACount: Integer = -1): string;
 var
   I, N, Acc, Bits, V: Integer;
   InB64: Boolean;
   B: Byte;
   Text: TStringBuilder;
 begin
-  N := Length(ABytes);
+  if ACount < 0 then
+    N := Length(ABytes)
+  else
+    N := AIndex + ACount;
+  if N > Length(ABytes) then
+    N := Length(ABytes);
   // One buffer for the file. Appending each character stalls opening a long
   // UTF-7 text.
   if N > AIndex then
@@ -739,7 +792,7 @@ end;
 function DetectAndDecodeText(const ABytes: TBytes; out AText: string;
   out AEncoding: TTextFileEncoding; out AIsBinary: Boolean): Boolean;
 var
-  N, Mb, ScoreAnsi, ScoreOem, HitsAnsi, HitsOem, Margin: Integer;
+  N, ScoreAnsi, ScoreOem, HitsAnsi, HitsOem, Margin: Integer;
   PreferOem: Boolean;
   Enc: TEncoding;
 begin
@@ -776,18 +829,9 @@ begin
     Exit(False);
   end;
 
-  // Structurally valid UTF-8 with real multi-byte chars -> strong UTF-8.
-  // Pure ASCII is also UTF-8.
+  // Structurally valid UTF-8 (including pure ASCII).
   if IsLikelyUtf8(ABytes) then
   begin
-    Mb := Utf8MultiByteCount(ABytes);
-    if Mb > 0 then
-    begin
-      AEncoding := tfeUtf8;
-      AText := SafeGetString(TEncoding.UTF8, ABytes);
-      Exit(True);
-    end;
-    // ASCII-only: still UTF-8 (compatible with ANSI/OEM for 7-bit).
     AEncoding := tfeUtf8;
     AText := SafeGetString(TEncoding.UTF8, ABytes);
     Exit(True);
@@ -812,12 +856,11 @@ begin
   if PreferOem then
   begin
     AEncoding := tfeOem;
-    Enc := OemEncoding;
-    try
-      AText := SafeGetString(Enc, ABytes);
-    finally
-      Enc.Free;
-    end;
+    Enc := CachedOemEncoding;
+    if Enc <> nil then
+      AText := SafeGetString(Enc, ABytes)
+    else
+      AText := BytesAsLatin1(ABytes, 0, N);
   end
   else
   begin
@@ -827,62 +870,71 @@ begin
   Result := True;
 end;
 
-function DecodeTextWithEncoding(const ABytes: TBytes;
-  AEncoding: TTextFileEncoding): string;
+function DecodeTextSpanWithEncoding(const ABytes: TBytes;
+  AIndex, ACount: Integer; AEncoding: TTextFileEncoding): string;
 var
-  N: Integer;
   Enc: TEncoding;
 begin
-  N := Length(ABytes);
-  if N = 0 then
+  if AIndex < 0 then
+    AIndex := 0;
+  if (ACount <= 0) or (AIndex >= Length(ABytes)) then
     Exit('');
+  if AIndex + ACount > Length(ABytes) then
+    ACount := Length(ABytes) - AIndex;
 
   case AEncoding of
     tfeUtf8Bom:
       begin
-        if (N >= 3) and (ABytes[0] = $EF) and (ABytes[1] = $BB) and (ABytes[2] = $BF) then
-          Result := SafeGetString(TEncoding.UTF8, ABytes, 3, N - 3)
+        if (ACount >= 3) and (ABytes[AIndex] = $EF) and
+           (ABytes[AIndex + 1] = $BB) and (ABytes[AIndex + 2] = $BF) then
+          Result := SafeGetString(TEncoding.UTF8, ABytes, AIndex + 3, ACount - 3)
         else
-          Result := SafeGetString(TEncoding.UTF8, ABytes);
+          Result := SafeGetString(TEncoding.UTF8, ABytes, AIndex, ACount);
       end;
     tfeUtf16LE:
       begin
-        if (N >= 2) and (ABytes[0] = $FF) and (ABytes[1] = $FE) then
-          Result := SafeGetString(TEncoding.Unicode, ABytes, 2, N - 2)
+        if (ACount >= 2) and (ABytes[AIndex] = $FF) and (ABytes[AIndex + 1] = $FE) then
+          Result := SafeGetString(TEncoding.Unicode, ABytes, AIndex + 2, ACount - 2)
         else
-          Result := SafeGetString(TEncoding.Unicode, ABytes);
+          Result := SafeGetString(TEncoding.Unicode, ABytes, AIndex, ACount);
       end;
     tfeUtf16BE:
       begin
-        if (N >= 2) and (ABytes[0] = $FE) and (ABytes[1] = $FF) then
-          Result := SafeGetString(TEncoding.BigEndianUnicode, ABytes, 2, N - 2)
+        if (ACount >= 2) and (ABytes[AIndex] = $FE) and (ABytes[AIndex + 1] = $FF) then
+          Result := SafeGetString(TEncoding.BigEndianUnicode, ABytes, AIndex + 2, ACount - 2)
         else
-          Result := SafeGetString(TEncoding.BigEndianUnicode, ABytes);
+          Result := SafeGetString(TEncoding.BigEndianUnicode, ABytes, AIndex, ACount);
       end;
     tfeAnsi:
-      Result := SafeGetString(TEncoding.Default, ABytes);
+      Result := SafeGetString(TEncoding.Default, ABytes, AIndex, ACount);
     tfeOem:
       begin
-        Enc := OemEncoding;
-        try
-          Result := SafeGetString(Enc, ABytes);
-        finally
-          Enc.Free;
-        end;
+        Enc := CachedOemEncoding;
+        if Enc <> nil then
+          Result := SafeGetString(Enc, ABytes, AIndex, ACount)
+        else
+          Result := BytesAsLatin1(ABytes, AIndex, ACount);
       end;
     tfeGbk, tfeGb18030, tfeBig5:
-      Result := DecodeCodePage(ABytes, CodePageOf(AEncoding));
+      Result := DecodeCodePageSpan(ABytes, AIndex, ACount, CodePageOf(AEncoding));
     tfeUtf7:
-      Result := DecodeUtf7(ABytes);
+      Result := DecodeUtf7(ABytes, AIndex, ACount);
   else
     // tfeUtf8
     begin
-      if (N >= 3) and (ABytes[0] = $EF) and (ABytes[1] = $BB) and (ABytes[2] = $BF) then
-        Result := SafeGetString(TEncoding.UTF8, ABytes, 3, N - 3)
+      if (ACount >= 3) and (ABytes[AIndex] = $EF) and
+         (ABytes[AIndex + 1] = $BB) and (ABytes[AIndex + 2] = $BF) then
+        Result := SafeGetString(TEncoding.UTF8, ABytes, AIndex + 3, ACount - 3)
       else
-        Result := SafeGetString(TEncoding.UTF8, ABytes);
+        Result := SafeGetString(TEncoding.UTF8, ABytes, AIndex, ACount);
     end;
   end;
+end;
+
+function DecodeTextWithEncoding(const ABytes: TBytes;
+  AEncoding: TTextFileEncoding): string;
+begin
+  Result := DecodeTextSpanWithEncoding(ABytes, 0, Length(ABytes), AEncoding);
 end;
 
 function EncodeTextBytes(const AText: string; AEncoding: TTextFileEncoding): TBytes;
@@ -917,12 +969,11 @@ begin
     tfeOem:
       begin
         SetLength(Bom, 0);
-        Enc := OemEncoding;
-        try
-          Body := SafeGetBytes(Enc, AText);
-        finally
-          Enc.Free;
-        end;
+        Enc := CachedOemEncoding;
+        if Enc <> nil then
+          Body := SafeGetBytes(Enc, AText)
+        else
+          Body := EncodeCodePage(AText, PlatformOemCodePage);
       end;
     tfeGbk, tfeGb18030, tfeBig5:
       begin
@@ -1014,5 +1065,25 @@ begin
   Result := (Length(Back) - BackSkip = N) and
     ((N = 0) or CompareMem(@ABytes[Skip], @Back[BackSkip], N));
 end;
+
+procedure FreeCachedEncodings;
+var
+  I: Integer;
+begin
+  for I := Low(GEncSlots) to High(GEncSlots) do
+  begin
+    if GEncSlots[I].Encoding <> nil then
+      GEncSlots[I].Encoding.Free;
+    GEncSlots[I].Encoding := nil;
+    GEncSlots[I].Tried := False;
+  end;
+end;
+
+initialization
+  GEncLock := TCriticalSection.Create;
+
+finalization
+  FreeCachedEncodings;
+  FreeAndNil(GEncLock);
 
 end.

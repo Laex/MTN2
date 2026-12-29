@@ -65,6 +65,8 @@ type
     /// <summary>True when the state at the start of ATarget is known; works for at most
     /// ABudgetMs milliseconds getting there.</summary>
     function Reach(ATarget: Integer; const AGetLine: TFunc<Integer, string>; ABudgetMs: Integer): Boolean;
+    /// <summary>Records the already-computed end state of ALine as the start state of ALine + 1.</summary>
+    procedure AcceptNext(ALine, AStateOut: Integer);
     function StateAt(ALine: Integer): Integer;
   end;
 
@@ -95,6 +97,10 @@ function HighlighterIsStateful(AId: Integer): Boolean;
 /// AStateIn is not known to the plugin.</summary>
 function HighlightLineState(AId: Integer; const ALine: string; AStateIn: Integer;
   out ASpans: THighlightSpans; out AStateOut: Integer): Boolean;
+/// <summary>Reads a cached result of HighlightLineState without calling the plugin.
+/// Returns True when the entry was in cache (AHasSpans says whether it produced spans).</summary>
+function HighlightLineStateCached(AId: Integer; const ALine: string; AStateIn: Integer;
+  out ASpans: THighlightSpans; out AStateOut: Integer; out AHasSpans: Boolean): Boolean;
 /// <summary>Forgets the cached answers of a highlighter.</summary>
 procedure ResetHighlighterCache(AId: Integer);
 
@@ -371,37 +377,75 @@ begin
   end;
 end;
 
+function EntryIndexById(AId: Integer): Integer;
+var
+  I: Integer;
+begin
+  if (AId <= 0) or (GEntries = nil) then
+    Exit(-1);
+  if (AId <= GEntries.Count) and (GEntries[AId - 1].Id = AId) then
+    Exit(AId - 1);
+  for I := 0 to GEntries.Count - 1 do
+    if GEntries[I].Id = AId then
+      Exit(I);
+  Result := -1;
+end;
+
 function HighlighterIsStateful(AId: Integer): Boolean;
 var
-  E: THighlighterEntry;
+  Idx: Integer;
 begin
-  Result := False;
-  if AId = 0 then
-    Exit;
-  for E in GEntries do
-    if E.Id = AId then
-      Exit(Assigned(E.Step));
+  Idx := EntryIndexById(AId);
+  Result := (Idx >= 0) and Assigned(GEntries[Idx].Step);
 end;
 
 procedure ResetHighlighterCache(AId: Integer);
 var
+  Idx: Integer;
   E: THighlighterEntry;
 begin
-  for E in GEntries do
-    if E.Id = AId then
-    begin
-      E.Cache.Clear;
-      E.CacheOrder.Clear;
-      E.StepCache.Clear;
-      E.StepOrder.Clear;
-      Exit;
-    end;
+  Idx := EntryIndexById(AId);
+  if Idx < 0 then
+    Exit;
+  E := GEntries[Idx];
+  E.Cache.Clear;
+  E.CacheOrder.Clear;
+  E.StepCache.Clear;
+  E.StepOrder.Clear;
+end;
+
+function HighlightLineStateCached(AId: Integer; const ALine: string; AStateIn: Integer;
+  out ASpans: THighlightSpans; out AStateOut: Integer; out AHasSpans: Boolean): Boolean;
+var
+  Idx: Integer;
+  E: THighlighterEntry;
+  Key: TStepKey;
+  R: TStepResult;
+begin
+  ASpans := nil;
+  AStateOut := AStateIn;
+  AHasSpans := False;
+  Result := False;
+  Idx := EntryIndexById(AId);
+  if Idx < 0 then
+    Exit;
+  E := GEntries[Idx];
+  if not Assigned(E.Step) then
+    Exit;
+  Key.StateIn := AStateIn;
+  Key.Line := ALine;
+  if not E.StepCache.TryGetValue(Key, R) then
+    Exit;
+  AStateOut := R.StateOut;
+  ASpans := R.Spans;
+  AHasSpans := R.Ok and (Length(R.Spans) > 0);
+  Result := True;
 end;
 
 function HighlightLineState(AId: Integer; const ALine: string; AStateIn: Integer;
   out ASpans: THighlightSpans; out AStateOut: Integer): Boolean;
 var
-  I: Integer;
+  Idx: Integer;
   E: THighlighterEntry;
   R: TStepResult;
   Key: TStepKey;
@@ -409,79 +453,75 @@ begin
   ASpans := nil;
   AStateOut := AStateIn;
   Result := False;
-  if AId = 0 then
+  Idx := EntryIndexById(AId);
+  if Idx < 0 then
     Exit;
-  for I := 0 to GEntries.Count - 1 do
-    if GEntries[I].Id = AId then
-    begin
-      E := GEntries[I];
-      if not Assigned(E.Step) then
-        Exit;
-      Key.StateIn := AStateIn;
-      Key.Line := ALine;
-      if not E.StepCache.TryGetValue(Key, R) then
-      begin
-        R := Default(TStepResult);
-        R.StateOut := AStateIn;
-        try
-          R.Ok := E.Step(ALine, AStateIn, R.Spans, R.StateOut);
-        except
-          // A faulty plugin highlighter leaves the line plain.
-          R.Ok := False;
-          R.Spans := nil;
-          R.StateOut := AStateIn;
-        end;
-        if R.StateOut < 0 then
-        begin
-          // The plugin lost the state: nothing cached under it is worth keeping.
-          E.StepCache.Clear;
-          E.StepOrder.Clear;
-          AStateOut := -1;
-          Exit;
-        end;
-        while (E.StepCache.Count >= cCacheLimit) and (E.StepOrder.Count > 0) do
-          E.StepCache.Remove(E.StepOrder.Dequeue);
-        E.StepCache.Add(Key, R);
-        E.StepOrder.Enqueue(Key);
-      end;
-      AStateOut := R.StateOut;
-      ASpans := R.Spans;
-      Exit(R.Ok and (Length(R.Spans) > 0));
+  E := GEntries[Idx];
+  if not Assigned(E.Step) then
+    Exit;
+  Key.StateIn := AStateIn;
+  Key.Line := ALine;
+  if not E.StepCache.TryGetValue(Key, R) then
+  begin
+    R := Default(TStepResult);
+    R.StateOut := AStateIn;
+    try
+      R.Ok := E.Step(ALine, AStateIn, R.Spans, R.StateOut);
+    except
+      // A faulty plugin highlighter leaves the line plain.
+      R.Ok := False;
+      R.Spans := nil;
+      R.StateOut := AStateIn;
     end;
+    if R.StateOut < 0 then
+    begin
+      // The plugin lost the state: nothing cached under it is worth keeping.
+      E.StepCache.Clear;
+      E.StepOrder.Clear;
+      AStateOut := -1;
+      Exit;
+    end;
+    while (E.StepCache.Count >= cCacheLimit) and (E.StepOrder.Count > 0) do
+      E.StepCache.Remove(E.StepOrder.Dequeue);
+    E.StepCache.Add(Key, R);
+    E.StepOrder.Enqueue(Key);
+  end;
+  AStateOut := R.StateOut;
+  ASpans := R.Spans;
+  Result := R.Ok and (Length(R.Spans) > 0);
 end;
 
 function HighlightLine(AId: Integer; const ALine: string; out ASpans: THighlightSpans): Boolean;
 var
-  I: Integer;
+  Idx: Integer;
   E: THighlighterEntry;
 begin
   ASpans := nil;
   Result := False;
   if (AId = 0) or (ALine = '') then
     Exit;
-  for I := 0 to GEntries.Count - 1 do
-    if GEntries[I].Id = AId then
-    begin
-      E := GEntries[I];
-      if Assigned(E.Step) then
-        Exit;
-      if not E.Cache.TryGetValue(ALine, ASpans) then
-      begin
+  Idx := EntryIndexById(AId);
+  if Idx < 0 then
+    Exit;
+  E := GEntries[Idx];
+  if Assigned(E.Step) then
+    Exit;
+  if not E.Cache.TryGetValue(ALine, ASpans) then
+  begin
+    ASpans := nil;
+    try
+      if not E.Provider(ALine, ASpans) then
         ASpans := nil;
-        try
-          if not E.Provider(ALine, ASpans) then
-            ASpans := nil;
-        except
-          // A faulty plugin highlighter leaves the line plain.
-          ASpans := nil;
-        end;
-        while (E.Cache.Count >= cCacheLimit) and (E.CacheOrder.Count > 0) do
-          E.Cache.Remove(E.CacheOrder.Dequeue);
-        E.Cache.Add(ALine, ASpans);
-        E.CacheOrder.Enqueue(ALine);
-      end;
-      Exit(Length(ASpans) > 0);
+    except
+      // A faulty plugin highlighter leaves the line plain.
+      ASpans := nil;
     end;
+    while (E.Cache.Count >= cCacheLimit) and (E.CacheOrder.Count > 0) do
+      E.Cache.Remove(E.CacheOrder.Dequeue);
+    E.Cache.Add(ALine, ASpans);
+    E.CacheOrder.Enqueue(ALine);
+  end;
+  Result := Length(ASpans) > 0;
 end;
 
 { THighlightTracker }
@@ -516,19 +556,28 @@ begin
     Result := 0;
 end;
 
+procedure THighlightTracker.AcceptNext(ALine, AStateOut: Integer);
+begin
+  if (ALine < 0) or (AStateOut < 0) then
+    Exit;
+  if ALine = FStates.Count - 1 then
+    FStates.Add(AStateOut);
+end;
+
 function THighlightTracker.Reach(ATarget: Integer; const AGetLine: TFunc<Integer, string>;
   ABudgetMs: Integer): Boolean;
 var
   Watch: TStopwatch;
   Spans: THighlightSpans;
-  Cur, Next, N: Integer;
+  Cur, Next: Integer;
 begin
   if ATarget < 0 then
     Exit(False);
   if ATarget < FStates.Count then
     Exit(True);
+  if ABudgetMs <= 0 then
+    Exit(False);
   Watch := TStopwatch.StartNew;
-  N := 0;
   while FStates.Count <= ATarget do
   begin
     Cur := FStates.Count - 1;
@@ -541,8 +590,7 @@ begin
       Exit(ATarget = 0);
     end;
     FStates.Add(Next);
-    Inc(N);
-    if ((N and 15) = 0) and (Watch.ElapsedMilliseconds >= ABudgetMs) then
+    if Watch.ElapsedMilliseconds >= ABudgetMs then
       Break;
   end;
   Result := ATarget < FStates.Count;

@@ -502,12 +502,13 @@ begin
   else
     FRows := FRawRows;
 
+  if (FGroupBy <> pgbNone) or FSortByPriority then
+    Moment := Now
+  else
+    Moment := 0;
   if FGroupBy <> pgbNone then
-  begin
-    Moment := Now;
     for I := 0 to High(FRows) do
       FRows[I].GroupKey := PanelRowGroupKey(FGroupBy, FRows[I], Moment);
-  end;
   if FSortByPriority then
     for I := 0 to High(FRows) do
       if not FRows[I].IsParent then
@@ -515,7 +516,7 @@ begin
         Name := FRows[I].Text;
         if (Name <> '') and (Name[Length(Name)] = '/') then
           SetLength(Name, Length(Name) - 1);
-        FRows[I].SortPriority := ColorCodingSortPriorityItem(PanelRowColorItem(FRows[I], Name));
+        FRows[I].SortPriority := ColorCodingSortPriorityItem(PanelRowColorItem(FRows[I], Name), Moment);
       end;
   if (FSortColumn = pscPlugin) and (FURI <> '') then
     for I := 0 to High(FRows) do

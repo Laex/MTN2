@@ -73,6 +73,7 @@ type
     FHlPending: Boolean;
     FHlRepaintQueued: Boolean;
     FHlFrameStart: UInt64;
+    FHlFrameComputed: Integer;
     FURI: string;
     FViewOnly: Boolean;
     FHexMode: Boolean;
@@ -6156,27 +6157,63 @@ end;
 function TEditorWindow.LineHighlight(AHighlightId, ALineIdx: Integer; const ALine: string;
   out ASpans: THighlightSpans): Boolean;
 const
-  cFrameBudgetMs = 30;
+  cFrameBudgetMs = 20;
 var
-  StateOut, Left: Integer;
+  StateIn, StateOut, Left: Integer;
+  HasSpans: Boolean;
 begin
+  ASpans := nil;
   if not HighlighterIsStateful(AHighlightId) then
     Exit(HighlightLine(AHighlightId, ALine, ASpans));
   if FHlTracker = nil then
-    Exit(HighlightLineState(AHighlightId, ALine, 0, ASpans, StateOut));
-  Left := cFrameBudgetMs - Integer(TThread.GetTickCount64 - FHlFrameStart);
-  if (ALineIdx < 0) or not FHlTracker.Reach(ALineIdx,
-       function(AIndex: Integer): string
-       begin
-         Result := FDoc.GetLine(AIndex);
-       end, Left) then
   begin
-    // The states above this line are still being worked out; it is colored on a later repaint.
+    if HighlightLineStateCached(AHighlightId, ALine, 0, ASpans, StateOut, HasSpans) then
+      Exit(HasSpans);
+    if (FHlFrameComputed > 0) and (Integer(TThread.GetTickCount64 - FHlFrameStart) >= cFrameBudgetMs) then
+    begin
+      FHlPending := True;
+      Exit(False);
+    end;
+    Inc(FHlFrameComputed);
+    Exit(HighlightLineState(AHighlightId, ALine, 0, ASpans, StateOut));
+  end;
+  if ALineIdx < 0 then
+    Exit(False);
+  if not FHlPending then
+  begin
+    Left := cFrameBudgetMs - Integer(TThread.GetTickCount64 - FHlFrameStart);
+    if not FHlTracker.Reach(ALineIdx,
+         function(AIndex: Integer): string
+         begin
+           Result := FDoc.GetLine(AIndex);
+         end, Left) then
+    begin
+      // The states above this line are still being worked out; it is colored on a later repaint.
+      FHlPending := True;
+      Exit(False);
+    end;
+  end
+  else if not FHlTracker.Reach(ALineIdx,
+            function(AIndex: Integer): string
+            begin
+              Result := FDoc.GetLine(AIndex);
+            end, 0) then
+    Exit(False);
+
+  StateIn := FHlTracker.StateAt(ALineIdx);
+  if HighlightLineStateCached(AHighlightId, ALine, StateIn, ASpans, StateOut, HasSpans) then
+  begin
+    FHlTracker.AcceptNext(ALineIdx, StateOut);
+    Exit(HasSpans);
+  end;
+  if (FHlFrameComputed > 0) and (Integer(TThread.GetTickCount64 - FHlFrameStart) >= cFrameBudgetMs) then
+  begin
     FHlPending := True;
-    ASpans := nil;
     Exit(False);
   end;
-  Result := HighlightLineState(AHighlightId, ALine, FHlTracker.StateAt(ALineIdx), ASpans, StateOut);
+  Inc(FHlFrameComputed);
+  Result := HighlightLineState(AHighlightId, ALine, StateIn, ASpans, StateOut);
+  FHlTracker.AcceptNext(ALineIdx, StateOut);
 end;
 
 procedure TEditorWindow.QueueHighlightRepaint;
@@ -6336,10 +6373,12 @@ begin
   ViewH := ViewHeight;
   TextW := TextWidth;
   HighlightId := 0;
-  if (FSurfaceHandle = 0) and FDoc.Ready and not FHelpMode then
+  if (FSurfaceHandle = 0) and FDoc.Ready and not FHelpMode and
+     not FHexMode and not FMarkdownMode then
     HighlightId := HighlighterForFile(FDoc.Path);
   SyncHighlightTracker(HighlightId);
   FHlFrameStart := TThread.GetTickCount64;
+  FHlFrameComputed := 0;
   FHlPending := False;
 
   if FSurfaceHandle <> 0 then
