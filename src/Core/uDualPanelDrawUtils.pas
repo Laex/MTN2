@@ -426,15 +426,16 @@ var
   Y, Col, Idx, ViewH, NameW, MetaW, Count: Integer;
   ColCount, Divider, CellLeft, IconRes, IconId: Integer;
   Row: TPanelRow;
-  NamePart, MetaPart, Scheme, Title: string;
+  NamePart, MetaPart, Scheme, Title, DecorKey: string;
   IconCh: Char;
   Fg, Bg, EmptyFg, EmptyBg, SepFg: TAlphaColor;
-  Selected: Boolean;
+  Selected, HasDecorations: Boolean;
   SelKeys: TArray<string>;
   Mode: TPanelColumnMode;
   Gaps: TArray<Integer>;
   GapOff, MarkWidth: Integer;
   Mark: TSourceMark;
+  DrawMoment: TDateTime;
 
   // FAR-style "file highlighting" groups (uColorCoding), layered
   // on top of the theme's normal per-filetype color. ResolveRowColors calls
@@ -457,7 +458,7 @@ var
     else
       State := ccsNormal;
     Name := ColorCodingItemName(Row.Text);
-    if ColorCodingResolveItem(PanelRowColorItem(Row, Name), State, RuleFg, RuleBg) then
+    if ColorCodingResolveItem(PanelRowColorItem(Row, Name), State, DrawMoment, RuleFg, RuleBg) then
     begin
       if RuleFg <> 0 then
         Fg := RuleFg;
@@ -472,11 +473,11 @@ var
   var
     Tint: TAlphaColor;
   begin
-    if Row.IsParent or Selected or not RowDecorationsAny then
+    if Row.IsParent or Selected or not HasDecorations then
       Exit;
     if (Idx = ATab.CursorIndex) and (ASideActive or GShowPassiveCursor) then
       Exit;
-    if RowDecorationColor(ATab.CurrentURI, ColorCodingItemName(Row.Text), Tint) then
+    if RowDecorationColorByKey(DecorKey, ColorCodingItemName(Row.Text), Tint) then
       Fg := Tint;
   end;
 
@@ -566,6 +567,12 @@ var
 begin
   Mode  := AColumnMode;
   ViewH := ABounds.Height;
+  DrawMoment := Now;
+  HasDecorations := RowDecorationsAny;
+  if HasDecorations then
+    DecorKey := RowDecorationFolderKey(ATab.CurrentURI)
+  else
+    DecorKey := '';
   Scheme := PluginColumnSchemeOf(ATab.CurrentURI);
   PanelColumnWidths(Mode, ACustom, ABounds.Width, NameW, MetaW, Scheme);
   IconRes  := PanelIconReserve;

@@ -31,7 +31,7 @@ const
   cStreamSampleBytes = 65536;        // sample read for encoding/binary sniff before indexing
   cStreamScanChunk = 1024 * 1024;    // read buffer while scanning for line offsets
   cStreamCacheCap = 4000;            // decoded-line cache size (FIFO eviction)
-  cStreamBlockBytes = 128 * 1024;    // one read serves the lines around it
+  cStreamBlockBytes = 512 * 1024;    // one read serves the lines around it
 
 type
   TFileStatCallback = reference to procedure(AExists: Boolean; ASize: Int64; AWriteTime: TDateTime);
@@ -504,6 +504,8 @@ begin
     if (Length(FBlock) > 0) and (AStart < FBlockStart) then
       From := Max(Int64(0), Min(AStart, AEnd - cStreamBlockBytes));
     // Local read, synchronous: the paint path calls GetLine per visible row.
+    // Close the handle right after reading so a previewed file can still be
+    // deleted or renamed from the panel.
     FS := TSourceStream.Create(WinApiPath(FStreamPath), fmOpenRead or fmShareDenyNone);
     try
       FS.Position := From;

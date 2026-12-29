@@ -1015,11 +1015,30 @@ begin
 end;
 
 function FormatFileDate(const AValue: TDateTime): string;
+var
+  Y, M, D, H, N, S, MS: Word;
+  Y2: Word;
 begin
   if AValue <= 0 then
-    Result := ''
-  else
-    Result := FormatDateTime('dd.mm.yy hh:nn', AValue);
+    Exit('');
+  DecodeDate(AValue, Y, M, D);
+  DecodeTime(AValue, H, N, S, MS);
+  Y2 := Y mod 100;
+  SetLength(Result, 14);
+  Result[1]  := Char(Ord('0') + (D div 10));
+  Result[2]  := Char(Ord('0') + (D mod 10));
+  Result[3]  := '.';
+  Result[4]  := Char(Ord('0') + (M div 10));
+  Result[5]  := Char(Ord('0') + (M mod 10));
+  Result[6]  := '.';
+  Result[7]  := Char(Ord('0') + (Y2 div 10));
+  Result[8]  := Char(Ord('0') + (Y2 mod 10));
+  Result[9]  := ' ';
+  Result[10] := Char(Ord('0') + (H div 10));
+  Result[11] := Char(Ord('0') + (H mod 10));
+  Result[12] := ':';
+  Result[13] := Char(Ord('0') + (N div 10));
+  Result[14] := Char(Ord('0') + (N mod 10));
 end;
 
 function PathLastSegment(const APath: string): string;

@@ -22,6 +22,11 @@ procedure RowDecorationsClearPlugin(const APluginId: string);
 /// colors it.</summary>
 function RowDecorationColor(const AFolderUri, AName: string; out AColor: TAlphaColor): Boolean;
 
+/// <summary>Precomputed folder key for RowDecorationColorByKey (avoids
+/// re-normalizing AFolderUri for every visible row).</summary>
+function RowDecorationFolderKey(const AFolderUri: string): string;
+function RowDecorationColorByKey(const AFolderKey, AName: string; out AColor: TAlphaColor): Boolean;
+
 /// <summary>True when any folder has colors (a cheap check before per-row lookups).</summary>
 function RowDecorationsAny: Boolean;
 
@@ -164,20 +169,29 @@ begin
   Result := GFolders.Count > 0;
 end;
 
-function RowDecorationColor(const AFolderUri, AName: string; out AColor: TAlphaColor): Boolean;
+function RowDecorationFolderKey(const AFolderUri: string): string;
+begin
+  Result := FolderKey(AFolderUri);
+end;
+
+function RowDecorationColorByKey(const AFolderKey, AName: string; out AColor: TAlphaColor): Boolean;
 var
-  Key, Name: string;
+  Name: string;
   I: Integer;
 begin
   AColor := 0;
   Result := False;
-  if (GFolders.Count = 0) or (AName = '') then
+  if (GFolders.Count = 0) or (AName = '') or (AFolderKey = '') then
     Exit;
-  Key := FolderKey(AFolderUri);
   Name := LowerCase(AName);
   for I := GFolders.Count - 1 downto 0 do
-    if (GFolders[I].Key = Key) and GFolders[I].Names.TryGetValue(Name, AColor) then
+    if (GFolders[I].Key = AFolderKey) and GFolders[I].Names.TryGetValue(Name, AColor) then
       Exit(True);
+end;
+
+function RowDecorationColor(const AFolderUri, AName: string; out AColor: TAlphaColor): Boolean;
+begin
+  Result := RowDecorationColorByKey(FolderKey(AFolderUri), AName, AColor);
 end;
 
 initialization

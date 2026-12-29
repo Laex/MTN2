@@ -204,9 +204,14 @@ type
     FSerial: Integer;
     FServiceJobs: TList<Int64>;
     FProviderCalls: TList<Int64>;
+    FExportFuncs: TDictionary<string, TWasmtimeFunc>;
+    FExportMissing: TDictionary<string, Boolean>;
+    FMemory: TWasmtimeMemory;
+    FHasMemory: Boolean;
     procedure ReleaseEngineObjects;
     function Refuel(out AError: string): Boolean;
     function GetExportFunc(const AName: string; out AFunc: TWasmtimeFunc): Boolean;
+    function GetExportMemory(out AMem: TWasmtimeMemory; out AError: string): Boolean;
     function CallNoArgsI64(const AName: string; out AValue: Int64; out AError: string): Boolean;
     function CallNoArgsI32(const AName: string; out AValue: Integer; out AError: string): Boolean;
     function CallNoArgsVoid(const AName: string; out AError: string): Boolean;
@@ -2589,6 +2594,8 @@ begin
   FVfsResults := TDictionary<Integer, TBytes>.Create;
   FServiceJobs := TList<Int64>.Create;
   FProviderCalls := TList<Int64>.Create;
+  FExportFuncs := TDictionary<string, TWasmtimeFunc>.Create;
+  FExportMissing := TDictionary<string, Boolean>.Create;
   if GGuests = nil then
     GGuests := TDictionary<Integer, TWasmPluginInstance>.Create;
   Inc(GGuestSerial);
@@ -2608,6 +2615,8 @@ begin
   FServiceJobs.Free;
   FProviderCalls.Free;
   ShutdownPlugin;
+  FExportMissing.Free;
+  FExportFuncs.Free;
   FVfsResults.Free;
   FLock.Free;
   inherited Destroy;
@@ -2616,6 +2625,11 @@ end;
 procedure TWasmPluginInstance.ReleaseEngineObjects;
 begin
   FHasInstance := False;
+  FHasMemory := False;
+  if Assigned(FExportFuncs) then
+    FExportFuncs.Clear;
+  if Assigned(FExportMissing) then
+    FExportMissing.Clear;
   FContext := nil;
   if FModule <> nil then
   begin
@@ -2667,20 +2681,68 @@ var
   Ext: TWasmtimeExtern;
   NameU: UTF8String;
 begin
+  if FExportFuncs.TryGetValue(AName, AFunc) then
+    Exit(True);
+  if FExportMissing.ContainsKey(AName) then
+  begin
+    FillChar(AFunc, SizeOf(AFunc), 0);
+    Exit(False);
+  end;
   Result := False;
   FillChar(AFunc, SizeOf(AFunc), 0);
   FillChar(Ext, SizeOf(Ext), 0);
   NameU := UTF8String(AName);
   if not Wasmtime.InstanceExportGet(FContext, @FInstance, PAnsiChar(NameU),
     Length(NameU), @Ext) then
+  begin
+    FExportMissing.AddOrSetValue(AName, True);
     Exit;
+  end;
   try
     if Ext.Kind <> WASMTIME_EXTERN_FUNC then
+    begin
+      FExportMissing.AddOrSetValue(AName, True);
       Exit;
+    end;
     AFunc := Ext.Of_.Func;
+    FExportFuncs.AddOrSetValue(AName, AFunc);
     Result := True;
   finally
     Wasmtime.ExternDelete(@Ext);
+  end;
+end;
+
+function TWasmPluginInstance.GetExportMemory(out AMem: TWasmtimeMemory;
+  out AError: string): Boolean;
+var
+  MemExt: TWasmtimeExtern;
+begin
+  AError := '';
+  if FHasMemory then
+  begin
+    AMem := FMemory;
+    Exit(True);
+  end;
+  Result := False;
+  FillChar(AMem, SizeOf(AMem), 0);
+  FillChar(MemExt, SizeOf(MemExt), 0);
+  if not Wasmtime.InstanceExportGet(FContext, @FInstance, 'memory', 6, @MemExt) then
+  begin
+    AError := 'memory export missing';
+    Exit;
+  end;
+  try
+    if MemExt.Kind <> WASMTIME_EXTERN_MEMORY then
+    begin
+      AError := 'memory export is not a memory';
+      Exit;
+    end;
+    FMemory := MemExt.Of_.Memory;
+    FHasMemory := True;
+    AMem := FMemory;
+    Result := True;
+  finally
+    Wasmtime.ExternDelete(@MemExt);
   end;
 end;
 
@@ -2793,68 +2855,55 @@ end;
 
 function TWasmPluginInstance.RefreshScratch(out AError: string): Boolean;
 var
-  MemExt: TWasmtimeExtern;
+  Mem: TWasmtimeMemory;
   Size: NativeUInt;
   Func: TWasmtimeFunc;
 begin
   Result := False;
   AError := '';
-  FillChar(MemExt, SizeOf(MemExt), 0);
-  if not Wasmtime.InstanceExportGet(FContext, @FInstance, 'memory', 6, @MemExt) then
+  if not GetExportMemory(Mem, AError) then
+    Exit;
+  Size := Wasmtime.MemoryDataSize(FContext, @Mem);
+  // A guest whose runtime uses all of its linear memory (Go) exports
+  // mtn_scratch_ptr: the address of a 32 KiB buffer it keeps for the host.
+  if GetExportFunc('mtn_scratch_ptr', Func) then
   begin
-    AError := 'memory export missing';
+    if FScratchBase = 0 then
+      if not CallNoArgsI32('mtn_scratch_ptr', FScratchBase, AError) then
+        Exit;
+    if (FScratchBase <= 0) or (NativeUInt(FScratchBase) + NativeUInt(cScratchTail) > Size) then
+    begin
+      AError := 'mtn_scratch_ptr is outside guest memory';
+      Exit;
+    end;
+    FOutOff := FScratchBase;
+    FOutCap := cScratchOutBytes;
+    FUriOff := FScratchBase + cScratchOutBytes;
+    FUriSlot := cScratchUriSlot;
+    Result := True;
     Exit;
   end;
-  try
-    if MemExt.Kind <> WASMTIME_EXTERN_MEMORY then
-    begin
-      AError := 'memory export is not a memory';
-      Exit;
-    end;
-    Size := Wasmtime.MemoryDataSize(FContext, @MemExt.Of_.Memory);
-    // A guest whose runtime uses all of its linear memory (Go) exports
-    // mtn_scratch_ptr: the address of a 32 KiB buffer it keeps for the host.
-    if GetExportFunc('mtn_scratch_ptr', Func) then
-    begin
-      if FScratchBase = 0 then
-        if not CallNoArgsI32('mtn_scratch_ptr', FScratchBase, AError) then
-          Exit;
-      if (FScratchBase <= 0) or (NativeUInt(FScratchBase) + NativeUInt(cScratchTail) > Size) then
-      begin
-        AError := 'mtn_scratch_ptr is outside guest memory';
-        Exit;
-      end;
-      FOutOff := FScratchBase;
-      FOutCap := cScratchOutBytes;
-      FUriOff := FScratchBase + cScratchOutBytes;
-      FUriSlot := cScratchUriSlot;
-      Result := True;
-      Exit;
-    end;
-    if Size < NativeUInt(cScratchTail) then
-    begin
-      AError := 'guest memory too small for host scratch';
-      Exit;
-    end;
-    FUriOff := Integer(Size) - cScratchUriBytes;
-    FUriSlot := cScratchUriSlot;
-    FOutCap := cScratchOutBytes;
-    FOutOff := FUriOff - FOutCap;
-    if FOutOff < 0 then
-    begin
-      AError := 'guest memory too small for host scratch';
-      Exit;
-    end;
-    Result := True;
-  finally
-    Wasmtime.ExternDelete(@MemExt);
+  if Size < NativeUInt(cScratchTail) then
+  begin
+    AError := 'guest memory too small for host scratch';
+    Exit;
   end;
+  FUriOff := Integer(Size) - cScratchUriBytes;
+  FUriSlot := cScratchUriSlot;
+  FOutCap := cScratchOutBytes;
+  FOutOff := FUriOff - FOutCap;
+  if FOutOff < 0 then
+  begin
+    AError := 'guest memory too small for host scratch';
+    Exit;
+  end;
+  Result := True;
 end;
 
 function TWasmPluginInstance.WriteUriScratch(const AURI: string; out APtr, ALen: Integer;
   out AError: string): Boolean;
 var
-  MemExt: TWasmtimeExtern;
+  Mem: TWasmtimeMemory;
   Data: PByte;
   Size: NativeUInt;
   U: UTF8String;
@@ -2871,39 +2920,26 @@ begin
     AError := 'URI exceeds WASM scratch';
     Exit;
   end;
-  FillChar(MemExt, SizeOf(MemExt), 0);
-  if not Wasmtime.InstanceExportGet(FContext, @FInstance, 'memory', 6, @MemExt) then
+  if not GetExportMemory(Mem, AError) then
+    Exit;
+  Data := Wasmtime.MemoryData(FContext, @Mem);
+  Size := Wasmtime.MemoryDataSize(FContext, @Mem);
+  if (Data = nil) or (NativeUInt(FUriOff) + NativeUInt(Length(U)) > Size) then
   begin
-    AError := 'memory export missing';
+    AError := 'guest memory too small for host scratch';
     Exit;
   end;
-  try
-    if MemExt.Kind <> WASMTIME_EXTERN_MEMORY then
-    begin
-      AError := 'memory export is not a memory';
-      Exit;
-    end;
-    Data := Wasmtime.MemoryData(FContext, @MemExt.Of_.Memory);
-    Size := Wasmtime.MemoryDataSize(FContext, @MemExt.Of_.Memory);
-    if (Data = nil) or (NativeUInt(FUriOff) + NativeUInt(Length(U)) > Size) then
-    begin
-      AError := 'guest memory too small for host scratch';
-      Exit;
-    end;
-    APtr := FUriOff;
-    ALen := Length(U);
-    if ALen > 0 then
-      Move(PAnsiChar(U)^, Data[FUriOff], ALen);
-    Result := True;
-  finally
-    Wasmtime.ExternDelete(@MemExt);
-  end;
+  APtr := FUriOff;
+  ALen := Length(U);
+  if ALen > 0 then
+    Move(PAnsiChar(U)^, Data[FUriOff], ALen);
+  Result := True;
 end;
 
 function TWasmPluginInstance.WriteTwoUris(const A, B: string; out APtrA, ALenA, APtrB, ALenB: Integer;
   out AError: string): Boolean;
 var
-  MemExt: TWasmtimeExtern;
+  Mem: TWasmtimeMemory;
   Data: PByte;
   Size: NativeUInt;
   Ua, Ub: UTF8String;
@@ -2923,43 +2959,30 @@ begin
     AError := 'URI exceeds WASM scratch';
     Exit;
   end;
-  FillChar(MemExt, SizeOf(MemExt), 0);
-  if not Wasmtime.InstanceExportGet(FContext, @FInstance, 'memory', 6, @MemExt) then
+  if not GetExportMemory(Mem, AError) then
+    Exit;
+  Data := Wasmtime.MemoryData(FContext, @Mem);
+  Size := Wasmtime.MemoryDataSize(FContext, @Mem);
+  if (Data = nil) or (NativeUInt(FUriOff + FUriSlot) + NativeUInt(Length(Ub)) > Size) then
   begin
-    AError := 'memory export missing';
+    AError := 'guest memory too small for host scratch';
     Exit;
   end;
-  try
-    if MemExt.Kind <> WASMTIME_EXTERN_MEMORY then
-    begin
-      AError := 'memory export is not a memory';
-      Exit;
-    end;
-    Data := Wasmtime.MemoryData(FContext, @MemExt.Of_.Memory);
-    Size := Wasmtime.MemoryDataSize(FContext, @MemExt.Of_.Memory);
-    if (Data = nil) or (NativeUInt(FUriOff + FUriSlot) + NativeUInt(Length(Ub)) > Size) then
-    begin
-      AError := 'guest memory too small for host scratch';
-      Exit;
-    end;
-    APtrA := FUriOff;
-    ALenA := Length(Ua);
-    APtrB := FUriOff + FUriSlot;
-    ALenB := Length(Ub);
-    if ALenA > 0 then
-      Move(PAnsiChar(Ua)^, Data[APtrA], ALenA);
-    if ALenB > 0 then
-      Move(PAnsiChar(Ub)^, Data[APtrB], ALenB);
-    Result := True;
-  finally
-    Wasmtime.ExternDelete(@MemExt);
-  end;
+  APtrA := FUriOff;
+  ALenA := Length(Ua);
+  APtrB := FUriOff + FUriSlot;
+  ALenB := Length(Ub);
+  if ALenA > 0 then
+    Move(PAnsiChar(Ua)^, Data[APtrA], ALenA);
+  if ALenB > 0 then
+    Move(PAnsiChar(Ub)^, Data[APtrB], ALenB);
+  Result := True;
 end;
 
 function TWasmPluginInstance.ReadScratchOut(ASize: Int64; out ABytes: TBytes;
   out AError: string): Boolean;
 var
-  MemExt: TWasmtimeExtern;
+  Mem: TWasmtimeMemory;
   Data: PByte;
   Size: NativeUInt;
   N: Integer;
@@ -2977,28 +3000,20 @@ begin
     AError := 'guest size exceeds scratch';
     Exit;
   end;
-  FillChar(MemExt, SizeOf(MemExt), 0);
-  if not Wasmtime.InstanceExportGet(FContext, @FInstance, 'memory', 6, @MemExt) then
+  if not GetExportMemory(Mem, AError) then
+    Exit;
+  Data := Wasmtime.MemoryData(FContext, @Mem);
+  Size := Wasmtime.MemoryDataSize(FContext, @Mem);
+  if (Data = nil) or (NativeUInt(FOutOff) + NativeUInt(ASize) > Size) then
   begin
-    AError := 'memory export missing';
+    AError := 'guest out-pointer failed bounds check';
     Exit;
   end;
-  try
-    Data := Wasmtime.MemoryData(FContext, @MemExt.Of_.Memory);
-    Size := Wasmtime.MemoryDataSize(FContext, @MemExt.Of_.Memory);
-    if (Data = nil) or (NativeUInt(FOutOff) + NativeUInt(ASize) > Size) then
-    begin
-      AError := 'guest out-pointer failed bounds check';
-      Exit;
-    end;
-    N := Integer(ASize);
-    SetLength(ABytes, N);
-    if N > 0 then
-      Move(Data[FOutOff], ABytes[0], N);
-    Result := True;
-  finally
-    Wasmtime.ExternDelete(@MemExt);
-  end;
+  N := Integer(ASize);
+  SetLength(ABytes, N);
+  if N > 0 then
+    Move(Data[FOutOff], ABytes[0], N);
+  Result := True;
 end;
 
 function TWasmPluginInstance.LoadFromFile(const AFileName: string;

@@ -12,13 +12,14 @@ unit uVfsCdeclAdapterV2;
 interface
 
 uses
-  System.SysUtils, System.Classes, System.Math, System.Generics.Collections,
+  System.SysUtils, System.Classes, System.Math, System.Threading,
+  System.Generics.Collections,
   uVfsTypes, uTextEncoding, uPluginHostAbi;
 
 const
   /// <summary>First buffer for a listing page or a read; a bigger one is used
   /// when the plugin asks for it (verNeedsBiggerBuffer).</summary>
-  cCdeclV2FirstBufferSize = 4 * 1024 * 1024;
+  cCdeclV2FirstBufferSize = 256 * 1024;
   cCdeclV2MaxBufferSize = 256 * 1024 * 1024;
   /// <summary>Progress reports of one call reach the UI at most this often.</summary>
   cCdeclV2ProgressIntervalMs = 80;
@@ -191,7 +192,7 @@ end;
 
 procedure RunWorker(const AProc: TProc);
 begin
-  TThread.CreateAnonymousThread(
+  TTask.Run(
     procedure
     begin
       try
@@ -200,7 +201,7 @@ begin
         // Every worker body converts its own failures into a VFS error; an
         // exception that gets here must not take the process down.
       end;
-    end).Start;
+    end);
 end;
 
 constructor TCdeclVfsBackendV2.Create(const ACallbacks: TVfsCallbacksCdeclV2;

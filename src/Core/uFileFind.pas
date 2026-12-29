@@ -1065,11 +1065,49 @@ end;
 /// caught per-file (callers should already have validated the pattern once via
 /// ValidateRegexPattern before starting the walk) and just means no match,
 /// not a crashed job.</summary>
+threadvar
+  GFindRxPattern: string;
+  GFindRxCase: Boolean;
+  GFindRxValid: Boolean;
+  GFindRx: TRegEx;
+  GFindHexStr: string;
+  GFindHexValid: Boolean;
+  GFindHexPat: TArray<Integer>;
+
+function GetCompiledFindRegex(const APattern: string; ACaseSensitive: Boolean;
+  out ARx: TRegEx): Boolean;
+var
+  Opts: TRegExOptions;
+begin
+  if GFindRxValid and (GFindRxPattern = APattern) and (GFindRxCase = ACaseSensitive) then
+  begin
+    ARx := GFindRx;
+    Exit(True);
+  end;
+  Opts := [roNotEmpty, roCompiled];
+  if not ACaseSensitive then
+    Include(Opts, roIgnoreCase);
+  try
+    GFindRx := TRegEx.Create(APattern, Opts);
+    GFindRx.IsMatch('');
+    GFindRxPattern := APattern;
+    GFindRxCase := ACaseSensitive;
+    GFindRxValid := True;
+    ARx := GFindRx;
+    Result := True;
+  except
+    on Exception do
+    begin
+      GFindRxValid := False;
+      Result := False;
+    end;
+  end;
+end;
+
 function BytesContentMatch(const ABytes: TBytes; const AOptions: TFindOptions;
   out ALine: Integer; out ASnippet: string): Boolean;
 var
   Text, Line: string;
-  Opts: TRegExOptions;
   Rx: TRegEx;
   I, Len, Start, LineNo: Integer;
   Ch: Char;
@@ -1097,18 +1135,8 @@ begin
     Exit(AOptions.Area.Inverse);
   try
     if AOptions.UseRegex then
-    begin
-      Opts := [roNotEmpty, roCompiled];
-      if not AOptions.CaseSensitive then
-        Include(Opts, roIgnoreCase);
-      try
-        Rx := TRegEx.Create(AOptions.ContainingText, Opts);
-        Rx.IsMatch('');
-      except
-        on Exception do
-          Exit(False);
-      end;
-    end;
+      if not GetCompiledFindRegex(AOptions.ContainingText, AOptions.CaseSensitive, Rx) then
+        Exit(False);
 
     Text := DecodeForFind(ABytes, AOptions);
     Len := Length(Text);

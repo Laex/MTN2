@@ -22,6 +22,14 @@ type
     Wide: Boolean;
   end;
 
+  TGlyphAsciiSlot = record
+    Used: Boolean;
+    FgColor: TAlphaColor;
+    Style: TFontStyles;
+    Glyphs: array[33..126] of TBitmap;
+  end;
+  PGlyphAsciiSlot = ^TGlyphAsciiSlot;
+
   /// <summary>One bitmap per (char, colour, style), rasterized at the scene
   /// scale in device pixels so it is blitted 1:1 onto the frame (a logical-size
   /// bitmap stretched to 125% came out blurry and uneven). The text line's top
@@ -29,8 +37,13 @@ type
   /// measured ink so descenders and accents stay inside the cell.</summary>
   TGlyphCache = class
   private
+    const
+      cAsciiSlots = 16;
+  private
     FMap: TDictionary<TGlyphKey, TBitmap>;
     FOrder: TQueue<TGlyphKey>;
+    FAscii: array[0..cAsciiSlots - 1] of TGlyphAsciiSlot;
+    FAsciiNext: Integer;
     FFontName: string;
     FFontSize: Single;
     FCellW: Single;
@@ -41,12 +54,15 @@ type
     FEmojiFontInstalled: Integer;
     procedure SetContrast(ALevel: Integer);
     function EmojiFontAvailable: Boolean;
+    procedure InvalidateAsciiSlotForKey(const AKey: TGlyphKey);
   public
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
     procedure EnsureSettings(ACellW, ACellH, AScale, AGlyphTop: Single;
       const AFontName: string; AFontSize: Single);
+    /// <summary>Returns a direct O(1) ASCII glyph table for (AFgColor, AStyle).</summary>
+    function AcquireAsciiSlot(AFgColor: TAlphaColor; AStyle: TFontStyles): PGlyphAsciiSlot;
     /// <summary>0 = off; 1..3 draw the glyph a second time with growing
     /// opacity, which fills in the faint anti-aliased fringe: thin light text
     /// on a dark background reads firmer. Changing it clears the cache.</summary>
@@ -295,6 +311,41 @@ begin
     Pair.Value.Free;
   FMap.Clear;
   FOrder.Clear;
+  FillChar(FAscii, SizeOf(FAscii), 0);
+  FAsciiNext := 0;
+end;
+
+procedure TGlyphCache.InvalidateAsciiSlotForKey(const AKey: TGlyphKey);
+var
+  I: Integer;
+begin
+  if (AKey.Ch < 33) or (AKey.Ch > 126) or AKey.Wide then
+    Exit;
+  for I := 0 to cAsciiSlots - 1 do
+    if FAscii[I].Used and (FAscii[I].FgColor = AKey.FgColor) and
+       (FAscii[I].Style = AKey.Style) then
+    begin
+      FAscii[I].Glyphs[AKey.Ch] := nil;
+      Exit;
+    end;
+end;
+
+function TGlyphCache.AcquireAsciiSlot(AFgColor: TAlphaColor;
+  AStyle: TFontStyles): PGlyphAsciiSlot;
+var
+  I: Integer;
+begin
+  for I := 0 to cAsciiSlots - 1 do
+    if FAscii[I].Used and (FAscii[I].FgColor = AFgColor) and
+       (FAscii[I].Style = AStyle) then
+      Exit(@FAscii[I]);
+  I := FAsciiNext;
+  FAsciiNext := (FAsciiNext + 1) mod cAsciiSlots;
+  FillChar(FAscii[I], SizeOf(FAscii[I]), 0);
+  FAscii[I].Used := True;
+  FAscii[I].FgColor := AFgColor;
+  FAscii[I].Style := AStyle;
+  Result := @FAscii[I];
 end;
 
 procedure TGlyphCache.EnsureSettings(ACellW, ACellH, AScale, AGlyphTop: Single;
@@ -446,6 +497,7 @@ begin
     OldKey := FOrder.Dequeue;
     if FMap.TryGetValue(OldKey, OldBmp) then
     begin
+      InvalidateAsciiSlotForKey(OldKey);
       FMap.Remove(OldKey);
       OldBmp.Free;
     end;
@@ -1294,7 +1346,7 @@ end;
 function TTerminalRenderer.PaintTextRun(ACanvas: TCanvas;
   const ARow: TTerminalRow; X, Y, ALastX: Integer): Integer;
 var
-  I, BN, BS, BE, BW: Integer;
+  I, BN, BS, BE, BW, Code: Integer;
   RunFg: TAlphaColor;
   RunAttr: TCharCellAttributes;
   Style: TFontStyles;
@@ -1302,6 +1354,7 @@ var
   DestRect: TRectF;
   PadPx: Single;
   Ch: Char;
+  Slot: PGlyphAsciiSlot;
 begin
   // Contiguous characters of the same color and style form a run.
   // ccaInsertCaret is a post-glyph overlay and must not split the run.
@@ -1333,9 +1386,22 @@ begin
   if TFontStyle.fsItalic in Style then
     PadPx := ItalicGlyphPadDev(FCellWidth, FSceneScale) / FSceneScale;
 
+  Slot := FGlyphCache.AcquireAsciiSlot(RunFg, Style);
   for I := X to Result - 1 do
   begin
-    GlyphBmp := FGlyphCache.GetGlyphFast(ARow[I].CharValue, RunFg, Style);
+    Ch := ARow[I].CharValue;
+    Code := Ord(Ch);
+    if (Code >= 33) and (Code <= 126) then
+    begin
+      GlyphBmp := Slot^.Glyphs[Code];
+      if GlyphBmp = nil then
+      begin
+        GlyphBmp := FGlyphCache.GetGlyphFast(Ch, RunFg, Style);
+        Slot^.Glyphs[Code] := GlyphBmp;
+      end;
+    end
+    else
+      GlyphBmp := FGlyphCache.GetGlyphFast(Ch, RunFg, Style);
     if Assigned(GlyphBmp) and (GlyphBmp.Width > 0) and (GlyphBmp.Height > 0) then
     begin
       DestRect := RectF(FXLeft[I] - PadPx, FYTop[Y], FXLeft[I + 1] + PadPx, FYTop[Y + 1]);

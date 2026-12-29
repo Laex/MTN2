@@ -132,7 +132,10 @@ function ColorCodingResolve(const AName: string; AIsDirectory: Boolean;
 /// <summary>As above, with the size, time and attributes of the row for the
 /// group conditions.</summary>
 function ColorCodingResolveItem(const AItem: TColorCodingItem;
-  AState: TColorCodingState; out AFg, ABg: TAlphaColor): Boolean;
+  AState: TColorCodingState; out AFg, ABg: TAlphaColor): Boolean; overload;
+function ColorCodingResolveItem(const AItem: TColorCodingItem;
+  AState: TColorCodingState; AMoment: TDateTime;
+  out AFg, ABg: TAlphaColor): Boolean; overload;
 /// <summary>SortPriority of the first enabled group that matches the row
 /// (same matching as ColorCodingResolve); 0 when no group matches.</summary>
 function ColorCodingSortPriority(const AName: string; AIsDirectory: Boolean): Integer;
@@ -526,9 +529,15 @@ end;
 
 function ColorCodingResolveItem(const AItem: TColorCodingItem;
   AState: TColorCodingState; out AFg, ABg: TAlphaColor): Boolean;
+begin
+  Result := ColorCodingResolveItem(AItem, AState, Now, AFg, ABg);
+end;
+
+function ColorCodingResolveItem(const AItem: TColorCodingItem;
+  AState: TColorCodingState; AMoment: TDateTime;
+  out AFg, ABg: TAlphaColor): Boolean;
 var
   I: Integer;
-  Moment: TDateTime;
 begin
   AFg := 0;
   ABg := 0;
@@ -536,7 +545,6 @@ begin
   EnsureGroups;
   if AItem.Name = '' then
     Exit;
-  Moment := Now;
   // First mask match wins outright -
   // the winning group's color for AState governs even when it's unset
   // (Result = False then, i.e. "this group has no opinion here, defer to
@@ -553,7 +561,7 @@ begin
     if (GGroups[I].ApplyTo = ccaDirsOnly) and not AItem.IsDirectory then
       Continue;
     if GroupMatchesName(I, AItem.Name) and
-       ColorCodingConditionMet(GGroups[I].Cond, AItem, Moment) then
+       ColorCodingConditionMet(GGroups[I].Cond, AItem, AMoment) then
     begin
       AFg := GGroups[I].Colors[AState].Fg;
       ABg := GGroups[I].Colors[AState].Bg;
