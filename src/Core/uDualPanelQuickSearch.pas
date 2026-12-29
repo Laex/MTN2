@@ -16,7 +16,8 @@ type
     function ActiveWorkspace: TDualPanelWorkspaceTab;
     function ActivePanel(var AWs: TDualPanelWorkspaceTab): TPanelState;
     procedure SetActivePanel(var AWs: TDualPanelWorkspaceTab; const APanel: TPanelState);
-    function RowsForSide(ASide: TPanelSide): TPanelRows;
+    function RowCountForSide(ASide: TPanelSide): Integer;
+    function TryRowAtSide(ASide: TPanelSide; AIndex: Integer; out ARow: TPanelRow): Boolean;
     procedure SetNeedle(ASide: TPanelSide; const ANeedle: string; AFuzzy: Boolean);
     procedure SaveActiveWorkspace(const AWs: TDualPanelWorkspaceTab);
     function ListViewHeight: Integer;
@@ -42,6 +43,8 @@ type
     FFuzzy: Boolean;
     procedure SetNeedle(const AText: string);
     procedure FocusFirstFilteredRow;
+    function ApplyMatchOnSide(var ATab: TTab; ASide: TPanelSide;
+      const ANeedle: string): Boolean;
   public
     constructor Create(const AHost: IDualPanelQuickSearchHost);
     procedure Clear;
@@ -75,14 +78,36 @@ begin
   FHost := AHost;
 end;
 
+function TDualPanelQuickSearch.ApplyMatchOnSide(var ATab: TTab;
+  ASide: TPanelSide; const ANeedle: string): Boolean;
+var
+  Count, I, ViewH: Integer;
+  LowerNeedle: string;
+  Row: TPanelRow;
+begin
+  Result := False;
+  LowerNeedle := AnsiLowerCase(ANeedle);
+  if LowerNeedle = '' then
+    Exit;
+  Count := FHost.RowCountForSide(ASide);
+  for I := 0 to Count - 1 do
+    if FHost.TryRowAtSide(ASide, I, Row) and QuickSearchRowMatches(Row, LowerNeedle) then
+    begin
+      ATab.CursorIndex := I;
+      ViewH := Max(FHost.ListViewHeight, 1);
+      EnsurePanelCursorVisible(ATab, Count, ViewH, FHost.ListColCount(ASide));
+      Exit(True);
+    end;
+end;
+
 procedure TDualPanelQuickSearch.SetNeedle(const AText: string);
 var
   Ws: TDualPanelWorkspaceTab;
   Panel: TPanelState;
   Tab: TTab;
-  Rows: TPanelRows;
+  Row: TPanelRow;
   Keep: string;
-  I: Integer;
+  I, Count: Integer;
 begin
   if not FFiltering and (AText = '') then
     Exit;
@@ -95,9 +120,8 @@ begin
     begin
       Panel := FHost.ActivePanel(Ws);
       Tab := ActiveTab(Panel);
-      Rows := FHost.RowsForSide(FFilterSide);
-      if (Tab.CursorIndex >= 0) and (Tab.CursorIndex <= High(Rows)) then
-        Keep := Rows[Tab.CursorIndex].Text;
+      if FHost.TryRowAtSide(FFilterSide, Tab.CursorIndex, Row) then
+        Keep := Row.Text;
     end;
   end;
   if FFiltering and (FFilterSide <> FHost.ActiveWorkspace.State.ActiveSide) then
@@ -110,12 +134,12 @@ begin
     Ws := FHost.ActiveWorkspace;
     Panel := FHost.ActivePanel(Ws);
     Tab := ActiveTab(Panel);
-    Rows := FHost.RowsForSide(Ws.State.ActiveSide);
-    for I := 0 to High(Rows) do
-      if Rows[I].Text = Keep then
+    Count := FHost.RowCountForSide(Ws.State.ActiveSide);
+    for I := 0 to Count - 1 do
+      if FHost.TryRowAtSide(Ws.State.ActiveSide, I, Row) and (Row.Text = Keep) then
       begin
         Tab.CursorIndex := I;
-        EnsurePanelCursorVisible(Tab, Length(Rows), Max(FHost.ListViewHeight, 1),
+        EnsurePanelCursorVisible(Tab, Count, Max(FHost.ListViewHeight, 1),
           FHost.ListColCount(Ws.State.ActiveSide));
         SetActiveTab(Panel, Tab);
         FHost.SetActivePanel(Ws, Panel);
@@ -130,18 +154,18 @@ var
   Ws: TDualPanelWorkspaceTab;
   Panel: TPanelState;
   Tab: TTab;
-  Rows: TPanelRows;
-  I: Integer;
+  Row: TPanelRow;
+  I, Count: Integer;
 begin
   Ws := FHost.ActiveWorkspace;
   Panel := FHost.ActivePanel(Ws);
   Tab := ActiveTab(Panel);
-  Rows := FHost.RowsForSide(Ws.State.ActiveSide);
-  for I := 0 to High(Rows) do
-    if not Rows[I].IsParent then
+  Count := FHost.RowCountForSide(Ws.State.ActiveSide);
+  for I := 0 to Count - 1 do
+    if FHost.TryRowAtSide(Ws.State.ActiveSide, I, Row) and not Row.IsParent then
     begin
       Tab.CursorIndex := I;
-      EnsurePanelCursorVisible(Tab, Length(Rows), Max(FHost.ListViewHeight, 1),
+      EnsurePanelCursorVisible(Tab, Count, Max(FHost.ListViewHeight, 1),
         FHost.ListColCount(Ws.State.ActiveSide));
       SetActiveTab(Panel, Tab);
       FHost.SetActivePanel(Ws, Panel);
@@ -186,7 +210,6 @@ var
   Ws: TDualPanelWorkspaceTab;
   Panel: TPanelState;
   Tab: TTab;
-  Rows: TPanelRows;
   Ch: Char;
 begin
   Result := True;
@@ -225,8 +248,7 @@ begin
             Ws := FHost.ActiveWorkspace;
             Panel := FHost.ActivePanel(Ws);
             Tab := ActiveTab(Panel);
-            if ApplyQuickSearchMatch(Tab, FHost.RowsForSide(Ws.State.ActiveSide),
-              FText, FHost.ListViewHeight, FHost.ListColCount(Ws.State.ActiveSide)) then
+            if ApplyMatchOnSide(Tab, Ws.State.ActiveSide, FText) then
             begin
               SetActiveTab(Panel, Tab);
               FHost.SetActivePanel(Ws, Panel);
@@ -256,9 +278,7 @@ begin
         Ws := FHost.ActiveWorkspace;
         Panel := FHost.ActivePanel(Ws);
         Tab := ActiveTab(Panel);
-        Rows := FHost.RowsForSide(Ws.State.ActiveSide);
-        if ApplyQuickSearchMatch(Tab, Rows, FText, FHost.ListViewHeight,
-          FHost.ListColCount(Ws.State.ActiveSide)) then
+        if ApplyMatchOnSide(Tab, Ws.State.ActiveSide, FText) then
         begin
           SetActiveTab(Panel, Tab);
           FHost.SetActivePanel(Ws, Panel);

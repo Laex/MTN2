@@ -25,6 +25,10 @@ function PlatformCollectDirectoryEntries(const APath: string;
 /// AEntry from APath in a single OS metadata call.</summary>
 function PlatformStatPath(const APath: string; var AEntry: TVfsEntry): Boolean;
 
+/// <summary>Starts a faAnyFile directory scan using FindFirstFileExW with
+/// FindExInfoBasic and LARGE_FETCH on Windows; compatible with FindNext/FindClose.</summary>
+function PlatformFindFirstAny(const APattern: string; out ASR: TSearchRec): Integer;
+
 /// <summary>True when a FindFirst result code means "access denied".</summary>
 function PlatformSearchDenied(ACode: Integer): Boolean;
 
@@ -461,6 +465,35 @@ begin
   AEntry.AccessTime := FileTimeToLocalDateTime(Info.ftLastAccessTime);
   if AEntry.AccessTime = 0 then
     AEntry.AccessTime := AEntry.ModificationTime;
+end;
+
+function PlatformFindFirstAny(const APattern: string; out ASR: TSearchRec): Integer;
+const
+  cFindExInfoBasic = 1;
+  cFindFirstExLargeFetch = 2;
+var
+  LFT: TFileTime;
+  DosDate, DosTime: Word;
+begin
+  ASR := Default(TSearchRec);
+  ASR.ExcludeAttr := 0;
+  ASR.FindHandle := FindFirstFileExW(PChar(APattern),
+    TFindexInfoLevels(cFindExInfoBasic), @ASR.FindData,
+    FindExSearchNameMatch, nil, cFindFirstExLargeFetch);
+  if ASR.FindHandle = INVALID_HANDLE_VALUE then
+    Exit(GetLastError);
+  ASR.Attr := ASR.FindData.dwFileAttributes;
+  ASR.Name := ASR.FindData.cFileName;
+  ASR.Size := (Int64(ASR.FindData.nFileSizeHigh) shl 32) or
+    Int64(ASR.FindData.nFileSizeLow);
+  if FileTimeToLocalFileTime(ASR.FindData.ftLastWriteTime, LFT) and
+     FileTimeToDosDateTime(LFT, DosDate, DosTime) then
+  begin
+    {$WARN SYMBOL_DEPRECATED OFF}
+    ASR.Time := (Integer(DosDate) shl 16) or DosTime;
+    {$WARN SYMBOL_DEPRECATED ON}
+  end;
+  Result := 0;
 end;
 
 function PlatformSearchDenied(ACode: Integer): Boolean;

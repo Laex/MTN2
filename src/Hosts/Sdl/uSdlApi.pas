@@ -149,6 +149,7 @@ var
     AFlags: Cardinal): PSDLSurface; cdecl;
   SDL_FreeSurface: procedure(ASurface: PSDLSurface); cdecl;
   SDL_PushEvent: function(var AEvent: TSDLEvent): Integer; cdecl;
+  SDL_RegisterEvents: function(ANumEvents: Integer): Cardinal; cdecl;
 
   // SDL2_image, optional: nil when the library is not installed.
   IMG_Load: function(AFile: PAnsiChar): PSDLSurface; cdecl;
@@ -322,6 +323,7 @@ begin
   Bind(GSdl, 'SDL_ConvertSurfaceFormat', SDL_ConvertSurfaceFormat);
   Bind(GSdl, 'SDL_FreeSurface', SDL_FreeSurface);
   Bind(GSdl, 'SDL_PushEvent', SDL_PushEvent);
+  Bind(GSdl, 'SDL_RegisterEvents', SDL_RegisterEvents);
   if (Missing = '') and (not Assigned(SDL_CreateWindow) or not Assigned(SDL_CreateRenderer) or
      not Assigned(SDL_CreateTexture) or not Assigned(SDL_UpdateTexture) or
      not Assigned(SDL_WaitEventTimeout) or not Assigned(SDL_RenderCopy)) then

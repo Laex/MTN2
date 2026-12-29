@@ -667,7 +667,7 @@ function TextContainsAbs(const AHaystack, ANeedle: string; ACaseSensitive,
   AWholeWords: Boolean): Boolean;
 var
   H, N: string;
-  I, L: Integer;
+  I, L, HLen: Integer;
   BeforeOk, AfterOk: Boolean;
 begin
   if ANeedle = '' then
@@ -687,17 +687,15 @@ begin
     Exit(True);
   if not AWholeWords then
     Exit(Pos(N, H) > 0);
-  I := 1;
-  while I <= Length(H) - L + 1 do
+  HLen := Length(H);
+  I := Pos(N, H, 1);
+  while I > 0 do
   begin
-    if Copy(H, I, L) = N then
-    begin
-      BeforeOk := (I = 1) or not IsWordChar(H[I - 1]);
-      AfterOk := (I + L > Length(H)) or not IsWordChar(H[I + L]);
-      if BeforeOk and AfterOk then
-        Exit(True);
-    end;
-    Inc(I);
+    BeforeOk := (I = 1) or not IsWordChar(H[I - 1]);
+    AfterOk := (I + L > HLen) or not IsWordChar(H[I + L]);
+    if BeforeOk and AfterOk then
+      Exit(True);
+    I := Pos(N, H, I + 1);
   end;
   Result := False;
 end;
@@ -972,13 +970,15 @@ begin
   Result := At >= 0;
 end;
 
+threadvar
+  GFindHexChunkBuf: TBytes;
+
 function FileHexMatch(const APath: string; const APattern: TArray<Integer>;
   out AOffset: Int64; AInverse: Boolean = False): Boolean;
 const
   cChunk = 1024 * 1024;
 var
   FS: TFileStream;
-  Buf: TBytes;
   M, Have, Got, Keep, At: Integer;
   Base: Int64;
 begin
@@ -989,15 +989,16 @@ begin
   try
     FS := TSourceStream.Create(WinApiPath(APath), fmOpenRead or fmShareDenyNone);
     try
-      SetLength(Buf, cChunk + M);
+      if Length(GFindHexChunkBuf) < cChunk + M then
+        SetLength(GFindHexChunkBuf, cChunk + M);
       Have := 0;
       Base := 0;
       repeat
-        Got := FS.Read(Buf[Have], cChunk);
+        Got := FS.Read(GFindHexChunkBuf[Have], cChunk);
         if Got <= 0 then
           Break;
         Inc(Have, Got);
-        At := HexPatternIndex(Buf, Have, APattern);
+        At := HexPatternIndex(GFindHexChunkBuf, Have, APattern);
         if At >= 0 then
         begin
           AOffset := Base + At;
@@ -1007,7 +1008,7 @@ begin
         // that straddles two reads is still seen.
         Keep := Min(M - 1, Have);
         if Keep > 0 then
-          Move(Buf[Have - Keep], Buf[0], Keep);
+          Move(GFindHexChunkBuf[Have - Keep], GFindHexChunkBuf[0], Keep);
         Inc(Base, Have - Keep);
         Have := Keep;
       until False;
@@ -1104,6 +1105,165 @@ begin
   end;
 end;
 
+function GetParsedHexPattern(const AHex: string; out APattern: TArray<Integer>): Boolean;
+var
+  Err: string;
+begin
+  if GFindHexValid and (GFindHexStr = AHex) then
+  begin
+    APattern := GFindHexPat;
+    Exit(True);
+  end;
+  Result := TryParseHexPattern(AHex, GFindHexPat, Err);
+  GFindHexStr := AHex;
+  GFindHexValid := Result;
+  if Result then
+    APattern := GFindHexPat
+  else
+    APattern := nil;
+end;
+
+function IsAsciiOnlyString(const S: string): Boolean;
+var
+  I: Integer;
+begin
+  for I := 1 to Length(S) do
+    if Ord(S[I]) > 127 then
+      Exit(False);
+  Result := True;
+end;
+
+function AsciiLowerChar(C: Char): Char; inline;
+begin
+  if (C >= 'A') and (C <= 'Z') then
+    Result := Char(Ord(C) + 32)
+  else
+    Result := C;
+end;
+
+function FindAsciiInsensitivePos(const AText, ALowerNeedle: string;
+  AStartPos: Integer): Integer;
+var
+  TextLen, NeedleLen, LastStart, I, J: Integer;
+  P, PN: PChar;
+  FirstLo, FirstHi, Ch: Char;
+begin
+  Result := 0;
+  NeedleLen := Length(ALowerNeedle);
+  TextLen := Length(AText);
+  if (NeedleLen = 0) or (AStartPos < 1) or (AStartPos + NeedleLen - 1 > TextLen) then
+    Exit;
+  P := PChar(AText);
+  PN := PChar(ALowerNeedle);
+  FirstLo := PN[0];
+  FirstHi := FirstLo;
+  if (FirstLo >= 'a') and (FirstLo <= 'z') then
+    FirstHi := Char(Ord(FirstLo) - 32);
+  LastStart := TextLen - NeedleLen;
+  I := AStartPos - 1;
+  while I <= LastStart do
+  begin
+    Ch := P[I];
+    if (Ch = FirstLo) or (Ch = FirstHi) then
+    begin
+      J := 1;
+      while (J < NeedleLen) and (AsciiLowerChar(P[I + J]) = PN[J]) do
+        Inc(J);
+      if J = NeedleLen then
+        Exit(I + 1);
+    end;
+    Inc(I);
+  end;
+end;
+
+procedure ExtractLineAtPos(const AText: string; AHitPos: Integer;
+  out ALine: Integer; out ASnippet: string);
+var
+  I, Len, LineStart, LineEnd: Integer;
+  Ch: Char;
+begin
+  Len := Length(AText);
+  ALine := 1;
+  LineStart := 1;
+  I := 1;
+  while I < AHitPos do
+  begin
+    Ch := AText[I];
+    if (Ch = #13) or (Ch = #10) then
+    begin
+      if (Ch = #13) and (I + 1 < AHitPos) and (AText[I + 1] = #10) then
+        Inc(I, 2)
+      else
+        Inc(I);
+      LineStart := I;
+      Inc(ALine);
+    end
+    else
+      Inc(I);
+  end;
+  LineEnd := AHitPos;
+  while (LineEnd <= Len) and (AText[LineEnd] <> #13) and (AText[LineEnd] <> #10) do
+    Inc(LineEnd);
+  ASnippet := TrimSnippet(Copy(AText, LineStart, LineEnd - LineStart));
+end;
+
+function FindPlainTextInBuffer(const AText, ANeedle: string;
+  ACaseSensitive, AWholeWords, AExtractSnippet: Boolean;
+  out AHandled: Boolean; out ALine: Integer; out ASnippet: string): Boolean;
+var
+  TextLen, NeedleLen, HitPos, SearchPos: Integer;
+  LowerNeedle, LowerText: string;
+  AsciiNeedle, BeforeOk, AfterOk: Boolean;
+begin
+  Result := False;
+  AHandled := True;
+  ALine := 0;
+  ASnippet := '';
+  NeedleLen := Length(ANeedle);
+  TextLen := Length(AText);
+  if (NeedleLen = 0) or (TextLen < NeedleLen) then
+    Exit;
+
+  AsciiNeedle := not ACaseSensitive and IsAsciiOnlyString(ANeedle);
+  if AsciiNeedle then
+    LowerNeedle := LowerCase(ANeedle)
+  else if not ACaseSensitive then
+  begin
+    LowerNeedle := AnsiLowerCase(ANeedle);
+    LowerText := AnsiLowerCase(AText);
+    if Length(LowerText) <> TextLen then
+    begin
+      AHandled := False;
+      Exit(False);
+    end;
+  end;
+
+  SearchPos := 1;
+  repeat
+    if ACaseSensitive then
+      HitPos := Pos(ANeedle, AText, SearchPos)
+    else if AsciiNeedle then
+      HitPos := FindAsciiInsensitivePos(AText, LowerNeedle, SearchPos)
+    else
+      HitPos := Pos(LowerNeedle, LowerText, SearchPos);
+    if HitPos = 0 then
+      Exit(False);
+    if AWholeWords then
+    begin
+      BeforeOk := (HitPos = 1) or not IsWordChar(AText[HitPos - 1]);
+      AfterOk := (HitPos + NeedleLen > TextLen) or not IsWordChar(AText[HitPos + NeedleLen]);
+      if not (BeforeOk and AfterOk) then
+      begin
+        SearchPos := HitPos + 1;
+        Continue;
+      end;
+    end;
+    if AExtractSnippet then
+      ExtractLineAtPos(AText, HitPos, ALine, ASnippet);
+    Exit(True);
+  until False;
+end;
+
 function BytesContentMatch(const ABytes: TBytes; const AOptions: TFindOptions;
   out ALine: Integer; out ASnippet: string): Boolean;
 var
@@ -1111,6 +1271,7 @@ var
   Rx: TRegEx;
   I, Len, Start, LineNo: Integer;
   Ch: Char;
+  Matched, Handled: Boolean;
 
   function CheckLine(const ALineStr: string; ALineNum: Integer): Boolean;
   begin
@@ -1139,6 +1300,17 @@ begin
         Exit(False);
 
     Text := DecodeForFind(ABytes, AOptions);
+    if not AOptions.UseRegex and (Pos(#10, AOptions.ContainingText) = 0) and
+       (Pos(#13, AOptions.ContainingText) = 0) then
+    begin
+      // Whole-buffer scan avoids splitting every non-matching file into lines.
+      Matched := FindPlainTextInBuffer(Text, AOptions.ContainingText,
+        AOptions.CaseSensitive, AOptions.WholeWords, not AOptions.Area.Inverse,
+        Handled, ALine, ASnippet);
+      if Handled then
+        Exit(Matched xor AOptions.Area.Inverse);
+    end;
+
     Len := Length(Text);
     Start := 1;
     I := 1;
@@ -1249,7 +1421,7 @@ function FindContentMatch(const AFilePath: string; const AOptions: TFindOptions;
 var
   Pattern: TArray<Integer>;
   Offset: Int64;
-  Error, Text: string;
+  Text: string;
   Bytes: TBytes;
   Options: TFindOptions;
 begin
@@ -1261,7 +1433,7 @@ begin
   // the line; with bytes only, the hit shows the offset.
   if Trim(AOptions.HexBytes) <> '' then
   begin
-    if not TryParseHexPattern(AOptions.HexBytes, Pattern, Error) or
+    if not GetParsedHexPattern(AOptions.HexBytes, Pattern) or
        not FileHexMatch(AFilePath, Pattern, Offset, AOptions.Area.Inverse) then
       Exit(False);
     if not AOptions.Area.Inverse then
@@ -1288,7 +1460,6 @@ function FindBytesMatch(const ABytes: TBytes; const AOptions: TFindOptions;
 var
   Pattern: TArray<Integer>;
   Offset: Int64;
-  Error: string;
 begin
   ALine := 0;
   ASnippet := '';
@@ -1296,7 +1467,7 @@ begin
     Exit(True);
   if Trim(AOptions.HexBytes) <> '' then
   begin
-    if not TryParseHexPattern(AOptions.HexBytes, Pattern, Error) or
+    if not GetParsedHexPattern(AOptions.HexBytes, Pattern) or
        (BytesHexMatch(ABytes, Pattern, Offset) = AOptions.Area.Inverse) then
       Exit(False);
     if not AOptions.Area.Inverse then
@@ -1605,7 +1776,7 @@ var
   Go, LimitToSelection: Boolean;
 begin
   LimitToSelection := Assigned(FSelected) and (ADir = FOpts.RootPath);
-  Code := FindFirst(SafeCombinePath(ADir, '*'), faAnyFile, SR);
+  Code := PlatformFindFirstAny(SafeCombinePath(ADir, '*'), SR);
   try
     while (Code = 0) and not JobCancelRequested(FCancel) do
     begin

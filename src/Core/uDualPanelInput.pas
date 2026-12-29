@@ -368,6 +368,7 @@ var
   GToggleMouseCapture: TProc = nil;
 
 function IsAltQuickSearchChord(AKey: Word; AShift: TShiftState): Boolean;
+function QuickSearchRowMatches(const ARow: TPanelRow; const ALowerNeedle: string): Boolean;
 function QuickSearchMatchIndex(const ARows: TPanelRows; const ANeedle: string): Integer;
 function ApplyQuickSearchMatch(var ATab: TTab; const ARows: TPanelRows;
   const ANeedle: string; AViewH, ACols: Integer): Boolean;
@@ -1364,10 +1365,28 @@ begin
   // (RestoreGrayOpKey runs first).
 end;
 
+function QuickSearchRowMatches(const ARow: TPanelRow; const ALowerNeedle: string): Boolean;
+var
+  RowName: string;
+  Len: Integer;
+begin
+  Result := False;
+  if ARow.IsParent or (ALowerNeedle = '') then
+    Exit;
+  RowName := ARow.Text;
+  Len := Length(RowName);
+  while (Len > 0) and ((RowName[Len] = '/') or (RowName[Len] = '\')) do
+    Dec(Len);
+  if Len < Length(ALowerNeedle) then
+    Exit;
+  if Len < Length(RowName) then
+    SetLength(RowName, Len);
+  Result := AnsiLowerCase(RowName).StartsWith(ALowerNeedle);
+end;
+
 function QuickSearchMatchIndex(const ARows: TPanelRows; const ANeedle: string): Integer;
 var
   I: Integer;
-  RowName: string;
   Needle: string;
 begin
   Result := -1;
@@ -1375,16 +1394,8 @@ begin
   if Needle = '' then
     Exit;
   for I := 0 to High(ARows) do
-  begin
-    if ARows[I].IsParent then
-      Continue;
-    RowName := ARows[I].Text;
-    while (RowName <> '') and ((RowName[Length(RowName)] = '/') or
-      (RowName[Length(RowName)] = '\')) do
-      Delete(RowName, Length(RowName), 1);
-    if (RowName <> '') and (Pos(Needle, AnsiLowerCase(RowName)) = 1) then
+    if QuickSearchRowMatches(ARows[I], Needle) then
       Exit(I);
-  end;
 end;
 
 function ApplyQuickSearchMatch(var ATab: TTab; const ARows: TPanelRows;

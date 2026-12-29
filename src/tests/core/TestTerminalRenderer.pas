@@ -30,6 +30,7 @@ type
     [Test] procedure TestEmojiAfterPlainTextInFrame;
     [Test] procedure TestWideCharacterFillsTwoCellsOfTheFrame;
     [Test] procedure TestFallbackFontJoinsTheFamilyList;
+    [Test] procedure TestAtlasPacksDistinctGlyphsOnSharedPage;
   end;
 
 implementation
@@ -689,6 +690,29 @@ begin
   finally
     R.Free;
     Measure.Free;
+  end;
+end;
+
+procedure TTestTerminalRenderer.TestAtlasPacksDistinctGlyphsOnSharedPage;
+var
+  Cache: TGlyphCache;
+  A1, A2, B: TGlyphAtlasSlot;
+begin
+  Cache := TGlyphCache.Create;
+  try
+    Cache.EnsureSettings(10, 20, 1.0, 0, 'Consolas', 14);
+    A1 := Cache.GetAtlasGlyph('A', TAlphaColorRec.White, []);
+    A2 := Cache.GetAtlasGlyph('A', TAlphaColorRec.White, []);
+    B := Cache.GetAtlasGlyph('B', TAlphaColorRec.White, []);
+    Assert.IsNotNull(A1.Bitmap, 'atlas page allocated');
+    Assert.IsTrue(A1.Bitmap = A2.Bitmap, 'repeat lookup reuses page');
+    Assert.AreEqual(A1.SrcRect.Left, A2.SrcRect.Left, 0.01, 'repeat lookup reuses slot');
+    Assert.IsTrue(A1.Bitmap = B.Bitmap, 'distinct glyphs share one atlas page');
+    Assert.IsFalse(A1.SrcRect.IntersectsWith(B.SrcRect), 'atlas slots do not overlap');
+    Assert.AreEqual(10.0, A1.SrcRect.Width, 0.01, 'slot width matches cell');
+    Assert.AreEqual(20.0, A1.SrcRect.Height, 0.01, 'slot height matches cell');
+  finally
+    Cache.Free;
   end;
 end;
 

@@ -198,7 +198,7 @@ function ModelColumnCount(AMode: TPanelColumnMode; AListWidth: Integer;
 implementation
 
 uses
-  System.Math, uCharWidth, uDisplaySettings,
+  System.Math, System.Threading, uCharWidth, uDisplaySettings,
   System.JSON, System.Generics.Collections, uPanelColumns, uColorCoding, uMessageBus, uFileFind, uPanelPluginRegistry, uStrings,
   uPluginColumns, uVfsUtils;
 
@@ -479,28 +479,34 @@ var
   Name: string;
   Cell: TVfsExtraCell;
   Moment: TDateTime;
-  InPlugin, Hit: Boolean;
+  InPlugin, Hit, NeedSort, MutatesRows: Boolean;
 begin
   FNameWidth := -1;
-  FRows := Copy(FRawRows);
+  NeedSort := (FSortColumn <> pscNone) or FSortByPriority or (FGroupBy <> pgbNone);
+  MutatesRows := NeedSort or ((FSortColumn = pscPlugin) and (FURI <> ''));
   if not FShowHidden then
   begin
-    SetLength(Kept, Length(FRows));
+    SetLength(Kept, Length(FRawRows));
     N := 0;
-    for I := 0 to High(FRows) do
-      if FRows[I].IsParent or not (FRows[I].IsHidden or FRows[I].IsSystem) then
+    for I := 0 to High(FRawRows) do
+      if FRawRows[I].IsParent or not (FRawRows[I].IsHidden or FRawRows[I].IsSystem) then
       begin
-        Kept[N] := FRows[I];
+        Kept[N] := FRawRows[I];
         Inc(N);
       end;
     SetLength(Kept, N);
     FRows := Kept;
-  end;
-  Moment := Now;
-  for I := 0 to High(FRows) do
+  end
+  else if MutatesRows then
+    FRows := Copy(FRawRows)
+  else
+    FRows := FRawRows;
+
+  if FGroupBy <> pgbNone then
   begin
-    FRows[I].SortPriority := 0;
-    FRows[I].GroupKey := PanelRowGroupKey(FGroupBy, FRows[I], Moment);
+    Moment := Now;
+    for I := 0 to High(FRows) do
+      FRows[I].GroupKey := PanelRowGroupKey(FGroupBy, FRows[I], Moment);
   end;
   if FSortByPriority then
     for I := 0 to High(FRows) do
@@ -519,7 +525,7 @@ begin
         SetLength(FRows[I].Extra, Length(FRows[I].Extra) + 1);
         FRows[I].Extra[High(FRows[I].Extra)] := Cell;
       end;
-  if (FSortColumn <> pscNone) or FSortByPriority or (FGroupBy <> pgbNone) then
+  if NeedSort then
     SortPanelRows(FRows, FSortColumn, FSortDescending, FSortByPriority, FSortPluginId,
       FGroupBy <> pgbNone);
   if FFilterMask <> '' then
@@ -535,40 +541,42 @@ begin
           Masks[I] := '*' + Masks[I] + '*';
     MaskSet := TNameMaskSet.Create(Masks);
     try
-    SetLength(Kept, Length(FRows));
-    N := 0;
-    for I := 0 to High(FRows) do
-    begin
-      if FRows[I].IsParent then
+      SetLength(Kept, Length(FRows));
+      N := 0;
+      for I := 0 to High(FRows) do
       begin
-        Kept[N] := FRows[I];
-        Inc(N);
-        Continue;
-      end;
-      Name := FRows[I].Text;
-      if (Length(Name) > 0) and (Name[Length(Name)] = '/') then
-        Name := Copy(Name, 1, Length(Name) - 1);
-      Hit := MaskSet.Matches(Name);
-      if InPlugin then
-        for J := 0 to High(FRows[I].Extra) do
+        if FRows[I].IsParent then
         begin
-          if Hit then
-            Break;
-          Hit := (FRows[I].Extra[J].Text <> '') and MaskSet.Matches(FRows[I].Extra[J].Text);
+          Kept[N] := FRows[I];
+          Inc(N);
+          Continue;
         end;
-      if Hit then
-      begin
-        Kept[N] := FRows[I];
-        Inc(N);
+        Name := FRows[I].Text;
+        if (Length(Name) > 0) and (Name[Length(Name)] = '/') then
+          Name := Copy(Name, 1, Length(Name) - 1);
+        Hit := MaskSet.Matches(Name);
+        if InPlugin then
+          for J := 0 to High(FRows[I].Extra) do
+          begin
+            if Hit then
+              Break;
+            Hit := (FRows[I].Extra[J].Text <> '') and MaskSet.Matches(FRows[I].Extra[J].Text);
+          end;
+        if Hit then
+        begin
+          Kept[N] := FRows[I];
+          Inc(N);
+        end;
       end;
-    end;
-    SetLength(Kept, N);
+      SetLength(Kept, N);
     finally
       MaskSet.Free;
     end;
     FRows := Kept;
   end;
-  FPrepared := Copy(FRows);
+  // Share FPrepared with FRows: ApplyNeedle allocates a fresh array when
+  // filtering and never mutates FPrepared in place.
+  FPrepared := FRows;
   FPreparedReady := True;
   ApplyNeedle;
 end;
@@ -640,7 +648,7 @@ begin
   if FPreparedReady then
   begin
     FNameWidth := -1;
-    FRows := Copy(FPrepared);
+    FRows := FPrepared;
     ApplyNeedle;
   end
   else
@@ -877,6 +885,9 @@ begin
     var
       Rows: TPanelRows;
       Msg: string;
+      SortCol: TPanelSortColumn;
+      SortDesc: Boolean;
+      GroupBy: TPanelGroupBy;
     begin
       if not Life.Alive or (Gen <> FGen) then
         Exit;
@@ -890,7 +901,42 @@ begin
       end;
       FLastError := AError;
       if AError.Code = vecOk then
-        Rows := RowsFromVfsItems(URI, AItems, ReturnUri)
+      begin
+        // Build and pre-sort large folders off the UI thread so opening
+        // folders with thousands of entries does not pause painting.
+        if (Length(AItems) >= 512) and not IsFindUri(URI) and
+           (FSortColumn <> pscPlugin) and not FSortByPriority then
+        begin
+          SortCol := FSortColumn;
+          SortDesc := FSortDescending;
+          GroupBy := FGroupBy;
+          TTask.Run(
+            procedure
+            var
+              Built: TPanelRows;
+            begin
+              if JobCancelRequested(Token) then
+                Exit;
+              Built := RowsFromVfsItems(URI, AItems, ReturnUri);
+              if JobCancelRequested(Token) then
+                Exit;
+              if (SortCol <> pscNone) and (SortCol <> pscSize) and
+                 (GroupBy = pgbNone) then
+                SortPanelRows(Built, SortCol, SortDesc, False, '', False);
+              if JobCancelRequested(Token) then
+                Exit;
+              TThread.Queue(nil,
+                procedure
+                begin
+                  if not Life.Alive or (Gen <> FGen) then
+                    Exit;
+                  ApplyRows(Built, Gen);
+                end);
+            end);
+          Exit;
+        end;
+        Rows := RowsFromVfsItems(URI, AItems, ReturnUri);
+      end
       else
       begin
         case AError.Code of
@@ -998,20 +1044,22 @@ begin
     end;
   if not Changed then
     Exit;
-  for I := 0 to High(FRows) do
-    if SameVfsUri(FRows[I].URI, AURI) then
-    begin
-      FRows[I].Size := ASize;
-      FRows[I].SizeText := ASizeText;
-      Break;
-    end;
-  for I := 0 to High(FPrepared) do
-    if SameVfsUri(FPrepared[I].URI, AURI) then
-    begin
-      FPrepared[I].Size := ASize;
-      FPrepared[I].SizeText := ASizeText;
-      Break;
-    end;
+  if Pointer(FRows) <> Pointer(FRawRows) then
+    for I := 0 to High(FRows) do
+      if SameVfsUri(FRows[I].URI, AURI) then
+      begin
+        FRows[I].Size := ASize;
+        FRows[I].SizeText := ASizeText;
+        Break;
+      end;
+  if (Pointer(FPrepared) <> Pointer(FRawRows)) and (Pointer(FPrepared) <> Pointer(FRows)) then
+    for I := 0 to High(FPrepared) do
+      if SameVfsUri(FPrepared[I].URI, AURI) then
+      begin
+        FPrepared[I].Size := ASize;
+        FPrepared[I].SizeText := ASizeText;
+        Break;
+      end;
   NotifyChanged;
   Result := True;
 end;

@@ -35,7 +35,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.Types, System.Math, System.IOUtils,
-  System.Generics.Collections, System.JSON, uTerminalTypes, uTermInput, uClipboardService,
+  System.SyncObjs, System.Generics.Collections, System.JSON, uTerminalTypes, uTermInput, uClipboardService,
   uCoreTimer, uHostShell, uPlatformInfo, uPlatformFonts, uPlatformProcess,
   uSdlApi, uSdlInput, uGlyphSource, uFreeTypeGlyphs, uPixelGrid, uPixelBlit,
   uPngWriter, uOverlayRenderer, uOverlayModel, uConfigLocation, uSdlClipboard,
@@ -48,10 +48,15 @@ const
   cDefaultCols = 120;
   cDefaultRows = 36;
   cIdleWaitMs = 20;
+  cIdleWaitWithWakeMs = 250;
   cMinFrameMs = 8;
   cBlinkMs = 530;
   cMinWindowW = 320;
   cMinWindowH = 200;
+
+var
+  GWakeEventType: Cardinal = 0;
+  GWakePosted: Integer = 0;
 
 type
   TSdlHost = class
@@ -84,6 +89,7 @@ type
     procedure FitGrid;
     procedure RecreateTexture;
     procedure HandleSdlEvent(const E: TSDLEvent);
+    procedure WakeMainThreadHandler(Sender: TObject);
     function HandleZoomKey(const E: TSDLEvent): Boolean;
     procedure Zoom(ADelta: Integer);
     procedure DrawFrame;
@@ -438,11 +444,27 @@ begin
   Result := True;
 end;
 
+procedure TSdlHost.WakeMainThreadHandler(Sender: TObject);
+var
+  Ev: TSDLEvent;
+begin
+  if (GWakeEventType <> 0) and (GWakeEventType <> Cardinal(-1)) and
+     Assigned(SDL_PushEvent) and
+     (TInterlocked.Exchange(GWakePosted, 1) = 0) then
+  begin
+    FillChar(Ev, SizeOf(Ev), 0);
+    SdlEventSetU32(Ev, 0, GWakeEventType);
+    SDL_PushEvent(Ev);
+  end;
+end;
+
 procedure TSdlHost.HandleSdlEvent(const E: TSDLEvent);
 var
   Kind: Cardinal;
 begin
   Kind := SdlEventType(E);
+  if (GWakeEventType <> 0) and (Kind = GWakeEventType) then
+    Exit;
   case Kind of
     SDL_QUITEVENT:
       begin
@@ -579,14 +601,30 @@ procedure TSdlHost.Run;
 var
   E: TSDLEvent;
   Ev: TTermEvent;
-  WaitMs, NextTimer, Got: Integer;
+  WaitMs, NextTimer, BlinkWait, Got: Integer;
   Now64: UInt64;
-  Phase, BlinkFlipped: Boolean;
+  Phase, BlinkFlipped, HasWake: Boolean;
+  SavedWake: TNotifyEvent;
 begin
   FBlinkOn := True;
   FLastFrame := 0;
+  HasWake := False;
+  SavedWake := WakeMainThread;
+  if Assigned(SDL_RegisterEvents) and Assigned(SDL_PushEvent) then
+  begin
+    if (GWakeEventType = 0) or (GWakeEventType = Cardinal(-1)) then
+      GWakeEventType := SDL_RegisterEvents(1);
+    if (GWakeEventType <> 0) and (GWakeEventType <> Cardinal(-1)) then
+    begin
+      TInterlocked.Exchange(GWakePosted, 0);
+      WakeMainThread := WakeMainThreadHandler;
+      HasWake := True;
+    end;
+  end;
+  try
   while not FQuit and not FShell.Quit do
   begin
+    TInterlocked.Exchange(GWakePosted, 0);
     CheckSynchronize(0);
     ProcessCoreTimers;
     BlinkFlipped := False;
@@ -605,7 +643,16 @@ begin
     end
     else
     begin
-      WaitMs := cIdleWaitMs;
+      if HasWake then
+        WaitMs := cIdleWaitWithWakeMs
+      else
+        WaitMs := cIdleWaitMs;
+      if FGrid.HasBlinkCells then
+      begin
+        BlinkWait := cBlinkMs - Integer(Now64 mod cBlinkMs);
+        if BlinkWait < WaitMs then
+          WaitMs := BlinkWait;
+      end;
       NextTimer := CoreTimersNextDueMs;
       if (NextTimer >= 0) and (NextTimer < WaitMs) then
         WaitMs := NextTimer;
@@ -642,6 +689,10 @@ begin
           LogError('frame: ' + Ex.ClassName + ': ' + Ex.Message);
       end;
     end;
+  end;
+  finally
+    if HasWake then
+      WakeMainThread := SavedWake;
   end;
   if FShell.Quit then
     LogError('the program asked to quit (F10, Alt+X or a command)');

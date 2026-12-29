@@ -1844,7 +1844,8 @@ type
     function ActiveWorkspace: TDualPanelWorkspaceTab;
     function ActivePanel(var AWs: TDualPanelWorkspaceTab): TPanelState;
     procedure SetActivePanel(var AWs: TDualPanelWorkspaceTab; const APanel: TPanelState);
-    function RowsForSide(ASide: TPanelSide): TPanelRows;
+    function RowCountForSide(ASide: TPanelSide): Integer;
+    function TryRowAtSide(ASide: TPanelSide; AIndex: Integer; out ARow: TPanelRow): Boolean;
     procedure SetNeedle(ASide: TPanelSide; const ANeedle: string; AFuzzy: Boolean);
     procedure SaveActiveWorkspace(const AWs: TDualPanelWorkspaceTab);
     function ListViewHeight: Integer;
@@ -9211,9 +9212,15 @@ begin
   FWindow.SetActivePanel(AWs, APanel);
 end;
 
-function TQuickSearchHost.RowsForSide(ASide: TPanelSide): TPanelRows;
+function TQuickSearchHost.RowCountForSide(ASide: TPanelSide): Integer;
 begin
-  Result := FWindow.RowsForSide(ASide);
+  Result := FWindow.RowCountForSide(ASide);
+end;
+
+function TQuickSearchHost.TryRowAtSide(ASide: TPanelSide; AIndex: Integer;
+  out ARow: TPanelRow): Boolean;
+begin
+  Result := FWindow.TryRowAtSide(ASide, AIndex, ARow);
 end;
 
 procedure TQuickSearchHost.SetNeedle(ASide: TPanelSide; const ANeedle: string;
@@ -9584,6 +9591,7 @@ var
   Panel: TPanelState;
   Tab: TTab;
   M: IPanelModel;
+  Row: TPanelRow;
   Name: string;
 begin
   Ws := ActiveWorkspace;
@@ -9597,7 +9605,14 @@ begin
   else
     Panel := Ws.State.RightPanel;
   Tab := ActiveTab(Panel);
-  Name := PendingSelectNameAtCursor(RowsForSide(ASide), Tab.CursorIndex);
+  if (Tab.CursorIndex < 0) or (Tab.CursorIndex >= M.ItemCount) then
+    Exit;
+  Row := M.GetRow(Tab.CursorIndex);
+  if Row.IsParent then
+    Exit;
+  Name := Row.Text;
+  if (Name <> '') and (Name[Length(Name)] = '/') then
+    Delete(Name, Length(Name), 1);
   if Name = '' then
     Exit;
   Tab.CursorName := Name;
@@ -9621,8 +9636,9 @@ var
   Panel: TPanelState;
   Tab: TTab;
   M: IPanelModel;
-  Rows: TPanelRows;
-  I, ViewH: Integer;
+  Row: TPanelRow;
+  Want, RowName: string;
+  I, J, Count, ViewH: Integer;
 begin
   Ws := ActiveWorkspace;
   if Ws.Kind <> wkPanels then
@@ -9637,15 +9653,33 @@ begin
   Tab := ActiveTab(Panel);
   if Tab.CursorName = '' then
     Exit;
-  Rows := RowsForSide(ASide);
-  I := PendingSelectMatchIndex(Rows, Tab.CursorName);
+  Want := Tab.CursorName;
+  if (Want <> '') and (Want[Length(Want)] = '/') then
+    Delete(Want, Length(Want), 1);
   Tab.CursorName := '';
+  I := -1;
+  Count := M.ItemCount;
+  if Want <> '' then
+    for J := 0 to Count - 1 do
+    begin
+      Row := M.GetRow(J);
+      if Row.IsParent then
+        Continue;
+      RowName := Row.Text;
+      if (RowName <> '') and (RowName[Length(RowName)] = '/') then
+        Delete(RowName, Length(RowName), 1);
+      if SameText(RowName, Want) then
+      begin
+        I := J;
+        Break;
+      end;
+    end;
   if I >= 0 then
   begin
     Tab.CursorIndex := I;
     ViewH := ListViewHeight;
     if ViewH > 0 then
-      EnsureCursorVisible(Tab, Length(Rows), ViewH, ListColCountForSide(ASide));
+      EnsureCursorVisible(Tab, Count, ViewH, ListColCountForSide(ASide));
   end;
   SetActiveTab(Panel, Tab);
   if ASide = psLeft then
@@ -12141,9 +12175,10 @@ var
   Active, Other: TPanelSide;
   Panel: TPanelState;
   Tab: TTab;
-  ActiveRows, OtherRows: TPanelRows;
+  ActiveRow, OtherRow: TPanelRow;
+  OtherModel: IPanelModel;
   Name: string;
-  I, ViewH: Integer;
+  I, J, OtherCount, ViewH: Integer;
 begin
   Ws := ActiveWorkspace;
   if Ws.Kind <> wkPanels then
@@ -12152,21 +12187,26 @@ begin
   Other := OppositeSide(Active);
   if not IsPanelVisible(Other) then
     Exit;
-  ActiveRows := RowsForSide(Active);
   I := ActiveTab(ActivePanel(Ws)).CursorIndex;
-  if (I < 0) or (I > High(ActiveRows)) or ActiveRows[I].IsParent then
+  if not TryRowAtSide(Active, I, ActiveRow) or ActiveRow.IsParent then
     Exit;
-  Name := PanelRowMaskName(ActiveRows[I]);
+  Name := PanelRowMaskName(ActiveRow);
   if Name = '' then
     Exit;
-  OtherRows := RowsForSide(Other);
+  OtherModel := ModelForSide(Other);
+  if not Assigned(OtherModel) then
+    Exit;
+  OtherCount := OtherModel.ItemCount;
   I := -1;
-  for var J := 0 to High(OtherRows) do
-    if not OtherRows[J].IsParent and SameText(PanelRowMaskName(OtherRows[J]), Name) then
+  for J := 0 to OtherCount - 1 do
+  begin
+    OtherRow := OtherModel.GetRow(J);
+    if not OtherRow.IsParent and SameText(PanelRowMaskName(OtherRow), Name) then
     begin
       I := J;
       Break;
     end;
+  end;
   if I < 0 then
   begin
     FToast.Show(T('ui.toast.sameNameNotFound', 'No "%s" in the other panel'),
@@ -12182,7 +12222,7 @@ begin
   Tab.CursorIndex := I;
   ViewH := ListViewHeight;
   if ViewH > 0 then
-    EnsureCursorVisible(Tab, Length(OtherRows), ViewH, ListColCountForSide(Other));
+    EnsureCursorVisible(Tab, OtherCount, ViewH, ListColCountForSide(Other));
   SetActiveTab(Panel, Tab);
   if Other = psLeft then
     Ws.State.LeftPanel := Panel

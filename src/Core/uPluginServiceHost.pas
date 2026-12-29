@@ -48,13 +48,13 @@ uses
 
 const
   cWatchdogStepMs = 50;
-  cSyncWaitStepMs = 1;
 
 var
   GRegistry: TServiceRegistry;
   GPumpPending: Integer;
   GWatchdogRunning: Integer;
   GShutdown: Boolean;
+  GSyncWake: TEvent;
 
 function Utf8Out(const AText: string; ABuf: PAnsiChar; ABufSize: Int64): Int64;
 var
@@ -86,6 +86,8 @@ end;
 // One queued pump covers every message that arrives before it runs.
 procedure SchedulePump;
 begin
+  if Assigned(GSyncWake) then
+    GSyncWake.SetEvent;
   if TInterlocked.Exchange(GPumpPending, 1) = 0 then
     TThread.ForceQueue(nil, PumpNow);
 end;
@@ -239,7 +241,12 @@ begin
     begin
       Reg.Tick;
       if Reg.Pump = 0 then
-        Sleep(cSyncWaitStepMs);
+      begin
+        if ATimeoutMs < cWatchdogStepMs then
+          GSyncWake.WaitFor(Cardinal(ATimeoutMs))
+        else
+          GSyncWake.WaitFor(cWatchdogStepMs);
+      end;
     end;
     ANegotiatedSize := Utf8Out(Response, ABuf, ABufSize);
     if (ABuf = nil) or (ABufSize <= ANegotiatedSize) then
@@ -338,9 +345,11 @@ begin
 end;
 
 initialization
+  GSyncWake := TEvent.Create(nil, False, False, '');
 
 finalization
   GShutdown := True;
   FreeAndNil(GRegistry);
+  FreeAndNil(GSyncWake);
 
 end.

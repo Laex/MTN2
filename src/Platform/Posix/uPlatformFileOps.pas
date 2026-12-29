@@ -20,6 +20,8 @@ function PlatformCollectDirectoryEntries(const APath: string;
 
 function PlatformStatPath(const APath: string; var AEntry: TVfsEntry): Boolean;
 
+function PlatformFindFirstAny(const APattern: string; out ASR: TSearchRec): Integer;
+
 /// <summary>Fills the attribute flags of AEntry from the file at APath.</summary>
 procedure PlatformFillEntryByPath(const APath: string; var AEntry: TVfsEntry);
 
@@ -219,6 +221,8 @@ begin
 end;
 
 function PlatformStatPath(const APath: string; var AEntry: TVfsEntry): Boolean;
+
+function PlatformFindFirstAny(const APattern: string; out ASR: TSearchRec): Integer;
 var
   St: _stat;
   P: UTF8String;
@@ -241,6 +245,11 @@ begin
   AEntry.CreationTime := AEntry.ModificationTime;
   AEntry.AccessTime := AEntry.ModificationTime;
   Result := True;
+end;
+
+function PlatformFindFirstAny(const APattern: string; out ASR: TSearchRec): Integer;
+begin
+  Result := FindFirst(APattern, faAnyFile, ASR);
 end;
 
 function PlatformSearchDenied(ACode: Integer): Boolean;

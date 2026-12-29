@@ -31,6 +31,7 @@ type
     [Test] procedure ArchiveHitsNameTheArchiveAndTheEntry;
     [Test] procedure RecursiveWalkDoesNotEnterJunctions;
     [Test] procedure PrepareFindWalkNormalizesAndGuards;
+    [Test] procedure PlainTextBufferScanPreservesLineNumbersAndWholeWords;
   end;
 
 implementation
@@ -971,6 +972,41 @@ begin
   C.Filters.SizeMin := 'not-a-size';
   Assert.IsFalse(TryPrepareFindWalk(C, Root, Mask, Opts, Err), 'bad size');
   Assert.IsTrue(Pos('size', LowerCase(Err)) > 0, 'size error names the field');
+end;
+
+procedure TTestFileFind.PlainTextBufferScanPreservesLineNumbersAndWholeWords;
+var
+  Opts: TFindOptions;
+  Data: TBytes;
+  Line: Integer;
+  Snippet: string;
+begin
+  Data := TEncoding.UTF8.GetBytes(
+    'prefixed_word' + #13#10 +
+    'second line' + #10 +
+    '  exact WORD here  ' + #13#10 +
+    'line ' + #$041F#$0440#$0438#$0432#$0435#$0442 + ' end');
+  Opts := DefaultFindOptions('C:\', '*.*', False);
+  Opts.ContainingText := 'word';
+  Opts.CaseSensitive := False;
+  Opts.WholeWords := True;
+  Assert.IsTrue(FindBytesMatch(Data, Opts, Line, Snippet), 'whole-word ASCII match');
+  Assert.AreEqual(3, Line, 'CRLF and LF counted before whole-word hit');
+  Assert.AreEqual('exact WORD here', Snippet, 'trimmed snippet of matching line');
+
+  Opts.CaseSensitive := True;
+  Assert.IsFalse(FindBytesMatch(Data, Opts, Line, Snippet), 'case-sensitive skips uppercase');
+
+  Opts.CaseSensitive := False;
+  Opts.WholeWords := False;
+  Opts.ContainingText := #$043F#$0440#$0438#$0432#$0435#$0442;
+  Assert.IsTrue(FindBytesMatch(Data, Opts, Line, Snippet), 'case-insensitive Cyrillic match');
+  Assert.AreEqual(4, Line, 'Cyrillic hit line number');
+
+  Opts.Area.Inverse := True;
+  Assert.IsFalse(FindBytesMatch(Data, Opts, Line, Snippet), 'inverse rejects matching file');
+  Opts.ContainingText := 'absent-token';
+  Assert.IsTrue(FindBytesMatch(Data, Opts, Line, Snippet), 'inverse accepts non-matching file');
 end;
 
 initialization

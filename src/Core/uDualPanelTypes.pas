@@ -489,6 +489,20 @@ begin
   Result := PanelTypeExtGroupKey(LowerCase(SafeExtension(ARow.Text)));
 end;
 
+function ClassifyPanelFileTypeExt(const ABase, AExt: string;
+  AIsDirectory, AIsParent: Boolean): string;
+begin
+  if AIsParent or AIsDirectory then
+    Exit('directory');
+  if IsZipFileName(ABase) or IsSevenZipFileName(ABase) then
+    Exit('archive');
+  if IsExecutablePanelFileExt(AExt) then
+    Exit('executable');
+  if IsMediaPanelFileExt(AExt) then
+    Exit('media');
+  Result := 'document';
+end;
+
 function ClassifyPanelFileType(const AName: string;
   AIsDirectory, AIsParent: Boolean): string;
 var
@@ -501,13 +515,7 @@ begin
   if (Base <> '') and (Base[Length(Base)] = '/') then
     Base := Copy(Base, 1, Length(Base) - 1);
   Ext := LowerCase(SafeExtension(Base));
-  if IsZipFileName(Base) or IsSevenZipFileName(Base) then
-    Exit('archive');
-  if IsExecutablePanelFileExt(Ext) then
-    Exit('executable');
-  if IsMediaPanelFileExt(Ext) then
-    Exit('media');
-  Result := 'document';
+  Result := ClassifyPanelFileTypeExt(Base, Ext, AIsDirectory, AIsParent);
 end;
 
 function MakePanelRow(const AText: string; AIsDir: Boolean;
@@ -564,29 +572,34 @@ end;
 
 function MakePanelRowFromEntry(const AEntry: TVfsEntry;
   const ADisplayName, ASizeText, AURI: string): TPanelRow;
+var
+  AttrText, Ext: string;
 begin
-  Result := MakePanelRow(ADisplayName, AEntry.IsDirectory, AEntry.Size, ASizeText,
-    FormatFileDate(AEntry.ModificationTime), AURI, False, AEntry.IsHidden,
-    FormatVfsAttrText(AEntry), AEntry.IsLink);
-  // Directories never have an "extension" - even when VFS reports none and
-  // the name itself contains a dot (e.g. "My.Folder"). MakePanelRow already
-  // got this right via AIsDir above; don't let the file-only fallback below
-  // clobber it (Text carries a trailing '/' for dirs - see RowsFromVfsItems
-  // - so stripping Extension's length back out of Text would eat into the
-  // name itself, not just the fake extension).
-  if not AEntry.IsDirectory then
-  begin
-    if NameMarksNoExtension(AEntry.Name) then
-      Result.Extension := ''
-    else
-    begin
-      Result.Extension := AEntry.Extension;
-      if Result.Extension = '' then
-        Result.Extension := LowerCase(SafeExtension(AEntry.Name));
-    end;
-  end;
-  Result.CreatedText := FormatFileDate(AEntry.CreationTime);
-  Result.AccessedText := FormatFileDate(AEntry.AccessTime);
+  Result := Default(TPanelRow);
+  Result.Id := AURI;
+  if Result.Id = '' then
+    Result.Id := ADisplayName;
+  Result.Text := ADisplayName;
+  Result.Size := AEntry.Size;
+  Result.SizeText := ASizeText;
+  Result.DateText := FormatFileDate(AEntry.ModificationTime);
+  if AEntry.CreationTime = AEntry.ModificationTime then
+    Result.CreatedText := Result.DateText
+  else
+    Result.CreatedText := FormatFileDate(AEntry.CreationTime);
+  if AEntry.AccessTime = AEntry.ModificationTime then
+    Result.AccessedText := Result.DateText
+  else if AEntry.AccessTime = AEntry.CreationTime then
+    Result.AccessedText := Result.CreatedText
+  else
+    Result.AccessedText := FormatFileDate(AEntry.AccessTime);
+  AttrText := FormatVfsAttrText(AEntry);
+  if AttrText <> '' then
+    Result.AttrText := AttrText
+  else
+    Result.AttrText := '-----';
+  Result.IsDirectory := AEntry.IsDirectory;
+  Result.IsHidden := AEntry.IsHidden;
   Result.IsReadOnly := AEntry.IsReadOnly;
   Result.IsSystem := AEntry.IsSystem;
   Result.IsArchive := AEntry.IsArchive;
@@ -594,6 +607,12 @@ begin
   Result.IsEncrypted := AEntry.IsEncrypted;
   Result.IsTemporary := AEntry.IsTemporary;
   Result.IsOffline := AEntry.IsOffline;
+  Result.IsLink := AEntry.IsLink;
+  Result.URI := AURI;
+  if AEntry.TargetURI <> '' then
+    Result.TargetURI := AEntry.TargetURI
+  else
+    Result.TargetURI := AURI;
   Result.ModificationTime := AEntry.ModificationTime;
   Result.CreationTime := AEntry.CreationTime;
   Result.AccessTime := AEntry.AccessTime;
@@ -601,25 +620,44 @@ begin
   Result.Extra := AEntry.Extra;
   if Result.MatchSnippet <> '' then
     Result.MatchLine := AEntry.MatchLine;
-  if AEntry.TargetURI <> '' then
-    Result.TargetURI := AEntry.TargetURI
+  // Directories never have an extension, even when the folder name contains a dot.
+  if not AEntry.IsDirectory then
+  begin
+    Ext := AEntry.Extension;
+    if Ext = '' then
+      Ext := LowerCase(SafeExtension(AEntry.Name));
+    if NameMarksNoExtension(AEntry.Name) then
+      Result.Extension := ''
+    else
+      Result.Extension := Ext;
+    Result.FileType := ClassifyPanelFileTypeExt(AEntry.Name, Ext, False, False);
+  end
   else
-    Result.TargetURI := AURI;
-  Result.FileType := ClassifyPanelFileType(AEntry.Name, AEntry.IsDirectory, False);
+    Result.FileType := 'directory';
 end;
 
 function FormatSizeShort(ABytes: Int64): string;
+var
+  Tenths: Int64;
 begin
   if ABytes < 0 then
     Exit('0');
   if ABytes < 1024 then
     Result := IntToStr(ABytes)
   else if ABytes < 1024 * 1024 then
-    Result := Format('%.0f K', [ABytes / 1024])
+    Result := IntToStr(Round(ABytes / 1024)) + ' K'
   else if ABytes < Int64(1024) * 1024 * 1024 then
-    Result := Format('%.1f M', [ABytes / (1024 * 1024)])
+  begin
+    Tenths := Round((ABytes / (1024 * 1024)) * 10);
+    Result := IntToStr(Tenths div 10) + FormatSettings.DecimalSeparator +
+      Char(Ord('0') + (Tenths mod 10)) + ' M';
+  end
   else
-    Result := Format('%.1f G', [ABytes / (Int64(1024) * 1024 * 1024)]);
+  begin
+    Tenths := Round((ABytes / (Int64(1024) * 1024 * 1024)) * 10);
+    Result := IntToStr(Tenths div 10) + FormatSettings.DecimalSeparator +
+      Char(Ord('0') + (Tenths mod 10)) + ' G';
+  end;
 end;
 
 function FormatSizeExact(ABytes: Int64; const AFormat: TFormatSettings): string;

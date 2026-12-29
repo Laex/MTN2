@@ -30,6 +30,26 @@ type
   end;
   PGlyphAsciiSlot = ^TGlyphAsciiSlot;
 
+  TGlyphAtlasSlot = record
+    Bitmap: TBitmap;
+    SrcRect: TRectF;
+  end;
+
+  TGlyphAtlasPage = record
+    Bitmap: TBitmap;
+    NextX: Integer;
+    NextY: Integer;
+    RowH: Integer;
+  end;
+
+  TGlyphAsciiAtlasSlot = record
+    Used: Boolean;
+    FgColor: TAlphaColor;
+    Style: TFontStyles;
+    Entries: array[33..126] of TGlyphAtlasSlot;
+  end;
+  PGlyphAsciiAtlasSlot = ^TGlyphAsciiAtlasSlot;
+
   /// <summary>One bitmap per (char, colour, style), rasterized at the scene
   /// scale in device pixels so it is blitted 1:1 onto the frame (a logical-size
   /// bitmap stretched to 125% came out blurry and uneven). The text line's top
@@ -39,11 +59,19 @@ type
   private
     const
       cAsciiSlots = 16;
+      cAtlasSize = 1024;
+      cAtlasPad = 1;
+      cAtlasMaxPages = 4;
   private
     FMap: TDictionary<TGlyphKey, TBitmap>;
     FOrder: TQueue<TGlyphKey>;
     FAscii: array[0..cAsciiSlots - 1] of TGlyphAsciiSlot;
     FAsciiNext: Integer;
+    FAtlasMap: TDictionary<TGlyphKey, TGlyphAtlasSlot>;
+    FAtlasPages: TArray<TGlyphAtlasPage>;
+    FRetiredPages: TList<TBitmap>;
+    FAsciiAtlas: array[0..cAsciiSlots - 1] of TGlyphAsciiAtlasSlot;
+    FAsciiAtlasNext: Integer;
     FFontName: string;
     FFontSize: Single;
     FCellW: Single;
@@ -55,14 +83,20 @@ type
     procedure SetContrast(ALevel: Integer);
     function EmojiFontAvailable: Boolean;
     procedure InvalidateAsciiSlotForKey(const AKey: TGlyphKey);
+    procedure ClearAtlas(ADeferFree: Boolean);
+    function AllocAtlasRect(AW, AH: Integer; out APageIdx: Integer;
+      out AX, AY: Integer): Boolean;
   public
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
+    procedure FlushRetired;
     procedure EnsureSettings(ACellW, ACellH, AScale, AGlyphTop: Single;
       const AFontName: string; AFontSize: Single);
     /// <summary>Returns a direct O(1) ASCII glyph table for (AFgColor, AStyle).</summary>
     function AcquireAsciiSlot(AFgColor: TAlphaColor; AStyle: TFontStyles): PGlyphAsciiSlot;
+    /// <summary>Returns a direct O(1) ASCII atlas table for (AFgColor, AStyle).</summary>
+    function AcquireAsciiAtlasSlot(AFgColor: TAlphaColor; AStyle: TFontStyles): PGlyphAsciiAtlasSlot;
     /// <summary>0 = off; 1..3 draw the glyph a second time with growing
     /// opacity, which fills in the faint anti-aliased fringe: thin light text
     /// on a dark background reads firmer. Changing it clears the cache.</summary>
@@ -75,6 +109,10 @@ type
     /// <summary>Fast lookup using the parameters already established by EnsureSettings.</summary>
     function GetGlyphFast(const ACh: Char; AFgColor: TAlphaColor; AStyle: TFontStyles;
       AWide: Boolean = False; ALow: Char = #0): TBitmap;
+    /// <summary>Returns an atlas bitmap and device-pixel source rect for
+    /// single-texture batched drawing. Emoji fall back to GetGlyphFast.</summary>
+    function GetAtlasGlyph(const ACh: Char; AFgColor: TAlphaColor; AStyle: TFontStyles;
+      AWide: Boolean = False; ALow: Char = #0): TGlyphAtlasSlot;
   end;
 
   /// <summary>Device pixels an italic glyph's bitmap extends past the cell on each
@@ -272,6 +310,8 @@ begin
   inherited Create;
   FMap := TDictionary<TGlyphKey, TBitmap>.Create(TEqualityComparer<TGlyphKey>.Construct(GlyphKeyEquals, GlyphKeyHash));
   FOrder := TQueue<TGlyphKey>.Create;
+  FAtlasMap := TDictionary<TGlyphKey, TGlyphAtlasSlot>.Create(TEqualityComparer<TGlyphKey>.Construct(GlyphKeyEquals, GlyphKeyHash));
+  FRetiredPages := TList<TBitmap>.Create;
   FFontName := '';
   FFontSize := 0;
   FCellW := 0;
@@ -282,6 +322,9 @@ end;
 destructor TGlyphCache.Destroy;
 begin
   Clear;
+  FlushRetired;
+  FRetiredPages.Free;
+  FAtlasMap.Free;
   FOrder.Free;
   FMap.Free;
   inherited Destroy;
@@ -303,6 +346,33 @@ begin
   Clear;
 end;
 
+procedure TGlyphCache.ClearAtlas(ADeferFree: Boolean);
+var
+  I: Integer;
+begin
+  for I := 0 to High(FAtlasPages) do
+    if Assigned(FAtlasPages[I].Bitmap) then
+    begin
+      if ADeferFree then
+        FRetiredPages.Add(FAtlasPages[I].Bitmap)
+      else
+        FAtlasPages[I].Bitmap.Free;
+    end;
+  SetLength(FAtlasPages, 0);
+  FAtlasMap.Clear;
+  FillChar(FAsciiAtlas, SizeOf(FAsciiAtlas), 0);
+  FAsciiAtlasNext := 0;
+end;
+
+procedure TGlyphCache.FlushRetired;
+var
+  I: Integer;
+begin
+  for I := 0 to FRetiredPages.Count - 1 do
+    FRetiredPages[I].Free;
+  FRetiredPages.Clear;
+end;
+
 procedure TGlyphCache.Clear;
 var
   Pair: TPair<TGlyphKey, TBitmap>;
@@ -313,6 +383,7 @@ begin
   FOrder.Clear;
   FillChar(FAscii, SizeOf(FAscii), 0);
   FAsciiNext := 0;
+  ClearAtlas(False);
 end;
 
 procedure TGlyphCache.InvalidateAsciiSlotForKey(const AKey: TGlyphKey);
@@ -346,6 +417,92 @@ begin
   FAscii[I].FgColor := AFgColor;
   FAscii[I].Style := AStyle;
   Result := @FAscii[I];
+end;
+
+function TGlyphCache.AcquireAsciiAtlasSlot(AFgColor: TAlphaColor;
+  AStyle: TFontStyles): PGlyphAsciiAtlasSlot;
+var
+  I: Integer;
+begin
+  for I := 0 to cAsciiSlots - 1 do
+    if FAsciiAtlas[I].Used and (FAsciiAtlas[I].FgColor = AFgColor) and
+       (FAsciiAtlas[I].Style = AStyle) then
+      Exit(@FAsciiAtlas[I]);
+  I := FAsciiAtlasNext;
+  FAsciiAtlasNext := (FAsciiAtlasNext + 1) mod cAsciiSlots;
+  FillChar(FAsciiAtlas[I], SizeOf(FAsciiAtlas[I]), 0);
+  FAsciiAtlas[I].Used := True;
+  FAsciiAtlas[I].FgColor := AFgColor;
+  FAsciiAtlas[I].Style := AStyle;
+  Result := @FAsciiAtlas[I];
+end;
+
+function TGlyphCache.AllocAtlasRect(AW, AH: Integer; out APageIdx: Integer;
+  out AX, AY: Integer): Boolean;
+var
+  Idx: Integer;
+  Bmp: TBitmap;
+begin
+  Result := False;
+  if (AW <= 0) or (AH <= 0) or (AW + 2 * cAtlasPad > cAtlasSize) or
+     (AH + 2 * cAtlasPad > cAtlasSize) then
+    Exit;
+
+  Idx := High(FAtlasPages);
+  if Idx >= 0 then
+  begin
+    if FAtlasPages[Idx].NextX + AW + cAtlasPad <= cAtlasSize then
+    begin
+      if FAtlasPages[Idx].NextY + AH + cAtlasPad <= cAtlasSize then
+      begin
+        AX := FAtlasPages[Idx].NextX;
+        AY := FAtlasPages[Idx].NextY;
+        Inc(FAtlasPages[Idx].NextX, AW + cAtlasPad);
+        if AH > FAtlasPages[Idx].RowH then
+          FAtlasPages[Idx].RowH := AH;
+        APageIdx := Idx;
+        Exit(True);
+      end;
+    end
+    else
+    begin
+      // Move to the next shelf on the current page.
+      if FAtlasPages[Idx].NextY + FAtlasPages[Idx].RowH + cAtlasPad + AH + cAtlasPad <= cAtlasSize then
+      begin
+        FAtlasPages[Idx].NextX := cAtlasPad;
+        Inc(FAtlasPages[Idx].NextY, FAtlasPages[Idx].RowH + cAtlasPad);
+        FAtlasPages[Idx].RowH := AH;
+        AX := FAtlasPages[Idx].NextX;
+        AY := FAtlasPages[Idx].NextY;
+        Inc(FAtlasPages[Idx].NextX, AW + cAtlasPad);
+        APageIdx := Idx;
+        Exit(True);
+      end;
+    end;
+  end;
+
+  if Length(FAtlasPages) >= cAtlasMaxPages then
+    ClearAtlas(True);
+
+  Idx := Length(FAtlasPages);
+  SetLength(FAtlasPages, Idx + 1);
+  Bmp := TBitmap.Create;
+  Bmp.SetSize(cAtlasSize, cAtlasSize);
+  Bmp.BitmapScale := FScale;
+  if Bmp.Canvas.BeginScene then
+  try
+    Bmp.Canvas.Clear($00000000);
+  finally
+    Bmp.Canvas.EndScene;
+  end;
+  FAtlasPages[Idx].Bitmap := Bmp;
+  FAtlasPages[Idx].NextX := cAtlasPad + AW + cAtlasPad;
+  FAtlasPages[Idx].NextY := cAtlasPad;
+  FAtlasPages[Idx].RowH := AH;
+  APageIdx := Idx;
+  AX := cAtlasPad;
+  AY := cAtlasPad;
+  Result := True;
 end;
 
 procedure TGlyphCache.EnsureSettings(ACellW, ACellH, AScale, AGlyphTop: Single;
@@ -567,6 +724,96 @@ begin
   FMap.Add(Key, Bmp);
   FOrder.Enqueue(Key);
   Result := Bmp;
+end;
+
+function TGlyphCache.GetAtlasGlyph(const ACh: Char; AFgColor: TAlphaColor;
+  AStyle: TFontStyles; AWide: Boolean; ALow: Char): TGlyphAtlasSlot;
+var
+  Key: TGlyphKey;
+  GlyphText: string;
+  Bmp: TBitmap;
+  W, H, PadDev, PageIdx, PX, PY: Integer;
+  LX, LY: Single;
+  R, ClipR: TRectF;
+  SaveState: TCanvasSaveState;
+begin
+  Key.Ch := Ord(ACh);
+  if IsUtf16Pair(ACh, ALow) then
+    Key.Ch := $10000 + ((Ord(ACh) - $D800) shl 10) + Ord(ALow) - $DC00;
+  Key.FgColor := AFgColor;
+  Key.Style := AStyle;
+  Key.Wide := AWide;
+
+  // Color emoji need ink-measured fitting into their own bitmap.
+  if (Key.Ch >= $1F300) and (Key.Ch <= $1FAFF) then
+  begin
+    Bmp := GetGlyphFast(ACh, AFgColor, AStyle, AWide, ALow);
+    Result.Bitmap := Bmp;
+    if Assigned(Bmp) then
+      Result.SrcRect := RectF(0, 0, Bmp.Width, Bmp.Height)
+    else
+      Result.SrcRect := RectF(0, 0, 0, 0);
+    Exit;
+  end;
+
+  if FAtlasMap.TryGetValue(Key, Result) then
+    Exit;
+
+  W := Max(Round(FCellW * FScale), 1);
+  if AWide then
+    W := W * 2;
+  H := Max(Round(FCellH * FScale), 1);
+  PadDev := 0;
+  if TFontStyle.fsItalic in AStyle then
+    PadDev := ItalicGlyphPadDev(FCellW, FScale);
+  W := W + 2 * PadDev;
+
+  if not AllocAtlasRect(W, H, PageIdx, PX, PY) then
+  begin
+    Bmp := GetGlyphFast(ACh, AFgColor, AStyle, AWide, ALow);
+    Result.Bitmap := Bmp;
+    if Assigned(Bmp) then
+      Result.SrcRect := RectF(0, 0, Bmp.Width, Bmp.Height)
+    else
+      Result.SrcRect := RectF(0, 0, 0, 0);
+    Exit;
+  end;
+
+  GlyphText := ACh;
+  if Key.Ch > $FFFF then
+    GlyphText := GlyphText + ALow;
+
+  Bmp := FAtlasPages[PageIdx].Bitmap;
+  LX := PX / FScale;
+  LY := PY / FScale;
+  ClipR := RectF(LX, LY, (PX + W) / FScale, (PY + H) / FScale);
+  R := RectF(LX, LY + FGlyphTop, (PX + W) / FScale, LY + FGlyphTop + 3 * FCellH);
+  if Bmp.Canvas.BeginScene then
+  begin
+    try
+      SaveState := Bmp.Canvas.SaveState;
+      try
+        Bmp.Canvas.IntersectClipRect(ClipR);
+        Bmp.Canvas.Font.Family := FFontName;
+        Bmp.Canvas.Font.Size := FFontSize;
+        Bmp.Canvas.Font.Style := AStyle;
+        Bmp.Canvas.Fill.Kind := TBrushKind.Solid;
+        Bmp.Canvas.Fill.Color := AFgColor;
+        Bmp.Canvas.FillText(R, GlyphText, False, 1, [], TTextAlign.Center, TTextAlign.Leading);
+        if FContrast > 0 then
+          Bmp.Canvas.FillText(R, GlyphText, False, cContrastPassOpacity[FContrast], [],
+            TTextAlign.Center, TTextAlign.Leading);
+      finally
+        Bmp.Canvas.RestoreState(SaveState);
+      end;
+    finally
+      Bmp.Canvas.EndScene;
+    end;
+  end;
+
+  Result.Bitmap := Bmp;
+  Result.SrcRect := RectF(PX, PY, PX + W, PY + H);
+  FAtlasMap.Add(Key, Result);
 end;
 
 function CyrillicPangram: string;
@@ -1233,16 +1480,16 @@ procedure TTerminalRenderer.PaintWideGlyph(ACanvas: TCanvas;
   X, Y: Integer; const ACell: TCharCell; ALow: Char);
 var
   Style: TFontStyles;
-  GlyphBmp: TBitmap;
+  Glyph: TGlyphAtlasSlot;
 begin
   // No italic slant: a wide glyph fills its two cells.
   Style := [];
   if ccaBold in ACell.Attributes then
     Include(Style, TFontStyle.fsBold);
-  GlyphBmp := FGlyphCache.GetGlyphFast(ACell.CharValue, ACell.FgColor, Style,
+  Glyph := FGlyphCache.GetAtlasGlyph(ACell.CharValue, ACell.FgColor, Style,
     True, ALow);
-  if Assigned(GlyphBmp) and (GlyphBmp.Width > 0) and (GlyphBmp.Height > 0) then
-    ACanvas.DrawBitmap(GlyphBmp, RectF(0, 0, GlyphBmp.Width, GlyphBmp.Height),
+  if Assigned(Glyph.Bitmap) and (Glyph.SrcRect.Width > 0) and (Glyph.SrcRect.Height > 0) then
+    ACanvas.DrawBitmap(Glyph.Bitmap, Glyph.SrcRect,
       RectF(FXLeft[X], FYTop[Y], FXLeft[X + 2], FYTop[Y + 1]), 1.0, True);
 end;
 
@@ -1355,11 +1602,11 @@ var
   RunFg: TAlphaColor;
   RunAttr: TCharCellAttributes;
   Style: TFontStyles;
-  GlyphBmp: TBitmap;
+  Glyph: TGlyphAtlasSlot;
   DestRect: TRectF;
   PadPx: Single;
   Ch: Char;
-  Slot: PGlyphAsciiSlot;
+  Slot: PGlyphAsciiAtlasSlot;
 begin
   // Contiguous characters of the same color and style form a run.
   // ccaInsertCaret is a post-glyph overlay and must not split the run.
@@ -1391,27 +1638,27 @@ begin
   if TFontStyle.fsItalic in Style then
     PadPx := ItalicGlyphPadDev(FCellWidth, FSceneScale) / FSceneScale;
 
-  Slot := FGlyphCache.AcquireAsciiSlot(RunFg, Style);
+  Slot := FGlyphCache.AcquireAsciiAtlasSlot(RunFg, Style);
   for I := X to Result - 1 do
   begin
     Ch := ARow[I].CharValue;
     Code := Ord(Ch);
     if (Code >= 33) and (Code <= 126) then
     begin
-      GlyphBmp := Slot^.Glyphs[Code];
-      if GlyphBmp = nil then
+      Glyph := Slot^.Entries[Code];
+      if Glyph.Bitmap = nil then
       begin
-        GlyphBmp := FGlyphCache.GetGlyphFast(Ch, RunFg, Style);
-        Slot^.Glyphs[Code] := GlyphBmp;
+        Glyph := FGlyphCache.GetAtlasGlyph(Ch, RunFg, Style);
+        Slot := FGlyphCache.AcquireAsciiAtlasSlot(RunFg, Style);
+        Slot^.Entries[Code] := Glyph;
       end;
     end
     else
-      GlyphBmp := FGlyphCache.GetGlyphFast(Ch, RunFg, Style);
-    if Assigned(GlyphBmp) and (GlyphBmp.Width > 0) and (GlyphBmp.Height > 0) then
+      Glyph := FGlyphCache.GetAtlasGlyph(Ch, RunFg, Style);
+    if Assigned(Glyph.Bitmap) and (Glyph.SrcRect.Width > 0) and (Glyph.SrcRect.Height > 0) then
     begin
       DestRect := RectF(FXLeft[I] - PadPx, FYTop[Y], FXLeft[I + 1] + PadPx, FYTop[Y + 1]);
-      ACanvas.DrawBitmap(GlyphBmp, RectF(0, 0, GlyphBmp.Width, GlyphBmp.Height),
-        DestRect, 1.0, True);
+      ACanvas.DrawBitmap(Glyph.Bitmap, Glyph.SrcRect, DestRect, 1.0, True);
     end;
   end;
 end;
@@ -1669,6 +1916,7 @@ begin
     Target.Canvas.EndScene;
   end;
 
+  FGlyphCache.FlushRetired;
   if FullRedraw then
     FlipFrames;
   FPrevDefaultBg := FDefaultBg;

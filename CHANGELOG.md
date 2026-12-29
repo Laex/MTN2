@@ -10,6 +10,7 @@ This file describes what changes for the user from version to version: new featu
 
 - Large folders, streaming file viewing, regex content search, WebAssembly syntax highlighting, plugin VFS listings and graphical text rendering run faster with fewer per-row lookups and allocations.
 - Word-wrapped file viewing, terminal output (including full-screen console programs), custom column drawing, folder copy/verification, ZIP entry lookup, and the SDL/TUI hosts run faster with lower idle CPU usage.
+- Graphical text drawing batches glyphs on a shared texture atlas; opening large folders builds and pre-sorts rows in the background; quick search and panel cursor restore scan without copying the row list; file and text search run faster with large-fetch directory scans and whole-buffer plain-text matching; SDL and plugin service calls wake on events without polling delays.
 
 ## Dev v0.6.1.7 – 2026-12-29
 

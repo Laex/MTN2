@@ -40,7 +40,8 @@ type
     function ActiveWorkspace: TDualPanelWorkspaceTab;
     function ActivePanel(var AWs: TDualPanelWorkspaceTab): TPanelState;
     procedure SetActivePanel(var AWs: TDualPanelWorkspaceTab; const APanel: TPanelState);
-    function RowsForSide(ASide: TPanelSide): TPanelRows;
+    function RowCountForSide(ASide: TPanelSide): Integer;
+    function TryRowAtSide(ASide: TPanelSide; AIndex: Integer; out ARow: TPanelRow): Boolean;
     procedure SetNeedle(ASide: TPanelSide; const ANeedle: string; AFuzzy: Boolean);
     procedure SaveActiveWorkspace(const AWs: TDualPanelWorkspaceTab);
     function ListViewHeight: Integer;
@@ -66,9 +67,19 @@ begin
   AWs.State.LeftPanel := APanel;
 end;
 
-function TSearchHost.RowsForSide(ASide: TPanelSide): TPanelRows;
+function TSearchHost.RowCountForSide(ASide: TPanelSide): Integer;
 begin
-  Result := Rows;
+  Result := Length(Rows);
+end;
+
+function TSearchHost.TryRowAtSide(ASide: TPanelSide; AIndex: Integer;
+  out ARow: TPanelRow): Boolean;
+begin
+  Result := (AIndex >= 0) and (AIndex <= High(Rows));
+  if Result then
+    ARow := Rows[AIndex]
+  else
+    ARow := Default(TPanelRow);
 end;
 
 procedure TSearchHost.SetNeedle(ASide: TPanelSide; const ANeedle: string;
