@@ -25,6 +25,12 @@ const
   /// <summary>Shortest workspace tab title once the tab bar runs out of room.</summary>
   cMinWorkspaceTabTitle = 3;
 
+type
+  TPanelNavigationFocus = (pnfActivate, pnfPreserve);
+
+procedure StoreNavigatedPanel(var AState: TDualPanelState; ASide: TPanelSide;
+  const APanel: TPanelState; AFocus: TPanelNavigationFocus);
+
 { --- Caption helpers ------------------------------------------------------- }
 
 /// <summary>Format workspace tab caption with optional close mark.
@@ -181,6 +187,17 @@ implementation
 
 uses
   uStrings, uPlatformPaths, uDisplaySettings;
+
+procedure StoreNavigatedPanel(var AState: TDualPanelState; ASide: TPanelSide;
+  const APanel: TPanelState; AFocus: TPanelNavigationFocus);
+begin
+  if ASide = psLeft then
+    AState.LeftPanel := APanel
+  else
+    AState.RightPanel := APanel;
+  if AFocus = pnfActivate then
+    AState.ActiveSide := ASide;
+end;
 
 { =========================================================================
   Caption helpers

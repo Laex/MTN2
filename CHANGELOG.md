@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.7 – 2026-12-29
+
+### Fixed
+
+- Choosing a drive or plugin in the inactive panel with Alt+F1 or Alt+F2 keeps focus on the source panel.
+
 ## Dev v0.6.1.6 – 2026-12-28
 
 ### Fixed

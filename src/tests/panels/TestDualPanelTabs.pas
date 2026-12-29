@@ -9,6 +9,7 @@ type
   [TestFixture]
   TTestDualPanelTabs = class
   public
+    [Test] procedure NavigationKeepsSourceFocusAndSelection;
     [Test] procedure ClosedTabsKeepIndependentState;
     [Test] procedure TestTabManager;
     [Test] procedure TestClonePanelAndWorkspaceTitle;
@@ -40,6 +41,31 @@ type
     procedure CloseTerminal(AIndex: Integer);
     procedure RemoveWorkspace(AIndex: Integer);
   end;
+
+procedure TTestDualPanelTabs.NavigationKeepsSourceFocusAndSelection;
+var
+  State: TDualPanelState;
+  Panel: TPanelState;
+begin
+  State := Default(TDualPanelState);
+  State.ActiveSide := psLeft;
+  State.LeftPanel.Tabs := [MakeTab(1, 'source', 'file:///source')];
+  State.LeftPanel.Tabs[0].SelectedURIs := ['file:///source/a'];
+  Panel := Default(TPanelState);
+  Panel.Tabs := [MakeTab(2, 'Temp', 'plugin:///temp')];
+  StoreNavigatedPanel(State, psRight, Panel, pnfPreserve);
+  Assert.IsTrue(State.ActiveSide = psLeft);
+  Assert.AreEqual('file:///source/a', State.LeftPanel.Tabs[0].SelectedURIs[0]);
+  Assert.AreEqual('plugin:///temp', State.RightPanel.Tabs[0].CurrentURI);
+
+  StoreNavigatedPanel(State, psRight, Panel, pnfActivate);
+  Assert.IsTrue(State.ActiveSide = psRight);
+  Panel.Tabs := [MakeTab(3, 'disk', 'file:///D:/')];
+  StoreNavigatedPanel(State, psLeft, Panel, pnfPreserve);
+  Assert.IsTrue(State.ActiveSide = psRight);
+  Assert.AreEqual('file:///D:/', State.LeftPanel.Tabs[0].CurrentURI);
+  Assert.AreEqual('plugin:///temp', State.RightPanel.Tabs[0].CurrentURI);
+end;
 
 procedure TTestDualPanelTabs.ClosedTabsKeepIndependentState;
 var

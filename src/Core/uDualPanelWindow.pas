@@ -645,7 +645,8 @@ type
     procedure HandleDirWatch(ASide: TPanelSide);
     procedure FlushDirWatchPending;
     procedure NavigateSideTo(ASide: TPanelSide; const AURI: string;
-      AAddToHistory: Boolean = True; const ASelectName: string = '');
+      AAddToHistory: Boolean = True; const ASelectName: string = '';
+      AFocus: TPanelNavigationFocus = pnfActivate);
     procedure NavigateActiveTo(const AURI: string);
     /// <summary>Apply a verified local destination without taking focus.</summary>
     procedure ApplyPairTarget(ASide: TPanelSide; const Target: string);
@@ -1122,6 +1123,7 @@ type
     /// double-click-on-empty-panel-tab-row path, where the panel that was
     /// clicked is not necessarily the active one yet.</summary>
     procedure NewPanelTabOnSide(ASide: TPanelSide);
+    procedure CreatePanelTab(ASide: TPanelSide; AFocus: TPanelNavigationFocus);
     procedure SelectPanelTab(ASide: TPanelSide; AIndex: Integer);
     procedure ClosePanelTab(ASide: TPanelSide; AIndex: Integer);
     function SelectPanelTabAtCol(ASide: TPanelSide; const ABounds: TRectI;
@@ -3963,7 +3965,7 @@ end;
 
 procedure TDualPanelWindow.HostNavigateSide(ASide: TPanelSide; const AURI: string);
 begin
-  NavigateSideTo(ASide, AURI);
+  NavigateSideTo(ASide, AURI, True, '', pnfPreserve);
 end;
 
 procedure TDualPanelWindow.HostTreeNavigate(ASide: TPanelSide; const AURI: string);
@@ -5811,7 +5813,7 @@ begin
 end;
 
 procedure TDualPanelWindow.NavigateSideTo(ASide: TPanelSide; const AURI: string;
-  AAddToHistory: Boolean; const ASelectName: string);
+  AAddToHistory: Boolean; const ASelectName: string; AFocus: TPanelNavigationFocus);
 var
   Ws: TDualPanelWorkspaceTab;
   Panel: TPanelState;
@@ -5826,7 +5828,6 @@ begin
     Exit;
   Canon := ResolveVfsUri(AURI);
   Ws := ActiveWorkspace;
-  Ws.State.ActiveSide := ASide;
   if ASide = psLeft then
     Panel := Ws.State.LeftPanel
   else
@@ -5835,9 +5836,8 @@ begin
   if Tab.Locked and not SameVfsUri(Tab.CurrentURI, Canon) then
   begin
     // The locked tab keeps its folder; the new place opens in a tab of its own.
-    NewPanelTabOnSide(ASide);
-    Ws.State.ActiveSide := ASide;
-    NavigateSideTo(ASide, Canon, AAddToHistory, ASelectName);
+    CreatePanelTab(ASide, AFocus);
+    NavigateSideTo(ASide, Canon, AAddToHistory, ASelectName, AFocus);
     Exit;
   end;
   NewIsArch := HasArchiveChain(Canon);
@@ -5849,7 +5849,7 @@ begin
       ArmPendingSelect(ASide, ASelectName, '', False);
     if (not NewIsArch) and (not IsFindUri(Canon)) then
       RememberPanelDriveDir(Panel.DriveDirs, FileUriToPath(Canon));
-    SetActivePanel(Ws, Panel);
+    StoreNavigatedPanel(Ws.State, ASide, Panel, AFocus);
     SaveActiveWorkspace(Ws);
     LoadSide(ASide);
     Exit;
@@ -5914,10 +5914,11 @@ begin
   if (not NewIsArch) and (not IsFindUri(Canon)) then
     RememberPanelDriveDir(Panel.DriveDirs, FileUriToPath(Canon));
   SetActiveTab(Panel, Tab);
-  SetActivePanel(Ws, Panel);
+  StoreNavigatedPanel(Ws.State, ASide, Panel, AFocus);
   SaveActiveWorkspace(Ws);
   LoadSide(ASide);
-  NotifyShellCwdSync;
+  if Ws.State.ActiveSide = ASide then
+    NotifyShellCwdSync;
 end;
 
 procedure TDualPanelWindow.MirrorPairedStep(ASide: TPanelSide;
@@ -13424,6 +13425,11 @@ begin
 end;
 
 procedure TDualPanelWindow.NewPanelTabOnSide(ASide: TPanelSide);
+begin
+  CreatePanelTab(ASide, pnfActivate);
+end;
+
+procedure TDualPanelWindow.CreatePanelTab(ASide: TPanelSide; AFocus: TPanelNavigationFocus);
 var
   Ws: TDualPanelWorkspaceTab;
   Panel: TPanelState;
@@ -13444,13 +13450,7 @@ begin
     MakeTab(FNextTabId, FileUriTitle(URI), URI);
   Inc(FNextTabId);
   Panel.ActiveTabIndex := High(Panel.Tabs);
-  // Creating a tab on a side also makes that side active - matches what
-  // clicking its tab row already does, and keeps LoadSide/cursor consistent.
-  Ws.State.ActiveSide := ASide;
-  if ASide = psLeft then
-    Ws.State.LeftPanel := Panel
-  else
-    Ws.State.RightPanel := Panel;
+  StoreNavigatedPanel(Ws.State, ASide, Panel, AFocus);
   SaveActiveWorkspace(Ws);
   LoadSide(ASide);
   Invalidate;
