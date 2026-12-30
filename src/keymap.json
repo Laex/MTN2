@@ -208,6 +208,7 @@
     "EditorAlignLeft": { "key": "L", "ctrl": true, "alt": true, "description": "Align the selected lines left" },
     "EditorAlignCenter": { "key": "E", "ctrl": true, "alt": true, "description": "Center the selected lines" },
     "EditorAlignRight": { "key": "R", "ctrl": true, "alt": true, "description": "Align the selected lines right" },
+    "EditorSoftWrap": { "key": "Z", "alt": true, "description": "Soft wrap at window width" },
     "EditorAutoWrap": { "key": "W", "ctrl": true, "alt": true, "description": "Wrap typed lines at the format width on / off" },
     "EditorIncSearch": { "key": "T", "ctrl": true, "alt": true, "description": "Incremental search" },
     "EditorDrawLines": { "key": "D", "ctrl": true, "alt": true, "description": "Draw lines with the arrow keys" },

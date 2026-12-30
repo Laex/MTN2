@@ -40,7 +40,7 @@ const
 type
   TUpdateRelease = record
     Tag: string;            // 'v0.3.2' (dev channel: 'v0.3.2.57')
-    Version: string;        // '0.3.2' (dev channel: '0.3.2.57')
+    Version: string;        // Four numeric components with a leading v
     HtmlUrl: string;        // release page
     AssetName: string;
     AssetUrl: string;
@@ -92,10 +92,11 @@ function ChangelogSince(const AChangelog, AFromVersion, AToVersion: string): str
 function SaveWhatsNew(const AAppDir, AConfigDir, ALocale, APrevious, ACurrent,
   ATitle: string): string;
 
-/// <summary>Major.Minor.Release of AExeFile's version resource, plus .Build
-/// when it is not 0 ('' if none).</summary>
+/// <summary>vMajor.Minor.Patch.Build, or an empty string for an invalid version.</summary>
+function NormalizeVersion(const AText: string): string;
 function FileVersionString(const AExeFile: string): string;
 function AppVersionString: string;
+function AppVersionNumber: string;
 
 /// <summary>Parses a GitHub "get latest release" response. False for drafts,
 /// prereleases, a malformed tag or no asset named exactly
@@ -327,14 +328,29 @@ begin
     Result := Source;
 end;
 
+function NormalizeVersion(const AText: string): string;
+var
+  M, N, P, B: Integer;
+begin
+  if TryParseVersionBuild(AText, M, N, P, B) then
+    Result := Format('v%d.%d.%d.%d', [M, N, P, B])
+  else
+    Result := '';
+end;
+
 function FileVersionString(const AExeFile: string): string;
 begin
-  Result := PlatformFileVersion(AExeFile);
+  Result := NormalizeVersion(PlatformFileVersion(AExeFile));
+end;
+
+function AppVersionNumber: string;
+begin
+  Result := PlatformFileVersion(PlatformExePath);
 end;
 
 function AppVersionString: string;
 begin
-  Result := FileVersionString(PlatformExePath);
+  Result := NormalizeVersion(AppVersionNumber);
 end;
 
 function ParseLatestReleaseJson(const AJson, AAssetSuffix: string;
@@ -343,7 +359,7 @@ var
   Val: TJSONValue;
   Root, Asset: TJSONObject;
   Assets: TJSONArray;
-  I, M, N, P: Integer;
+  I: Integer;
   Digest: string;
 begin
   Result := False;
@@ -356,9 +372,9 @@ begin
     if Root.GetValue<Boolean>('draft', False) or Root.GetValue<Boolean>('prerelease', False) then
       Exit;
     ARelease.Tag := Root.GetValue<string>('tag_name', '');
-    if not TryParseVersion(ARelease.Tag, M, N, P) then
+    ARelease.Version := NormalizeVersion(ARelease.Tag);
+    if (ARelease.Version = '') or IsDevVersion(ARelease.Version) then
       Exit;
-    ARelease.Version := Format('%d.%d.%d', [M, N, P]);
     ARelease.HtmlUrl := Root.GetValue<string>('html_url', '');
     if not Root.TryGetValue<TJSONArray>('assets', Assets) then
       Exit;
@@ -389,17 +405,13 @@ var
   Val: TJSONValue;
   Root, Asset: TJSONObject;
   Assets: TJSONArray;
-  I, M, N, P, B, BestM, BestN, BestP, BestB: Integer;
-  Name, Middle, Digest: string;
+  I: Integer;
+  Name, Middle, Digest, Version: string;
   Best: TUpdateRelease;
 begin
   Result := False;
   ARelease := Default(TUpdateRelease);
   Best := Default(TUpdateRelease);
-  BestM := 0;
-  BestN := 0;
-  BestP := 0;
-  BestB := 0;
   Val := TJSONObject.ParseJSONValue(AJson);
   try
     if not (Val is TJSONObject) then
@@ -420,18 +432,13 @@ begin
         Continue;
       Middle := Copy(Name, Length(cUpdateAssetPrefix) + 1,
         Length(Name) - Length(cUpdateAssetPrefix) - Length(AAssetSuffix));
-      if not TryParseVersionBuild(Middle, M, N, P, B) or
-        (Length(Middle.Split(['.'])) <> 4) then
+      Version := NormalizeVersion(Middle);
+      if (Length(Middle.Split(['.'])) <> 4) or (Version = '') then
         Continue;
-      if (Best.AssetUrl <> '') and
-        (CompareVersions(Middle, Format('%d.%d.%d.%d', [BestM, BestN, BestP, BestB])) <= 0) then
+      if (Best.AssetUrl <> '') and not IsNewerVersion(Version, Best.Version) then
         Continue;
-      BestM := M;
-      BestN := N;
-      BestP := P;
-      BestB := B;
-      Best.Version := Format('%d.%d.%d.%d', [M, N, P, B]);
-      Best.Tag := 'v' + Best.Version;
+      Best.Version := Version;
+      Best.Tag := Version;
       Best.HtmlUrl := Root.GetValue<string>('html_url', '');
       Best.AssetName := Name;
       Best.AssetUrl := Asset.GetValue<string>('browser_download_url', '');

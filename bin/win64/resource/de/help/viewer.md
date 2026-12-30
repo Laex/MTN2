@@ -23,6 +23,8 @@
 | Ctrl+Y, Ctrl+D | die Zeile löschen |
 | Ctrl+K | bis zum Zeilenende löschen |
 | Ctrl+N | eine leere Zeile darunter einfügen |
+| Horizontale Bildlaufleiste | erscheint in F3 und F4 am unteren Rand, wenn der Zeilenumbruch ausgeschaltet ist und eine Zeile breiter als das Fenster ist. Auf die Pfeile oder die Leiste klicken oder den Schieber ziehen |
+| Alt+Z | visuellen Zeilenumbruch im Editor ohne Dateiänderung umschalten. Die Einstellung wird pro Datei gespeichert. Auf, Ab, Home und End folgen den Bildschirmzeilen |
 | Ctrl+Alt+S / Ctrl+Alt+Shift+S | ausgewählte Zeilen (ohne Auswahl die ganze Datei) auf- / absteigend sortieren |
 | Ctrl+Alt+U | doppelte Zeilen entfernen |
 | Ctrl+Alt+F | Text auf eine vorgegebene Breite umbrechen (Absätze trennen Leerzeilen) |

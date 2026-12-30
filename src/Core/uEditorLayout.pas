@@ -25,13 +25,14 @@ function EditorCharAtCell(const ALine: string; AStart, ACell: Integer; AOrigin: 
 function WrappedSegCount(ALineLen, ATextW: Integer): Integer;
 /// <summary>Characters of the wrapped chunk that starts at character AStart (0-based):
 /// as many as fit ATextW cells, at least one while any are left.</summary>
-function WrapChunkLen(const ALine: string; AStart, ATextW: Integer; AOrigin: Integer = 0): Integer;
+function WrapChunkLen(const ALine: string; AStart, ATextW: Integer; AOrigin: Integer = 0;
+  AByWord: Boolean = False): Integer;
 /// <summary>Rows ALine takes at width ATextW cells (wide characters take two).</summary>
-function WrappedLineRows(const ALine: string; ATextW: Integer): Integer;
+function WrappedLineRows(const ALine: string; ATextW: Integer; AByWord: Boolean = False): Integer;
 /// <summary>Character offset (0-based) where chunk AChunk of ALine starts.</summary>
-function WrappedChunkStart(const ALine: string; AChunk, ATextW: Integer): Integer;
+function WrappedChunkStart(const ALine: string; AChunk, ATextW: Integer; AByWord: Boolean = False): Integer;
 /// <summary>Chunk index of ALine that holds character offset AOffset.</summary>
-function WrappedChunkOf(const ALine: string; AOffset, ATextW: Integer): Integer;
+function WrappedChunkOf(const ALine: string; AOffset, ATextW: Integer; AByWord: Boolean = False): Integer;
 function CountWrappedRows(ALineCount, ATextW: Integer;
   const AGetLine: TEditorLineTextFn): Integer;
 function MapWrappedDisplayToLine(ALineCount, ADisplayRow, ATextW: Integer;
@@ -242,7 +243,8 @@ begin
   Result := Max(AStart, Length(ALine)) + ACell - Used;
 end;
 
-function WrapChunkLen(const ALine: string; AStart, ATextW, AOrigin: Integer): Integer;
+function WrapChunkLen(const ALine: string; AStart, ATextW, AOrigin: Integer;
+  AByWord: Boolean): Integer;
 var
   I, Used, W: Integer;
 begin
@@ -261,52 +263,63 @@ begin
   if InsideUtf16Pair(ALine, AStart + Result) then
     Dec(Result);
   if Result <= 0 then
-    Result := 1 + Ord(InsideUtf16Pair(ALine, AStart + 1));
+    Result := 1 + Ord(InsideUtf16Pair(ALine, AStart + 1))
+  else if AByWord and (AStart + Result < Length(ALine)) and
+          not CharInSet(ALine[AStart + Result + 1], [' ', #9]) then
+  begin
+    // Keep indentation with the first word, even if the word must split.
+    I := Result;
+    while (I > 0) and not CharInSet(ALine[AStart + I], [' ', #9]) do
+      Dec(I);
+    W := I;
+    while (I > 0) and CharInSet(ALine[AStart + I], [' ', #9]) do
+      Dec(I);
+    if I > 0 then
+      Result := W;
+  end;
 end;
 
-function WrappedLineRows(const ALine: string; ATextW: Integer): Integer;
+function WrappedLineRows(const ALine: string; ATextW: Integer; AByWord: Boolean = False): Integer;
 var
   Pos, Len: Integer;
 begin
   if ATextW <= 0 then
     Exit(0);
-  if (ALine.IndexOf(#9) < 0) and not TextHasWide(ALine) then
+  if not AByWord and (ALine.IndexOf(#9) < 0) and not TextHasWide(ALine) then
     Exit(WrappedSegCount(Length(ALine), ATextW));
   Result := 0;
   Pos := 0;
   repeat
-    Len := WrapChunkLen(ALine, Pos, ATextW);
+    Len := WrapChunkLen(ALine, Pos, ATextW, 0, AByWord);
     Inc(Pos, Len);
     Inc(Result);
-  until Len = 0;
-  // The last iteration found no characters left.
-  Dec(Result);
+  until Pos >= Length(ALine);
 end;
 
 // Character offset (0-based) where chunk AChunk of ALine starts.
-function WrappedChunkStart(const ALine: string; AChunk, ATextW: Integer): Integer;
+function WrappedChunkStart(const ALine: string; AChunk, ATextW: Integer; AByWord: Boolean = False): Integer;
 var
   I: Integer;
 begin
-  if (ALine.IndexOf(#9) < 0) and not TextHasWide(ALine) then
+  if not AByWord and (ALine.IndexOf(#9) < 0) and not TextHasWide(ALine) then
     Exit(AChunk * ATextW);
   Result := 0;
   for I := 1 to AChunk do
-    Inc(Result, WrapChunkLen(ALine, Result, ATextW));
+    Inc(Result, WrapChunkLen(ALine, Result, ATextW, 0, AByWord));
 end;
 
 // Chunk of ALine that holds character offset AOffset.
-function WrappedChunkOf(const ALine: string; AOffset, ATextW: Integer): Integer;
+function WrappedChunkOf(const ALine: string; AOffset, ATextW: Integer; AByWord: Boolean = False): Integer;
 var
   Pos, Len: Integer;
 begin
   AOffset := Min(AOffset, Max(0, Length(ALine) - 1));
-  if (ALine.IndexOf(#9) < 0) and not TextHasWide(ALine) then
+  if not AByWord and (ALine.IndexOf(#9) < 0) and not TextHasWide(ALine) then
     Exit(AOffset div ATextW);
   Result := 0;
   Pos := 0;
   repeat
-    Len := WrapChunkLen(ALine, Pos, ATextW);
+    Len := WrapChunkLen(ALine, Pos, ATextW, 0, AByWord);
     if (Len = 0) or (Pos + Len > AOffset) then
       Exit;
     Inc(Pos, Len);
@@ -444,6 +457,8 @@ begin
     Result := 'Saving...'
   else
     Result := ADocStatus;
+  if AWordWrap and not AHexMode and not AViewOnly then
+    Result := Trim(Result + ' [Wrap]');
 end;
 
 end.

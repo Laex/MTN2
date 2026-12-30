@@ -25,6 +25,8 @@
 | Ctrl+Y, Ctrl+D | delete the line |
 | Ctrl+K | delete to the end of the line |
 | Ctrl+N | insert an empty line below |
+| Horizontal scrollbar | appears on the bottom border in F3 and F4 when wrapping is off and a line exceeds the window width. Use the arrows, click the track or drag the thumb |
+| Alt+Z | toggle soft wrap in the editor without changing the file. The editor remembers the setting per file. Up, Down, Home and End follow screen rows |
 | Ctrl+Alt+S / Ctrl+Alt+Shift+S | sort the selected lines (the whole file without a selection) ascending / descending |
 | Ctrl+Alt+U | remove repeated lines |
 | Ctrl+Alt+F | format the text to a given width (paragraphs are separated by blank lines) |

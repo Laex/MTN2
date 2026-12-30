@@ -3,8 +3,7 @@ unit uFilePositions;
 { Persistent per-file Viewer/Editor position (F3/F4): top-left scroll
   corner, cursor row/column, and - if one was active when the window
   closed - the selection range. Reopening the same file restores all of it,
-  in both Viewer and Editor. The Viewer also keeps its line wrapping (F2)
-  per file; the Editor, which does not wrap, leaves the saved mode alone. }
+  in both Viewer and Editor. Each mode keeps its own wrap setting. }
 
 interface
 
@@ -12,7 +11,7 @@ uses
   System.SysUtils;
 
 type
-  /// <summary>The Viewer's line wrapping for a file: fwwKeep when none was
+  /// <summary>Line wrapping for a file: fwwKeep when none was
   /// saved (or, on save, to keep the one on record).</summary>
   TFileWordWrap = (fwwKeep, fwwOff, fwwOn);
 
@@ -26,14 +25,14 @@ type
     HasSelection: Boolean;
     SelAnchorRow: Integer;
     SelAnchorCol: Integer;
-    WordWrap: TFileWordWrap;
+    WordWrap, EditorWrap: TFileWordWrap;
     procedure CheckRows(ARowCount: Integer);
   end;
 
 /// <summary>F3/F4: remembers top-left scroll, cursor, and (if any) selection.</summary>
 procedure SaveFilePosition(const AURI: string; ATopLine, ALeftCol, ACursorRow,
   ACursorCol: Integer; AHasSelection: Boolean; ASelAnchorRow, ASelAnchorCol: Integer;
-  AWordWrap: TFileWordWrap = fwwKeep);
+  AWordWrap: TFileWordWrap = fwwKeep; AEditorWrap: TFileWordWrap = fwwKeep);
 /// <summary>True if a saved position exists for AURI; APosition is zeroed
 /// (HasSelection = False) when no entry is found.</summary>
 function TryGetFilePosition(const AURI: string; out APosition: TFilePosition): Boolean;
@@ -142,6 +141,13 @@ begin
         end
         else
           Entry.Position.WordWrap := fwwKeep;
+        WrapVal := Obj.Values['editorWrap'];
+        Entry.Position.EditorWrap := fwwKeep;
+        if WrapVal is TJSONBool then
+          if TJSONBool(WrapVal).AsBoolean then
+            Entry.Position.EditorWrap := fwwOn
+          else
+            Entry.Position.EditorWrap := fwwOff;
         GEntries.Add(Entry);
       end;
     finally
@@ -177,6 +183,8 @@ begin
         Obj.AddPair('selAnchorRow', TJSONNumber.Create(GEntries[I].Position.SelAnchorRow));
         Obj.AddPair('selAnchorCol', TJSONNumber.Create(GEntries[I].Position.SelAnchorCol));
       end;
+      if GEntries[I].Position.EditorWrap <> fwwKeep then
+        Obj.AddPair('editorWrap', TJSONBool.Create(GEntries[I].Position.EditorWrap = fwwOn));
       if GEntries[I].Position.WordWrap <> fwwKeep then
         Obj.AddPair('wordWrap', TJSONBool.Create(GEntries[I].Position.WordWrap = fwwOn));
       Arr.AddElement(Obj);
@@ -220,19 +228,19 @@ end;
 
 procedure SaveFilePosition(const AURI: string; ATopLine, ALeftCol, ACursorRow,
   ACursorCol: Integer; AHasSelection: Boolean; ASelAnchorRow, ASelAnchorCol: Integer;
-  AWordWrap: TFileWordWrap);
+  AWordWrap, AEditorWrap: TFileWordWrap);
 var
   Pos, Old: TFilePosition;
 begin
   if Trim(AURI) = '' then
     Exit;
+  TryGetFilePosition(AURI, Old);
+  Pos.WordWrap := AWordWrap;
   if AWordWrap = fwwKeep then
-  begin
-    TryGetFilePosition(AURI, Old);
     Pos.WordWrap := Old.WordWrap;
-  end
-  else
-    Pos.WordWrap := AWordWrap;
+  Pos.EditorWrap := AEditorWrap;
+  if AEditorWrap = fwwKeep then
+    Pos.EditorWrap := Old.EditorWrap;
   Pos.TopLine := ATopLine;
   Pos.LeftCol := ALeftCol;
   Pos.CursorRow := ACursorRow;
@@ -270,6 +278,7 @@ begin
     APosition.SelAnchorRow := 0;
     APosition.SelAnchorCol := 0;
     APosition.WordWrap := fwwKeep;
+    APosition.EditorWrap := fwwKeep;
   end;
 end;
 

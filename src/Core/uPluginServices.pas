@@ -445,7 +445,7 @@ var
 begin
   Obj := TJSONObject.Create;
   try
-    Obj.AddPair('version', AppVersionString);
+    Obj.AddPair('version', AppVersionNumber);
     Obj.AddPair('language', CurrentLocale);
     Obj.AddPair('configDir', GetConfigDirectory);
     Result := Obj.ToJSON;

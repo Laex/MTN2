@@ -307,7 +307,7 @@ var
   Changelog, Installed, Previous, Unavailable: string;
   Updated: Boolean;
 begin
-  if (FCurrent = '') or (FSettings.LastRunVersion = FCurrent) then
+  if (FCurrent = '') or (CompareVersions(FSettings.LastRunVersion, FCurrent) = 0) then
     Exit;
   Previous := FSettings.LastRunVersion;
   Updated := (Previous <> '') and IsNewerVersion(FCurrent, Previous);
@@ -484,7 +484,7 @@ begin
       ShowMessageDlg(T('ui.update.upToDate', 'You have the latest version (%s).', [FCurrent]), '');
     Exit;
   end;
-  if not AInteractive and SameText(FSettings.SkipVersion, ARelease.Version) then
+  if not AInteractive and (CompareVersions(FSettings.SkipVersion, ARelease.Version) = 0) then
     Exit;
   if UpdatesManagedByPackage(AppDir) then
   begin

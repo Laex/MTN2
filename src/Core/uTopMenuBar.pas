@@ -150,6 +150,7 @@ type
     tmaEditAlignLeft,
     tmaEditAlignCenter,
     tmaEditAlignRight,
+    tmaEditSoftWrap,
     tmaEditAutoWrap,
     tmaEditIncSearch,
     tmaEditDrawLines,
@@ -747,6 +748,8 @@ begin
       Result := kaEditorAlignCenter;
     tmaEditAlignRight:
       Result := kaEditorAlignRight;
+    tmaEditSoftWrap:
+      Result := kaEditorSoftWrap;
     tmaEditAutoWrap:
       Result := kaEditorAutoWrap;
     tmaEditIncSearch:
@@ -1410,7 +1413,7 @@ begin
   FCategories[3].Title := 'Edit';
   FCategories[3].HotChar := 'E';
   FCategories[3].HotPos := 1;
-  SetLength(FCategories[3].Items, 33);
+  SetLength(FCategories[3].Items, 34);
   FCategories[3].Items[0] := SubItem('Copy', 'C', 'Ctrl+C / Ctrl+Ins', tmaEditCopy);
   FCategories[3].Items[1] := SubItem('Cut', 'T', 'Ctrl+X / Ctrl+Del', tmaEditCut);
   FCategories[3].Items[2] := SubItem('Paste', 'P', 'Ctrl+V / Shift+Ins', tmaEditPaste);
@@ -1444,6 +1447,7 @@ begin
   FCategories[3].Items[30] := SubItem('Incremental search', #0, 'Ctrl+Alt+T', tmaEditIncSearch);
   FCategories[3].Items[31] := SubItem('Draw lines mode', #0, 'Ctrl+Alt+D', tmaEditDrawLines);
   FCategories[3].Items[32] := SubItem('Show non-printing characters', #0, 'Ctrl+Shift+8', tmaEditToggleMarks);
+  FCategories[3].Items[33] := SubItem('Soft wrap', #0, 'Alt+Z', tmaEditSoftWrap);
 
   // 4: Commands
   FCategories[4].Title := 'Commands';

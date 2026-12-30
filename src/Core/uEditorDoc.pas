@@ -87,6 +87,8 @@ type
     FStreaming: Boolean;
     /// <summary>The first line changed since the highlighter last looked (MaxInt: none).</summary>
     FHlDirtyFrom: Integer;
+    FWidthDirty: Integer;
+    FWrapDirty: Integer; // MaxInt = clean, -1 = multiple rows or structural change
     FStreamPath: string;
     // True when FStreamPath is a temp file extracted from an archive entry
     // for streaming (Stage: archive streaming) - Close must delete it. False
@@ -168,7 +170,7 @@ type
     procedure StartStreamingOpen(const APath: string; AGen: Cardinal);
     procedure StartStreamingOpenFromArchive(const AURI: string; AGen: Cardinal);
     function StreamingGetLine(AIndex: Integer): string;
-    procedure TouchHighlight(ALine: Integer);
+    procedure TouchHighlight(ALine: Integer; ASingleLine: Boolean = False);
     procedure CacheLine(AIndex: Integer; const AValue: string);
     /// <summary>Forgets the decoded lines and the block read from the file.</summary>
     procedure ResetLineCache;
@@ -298,6 +300,8 @@ type
     /// <summary>The first line changed since the last call (the lines from it on need new syntax
     /// colors), or MaxInt when none did. Resets the mark.</summary>
     function TakeHighlightDirty: Integer;
+    function TakeWrapDirty: Integer;
+    function TakeWidthDirty: Integer;
     property StreamFileSize: Int64 read FStreamFileSize;
     /// <summary>True for a document that can be followed: a local text file,
     /// whole or streamed (8-bit encodings only).</summary>
@@ -378,8 +382,31 @@ begin
   inherited Destroy;
 end;
 
-procedure TEditorDoc.TouchHighlight(ALine: Integer);
+function TEditorDoc.TakeWrapDirty: Integer;
 begin
+  Result := FWrapDirty;
+  FWrapDirty := MaxInt;
+end;
+
+function TEditorDoc.TakeWidthDirty: Integer;
+begin
+  Result := FWidthDirty;
+  FWidthDirty := MaxInt;
+end;
+
+procedure TEditorDoc.TouchHighlight(ALine: Integer; ASingleLine: Boolean);
+
+  procedure Mark(var ADirty: Integer);
+  begin
+    if ASingleLine and ((ADirty = MaxInt) or (ADirty = ALine)) then
+      ADirty := ALine
+    else
+      ADirty := -1;
+  end;
+
+begin
+  Mark(FWrapDirty);
+  Mark(FWidthDirty);
   if ALine < FHlDirtyFrom then
     FHlDirtyFrom := ALine;
 end;
@@ -569,7 +596,7 @@ begin
   if FLines[AIndex] <> AValue then
   begin
     FLines[AIndex] := AValue;
-    TouchHighlight(AIndex);
+    TouchHighlight(AIndex, True);
     FLinesAhead := True;
     MarkDirty;
   end;

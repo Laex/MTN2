@@ -1288,7 +1288,7 @@ begin
   Parts := Default(TWindowTitleParts);
   Parts.FullName := AppTitle;
   Parts.ShortName := AppName;
-  Parts.Version := 'v' + FAppVersion;
+  Parts.Version := FAppVersion;
   if Assigned(FRenderer) then
   begin
     Parts.SizeText := Format('%dx%d', [FRenderer.Cols, FRenderer.Rows]);

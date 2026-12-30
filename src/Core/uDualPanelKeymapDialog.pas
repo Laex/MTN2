@@ -278,6 +278,7 @@ const
     'Align left',
     'Align center',
     'Align right',
+    'Soft wrap',
     'Auto-wrap on / off',
     'Incremental search',
     'Draw lines on / off',

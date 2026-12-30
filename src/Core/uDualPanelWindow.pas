@@ -590,6 +590,7 @@ type
     procedure EditAlignLeft;
     procedure EditAlignCenter;
     procedure EditAlignRight;
+    procedure EditSoftWrap;
     procedure EditAutoWrap;
     procedure EditIncSearch;
     procedure EditDrawLines;
@@ -2650,6 +2651,7 @@ begin
   FKeymapHost.EditAlignLeft := EditAlignLeft;
   FKeymapHost.EditAlignCenter := EditAlignCenter;
   FKeymapHost.EditAlignRight := EditAlignRight;
+  FKeymapHost.EditSoftWrap := EditSoftWrap;
   FKeymapHost.EditAutoWrap := EditAutoWrap;
   FKeymapHost.EditIncSearch := EditIncSearch;
   FKeymapHost.EditDrawLines := EditDrawLines;
@@ -4628,6 +4630,12 @@ procedure TDualPanelWindow.EditAlignRight;
 begin
   if ActiveDocument <> nil then
     ActiveDocument.AlignLines(amRight);
+end;
+
+procedure TDualPanelWindow.EditSoftWrap;
+begin
+  if ActiveDocument <> nil then
+    ActiveDocument.ToggleSoftWrap;
 end;
 
 procedure TDualPanelWindow.EditAutoWrap;

@@ -326,9 +326,7 @@ begin
     DrawGridChar(AGrid, ABounds.Right, ABounds.Top, GlyphChar(tgScrollRight), Fg, Bg);
     for I := ABounds.Left + 1 to ABounds.Right - 1 do
       DrawGridChar(AGrid, I, ABounds.Top, GlyphChar(tgScrollShade), Fg, Bg);
-    ThumbAt := ABounds.Left + 1;
-    if (AMax > 0) and (Span > 3) then
-      Inc(ThumbAt, EnsureRange(Round(APosition * (Span - 3) / AMax), 0, Span - 3));
+    ThumbAt := ABounds.Left + ScrollBarThumbOffset(Span, APosition, AMax);
     DrawGridChar(AGrid, ThumbAt, ABounds.Top, GlyphChar(tgScrollBlock), Thumb, Bg);
   end;
 end;

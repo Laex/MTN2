@@ -21,7 +21,14 @@ type
     [Test] procedure TestClickLandsOnTheCharacterUnderTheCell;
     [Test] procedure TestWordWrapKeepsEveryWideCharacter;
     [Test] procedure TestTabSelectionKeepsTheSourceCharacter;
+    [Test] procedure TestSoftWrapRestoredOnlyInEditor;
+    [Test] procedure TestSoftWrapMovesAndSelectsAcrossWords;
+    [Test] procedure TestSoftWrapReflowsAfterTyping;
+    [Test] procedure TestSoftWrapKeepsSourcePositionAcrossResizeAndPaging;
     [Test] procedure TestViewerWrapUsesConfiguredTabStops;
+    [Test] procedure TestHorizontalBarDragsInViewerAndEditor;
+    [Test] procedure TestHorizontalBarTracksEditsAndWidth;
+    [Test] procedure TestHorizontalBarMeasuresOffscreenTabs;
     [Test] procedure TestHorizontalScrollPreservesTabStops;
     [Test] procedure TestGbkFileOpensDecoded;
   end;
@@ -30,7 +37,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.UITypes,
-  uTerminalTypes, uVfsTypes, uThemeRegistry, uEditorWindow, uCharWidth, uDisplaySettings, uEditorLayout;
+  uChromeRows, uTerminalTypes, uVfsTypes, uThemeRegistry, uEditorWindow, uCharWidth, uDisplaySettings, uEditorLayout;
 
 const
   W = 60;
@@ -371,6 +378,166 @@ begin
   end;
 end;
 
+procedure TTestEditorWideChars.TestSoftWrapRestoredOnlyInEditor;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'remember.txt');
+  TFile.WriteAllText(Path, StringOfChar('x', 55) + ' ending', TEncoding.UTF8);
+  try
+    View := OpenFile(Path, False);
+    try
+      Paint(View);
+      View.ToggleSoftWrap;
+      Assert.IsTrue(RowWith(Paint(View), 'ending') > 0);
+      Send(View, vkEscape, #0);
+    finally
+      View.Free;
+    end;
+    View := OpenFile(Path, True);
+    try
+      Assert.IsTrue(RowWith(Paint(View), 'ending') < 0);
+      Send(View, vkEscape, #0);
+    finally
+      View.Free;
+    end;
+    View := OpenFile(Path, False);
+    try
+      Assert.IsTrue(RowWith(Paint(View), 'ending') > 0);
+      Assert.IsFalse(View.IsDirty);
+    finally
+      View.Free;
+    end;
+  finally
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestSoftWrapMovesAndSelectsAcrossWords;
+var
+  Dir, Path, Prefix: string;
+  View: TEditorWindow;
+  Grid: TTerminalGrid;
+  Row, Top, R, C: Integer;
+  Key: Word;
+  Ch: Char;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'words.txt');
+  Prefix := StringOfChar('a', 50) + ' ';
+  TFile.WriteAllText(Path, Prefix + 'continuation' + sLineBreak + 'next', TEncoding.UTF8);
+  View := OpenFile(Path, False);
+  try
+    Assert.IsTrue(RowWith(Paint(View), 'continuation') < 0);
+    Key := Ord('Z');
+    Ch := #0;
+    View.HandleInput(Key, [ssAlt], Ch);
+    Grid := Paint(View);
+    Row := RowWith(Grid, Prefix);
+    Assert.IsTrue(Row >= 0);
+    Assert.AreEqual(Row + 1, RowWith(Grid, 'continuation'));
+    Send(View, vkEnd, #0);
+    Assert.AreEqual(52, CaretCol(Paint(View), Row));
+    Send(View, vkHome, #0);
+    Send(View, vkDown, #0);
+    View.GetViewPos(Top, R, C);
+    Assert.AreEqual(0, R);
+    Assert.AreEqual(51, C);
+    Send(View, vkEnd, #0);
+    Assert.AreEqual(13, CaretCol(Paint(View), Row + 1));
+    Send(View, vkHome, #0);
+    Assert.AreEqual(1, CaretCol(Paint(View), Row + 1));
+    View.HandleMouseDown(50, Row, []);
+    View.HandleMouseMove(4, Row + 1);
+    View.HandleMouseUp;
+    Assert.AreEqual('a con', View.SelectionText);
+    Assert.IsFalse(View.IsDirty);
+    View.ToggleSoftWrap;
+    Assert.IsTrue(RowWith(Paint(View), 'continuation') < 0);
+    Assert.IsFalse(View.IsDirty);
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestSoftWrapKeepsSourcePositionAcrossResizeAndPaging;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+  Grid: TTerminalGrid;
+  Top, R, C, Offset: Integer;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'pages.txt');
+  TFile.WriteAllText(Path, StringOfChar('x', 2000), TEncoding.UTF8);
+  View := OpenFile(Path, False);
+  try
+    Grid := Paint(View);
+    View.ToggleSoftWrap;
+    Send(View, vkNext, #0);
+    View.GetViewPos(Top, R, Offset);
+    Assert.AreEqual(0, R);
+    Assert.IsTrue(Offset > W);
+    Assert.AreEqual(0, Offset mod (W - 3));
+    View.PaintEmbedded(Grid, 0, 0, 40, H, 0, 0);
+    View.GetViewPos(Top, R, C);
+    Assert.AreEqual(Offset, C);
+    Assert.AreEqual(1 + C mod 37, CaretCol(Grid, 1 + C div 37 - Top));
+    Paint(View);
+    Send(View, vkPrior, #0);
+    View.GetViewPos(Top, R, C);
+    Assert.AreEqual(0, C);
+    Assert.IsFalse(View.IsDirty);
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestSoftWrapReflowsAfterTyping;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+  Row, Top, R, C: Integer;
+  Grid: TTerminalGrid;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'long.txt');
+  TFile.WriteAllText(Path, StringOfChar('a', W - 3) + sLineBreak + 'next', TEncoding.UTF8);
+  View := OpenFile(Path, False);
+  try
+    Paint(View);
+    View.ToggleSoftWrap;
+    Grid := Paint(View);
+    Row := RowWith(Grid, 'aaaa');
+    Assert.AreEqual(Row + 1, RowWith(Grid, 'next'));
+    Send(View, vkEnd, #0);
+    Send(View, 0, 'X');
+    Grid := Paint(View);
+    Assert.AreEqual(Row + 2, RowWith(Grid, 'next'));
+    Assert.IsTrue(Grid[Row + 1][1].CharValue = 'X');
+    Send(View, vkDown, #0);
+    View.GetViewPos(Top, R, C);
+    Assert.AreEqual(1, R);
+    Assert.AreEqual(1, C);
+    Send(View, vkUp, #0);
+    Send(View, vkBack, #0);
+    Assert.AreEqual(Row + 1, RowWith(Paint(View), 'next'));
+    Assert.AreEqual(2, WrappedLineRows('a ' + cZhong + cWen, 4, True));
+    Assert.AreEqual(2, WrappedChunkStart('a ' + cZhong + cWen, 1, 4, True));
+    Assert.AreEqual(1, WrappedLineRows('', 10, True));
+    Assert.AreEqual(6, WrapChunkLen('  abcdefghi', 0, 6, 0, True));
+    Assert.AreEqual(4, WrapChunkLen('abc defghi', 0, 6, 0, True));
+    Assert.AreEqual('[Wrap]', EditorStatusFlag(False, False, True, False, False, ''));
+  finally
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
 procedure TTestEditorWideChars.TestViewerWrapUsesConfiguredTabStops;
 var
   Dir, Path: string;
@@ -397,6 +564,134 @@ begin
     Assert.AreEqual(5, CaretCol(Paint(View), Row));
   finally
     GEditorTabWidth := Saved;
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestHorizontalBarDragsInViewerAndEditor;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+  Grid: TTerminalGrid;
+  Bar, Row, Top, R, C: Integer;
+  Viewer: Boolean;
+  Arrow: Char;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'bar.txt');
+  TFile.WriteAllText(Path, 'ABC' + StringOfChar('x', 100) + 'ending' + sLineBreak +
+    StringOfChar(cZhong, 45), TEncoding.UTF8);
+  Bar := H - 1 - ChromeBottomRows;
+  try
+    for Viewer := False to True do
+    begin
+      View := OpenFile(Path, Viewer);
+      try
+        Grid := Paint(View);
+        Row := RowWith(Grid, 'ABC');
+        Assert.IsTrue(Row > 0);
+        Arrow := Grid[Bar][1].CharValue;
+        Assert.IsTrue(View.HandleMouseDown(W - 3, Bar, []));
+        View.HandleMouseUp;
+        Grid := Paint(View);
+        Assert.IsTrue(Grid[Row][1].CharValue = 'B');
+        Assert.IsTrue(Grid[Row + 1][1].CharValue = ' ');
+        Assert.IsTrue(Grid[Row + 1][2].CharValue = cZhong);
+        View.HandleMouseDown(1, Bar, []);
+        View.HandleMouseUp;
+        Assert.IsTrue(View.HandleMouseDown(2, Bar, []));
+        Assert.IsTrue(View.HandleMouseMove(W - 4, Bar));
+        Assert.IsTrue(View.HandleMouseUp);
+        Assert.AreEqual(Row, RowWith(Paint(View), 'ending'));
+        View.GetViewPos(Top, R, C);
+        Assert.AreEqual(0, C, 'dragging leaves the caret in place');
+        Assert.AreEqual(0, R);
+        View.HandleMouseDown(2, Bar, []);
+        View.HandleMouseUp;
+        Assert.AreEqual(Row, RowWith(Paint(View), 'ABC'));
+        View.SetWordWrap(True);
+        Grid := Paint(View);
+        Assert.IsTrue(Grid[Bar][1].CharValue <> Arrow);
+        Assert.IsFalse(View.HandleMouseDown(2, Bar, []));
+        View.SetWordWrap(False);
+        Grid := Paint(View);
+        Assert.IsTrue(Grid[Bar][1].CharValue = Arrow);
+        Assert.IsFalse(View.IsDirty);
+      finally
+        View.Free;
+      end;
+    end;
+  finally
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestHorizontalBarMeasuresOffscreenTabs;
+var
+  Dir, Path, Text: string;
+  View: TEditorWindow;
+  Grid: TTerminalGrid;
+  I, Bar, Saved: Integer;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'tabs.txt');
+  Text := '';
+  for I := 1 to 25 do
+    Text := Text + 'short' + sLineBreak;
+  TFile.WriteAllText(Path, Text + StringOfChar(#9, 8) + 'last', TEncoding.UTF8);
+  View := OpenFile(Path, True);
+  Saved := GEditorTabWidth;
+  try
+    Bar := H - 1 - ChromeBottomRows;
+    GEditorTabWidth := 8;
+    Grid := Paint(View);
+    Assert.IsTrue(RowWith(Grid, 'last') < 0);
+    Assert.IsTrue(View.HandleMouseDown(W - 4, Bar, []));
+    View.HandleMouseUp;
+    View.ScrollLines(25);
+    Assert.IsTrue(RowWith(Paint(View), 'last') > 0);
+    GEditorTabWidth := 4;
+    View.ScrollLines(-1);
+    Paint(View);
+    Assert.IsFalse(View.HandleMouseDown(W - 4, Bar, []));
+  finally
+    GEditorTabWidth := Saved;
+    View.Free;
+    TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TTestEditorWideChars.TestHorizontalBarTracksEditsAndWidth;
+var
+  Dir, Path: string;
+  View: TEditorWindow;
+  Grid: TTerminalGrid;
+  Bar: Integer;
+  Border: Char;
+begin
+  Dir := NewDir;
+  Path := TPath.Combine(Dir, 'fit.txt');
+  TFile.WriteAllText(Path, StringOfChar('x', W - 3), TEncoding.UTF8);
+  View := OpenFile(Path, False);
+  try
+    Bar := H - 1 - ChromeBottomRows;
+    Grid := Paint(View);
+    Border := Grid[Bar][1].CharValue;
+    Assert.IsFalse(View.HandleMouseDown(2, Bar, []));
+    View.PaintEmbedded(Grid, 0, 0, W - 5, H, 0, 0);
+    Assert.IsTrue(Grid[Bar][1].CharValue <> Border);
+    Grid := Paint(View);
+    Assert.IsTrue(Grid[Bar][1].CharValue = Border);
+    Send(View, vkEnd, #0);
+    Send(View, 0, cZhong);
+    Grid := Paint(View);
+    Assert.IsTrue(Grid[Bar][1].CharValue <> Border);
+    Send(View, vkBack, #0);
+    Grid := Paint(View);
+    Assert.IsTrue(Grid[Bar][1].CharValue = Border);
+    Assert.IsTrue(RowWith(Grid, StringOfChar('x', W - 3)) > 0);
+  finally
     View.Free;
     TDirectory.Delete(Dir, True);
   end;

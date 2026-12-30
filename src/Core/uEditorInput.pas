@@ -218,6 +218,11 @@ begin
       AHost.ToggleAutoIndent();
     kaEditorIncSearch:
       AHost.StartIncSearch();
+    kaEditorSoftWrap:
+      if not HostViewOnly(AHost) then
+        AHost.ToggleWordWrap()
+      else
+        Result := arReject;
     kaViewerWordWrap:
       if HostViewOnly(AHost) and not HostMarkdownMode(AHost) then
         AHost.ToggleWordWrap()

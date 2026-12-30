@@ -116,12 +116,25 @@ var
   R: TUpdateRelease;
 begin
   Assert.IsTrue(ParseLatestReleaseJson(cReleaseJson, cWinAssetSuffix, R), 'parses a normal release');
-  Assert.IsTrue(R.Version = '0.3.2', 'version from tag');
+  Assert.AreEqual('v0.3.2.0', R.Version, 'version from tag');
   Assert.IsTrue(R.AssetName = 'MTN2-v0.3.2-win64.zip', 'picks the -win64.zip asset, not the first one');
   Assert.IsTrue(R.AssetSize = 21874456, 'asset size');
   Assert.IsTrue(R.AssetSha256 = '517ecd50149c1456318f589bd5cd22d7c3226e20507643827e80f6e5072c9ae0',
     'digest lowercased, sha256: prefix stripped');
   Assert.IsTrue(R.HtmlUrl.EndsWith('/v0.3.2'), 'release page url');
+  Assert.IsTrue(ParseLatestReleaseJson(StringReplace(cReleaseJson, 'v0.3.2', 'v0.6.1',
+    [rfReplaceAll]), cWinAssetSuffix, R));
+  Assert.AreEqual('v0.6.1.0', R.Version);
+  Assert.AreEqual('v0.6.1.13', NormalizeVersion('0.6.1.13'));
+  Assert.IsFalse(IsNewerVersion(R.Version, NormalizeVersion('0.6.1.13')));
+  Assert.IsFalse(IsNewerVersion(R.Version, NormalizeVersion('0.6.1')));
+  Assert.IsTrue(IsNewerVersion('v0.6.1.14', 'v0.6.1.13'));
+  Assert.IsTrue(IsNewerVersion('v0.6.2.0', 'v0.6.1.13'));
+  Assert.IsTrue(ParseLatestReleaseJson(StringReplace(cReleaseJson, 'v0.3.2', 'v0.6.1.0',
+    [rfReplaceAll]), cWinAssetSuffix, R));
+  Assert.AreEqual('v0.6.1.0', R.Version);
+  Assert.IsFalse(ParseLatestReleaseJson(StringReplace(cReleaseJson, 'v0.3.2', 'v0.6.1.13',
+    [rfReplaceAll]), cWinAssetSuffix, R));
   Assert.IsTrue(not ParseLatestReleaseJson(StringReplace(cReleaseJson, '"draft":false', '"draft":true', []),
     cWinAssetSuffix, R), 'draft ignored');
   Assert.IsTrue(not ParseLatestReleaseJson(StringReplace(cReleaseJson, '"prerelease":false',
@@ -165,13 +178,13 @@ var
   R: TUpdateRelease;
 begin
   Assert.IsTrue(ParseDevReleaseJson(cDevJson, cWinAssetSuffix, R), 'parses the rolling prerelease');
-  Assert.AreEqual('0.3.12.10', R.Version, 'highest build wins, compared numerically');
+  Assert.AreEqual('v0.3.12.10', R.Version, 'highest build wins, compared numerically');
   Assert.AreEqual('MTN2-v0.3.12.10-win64.zip', R.AssetName);
   Assert.AreEqual('https://x/10.zip', R.AssetUrl);
   Assert.AreEqual('v0.3.12.10', R.Tag);
   Assert.IsTrue(ParseDevReleaseJson(StringReplace(cDevJson, 'MTN2-v0.3.12.10-win64.zip',
     'MTN2-v0.3.12.10-win64-x.zip', []), cWinAssetSuffix, R), 'other packages skipped');
-  Assert.AreEqual('0.3.12.9', R.Version, 'portable and foreign names are not taken');
+  Assert.AreEqual('v0.3.12.9', R.Version, 'portable and foreign names are not taken');
   Assert.AreEqual('abcd', R.AssetSha256, 'digest lowercased');
   Assert.IsTrue(not ParseDevReleaseJson(StringReplace(cDevJson, '"draft":false', '"draft":true', []),
     cWinAssetSuffix, R), 'draft ignored');
@@ -181,7 +194,7 @@ begin
   Assert.IsTrue(ParseDevReleaseJson(StringReplace(StringReplace(cDevJson, '0.3.12.9', '0.3.13.0',
     [rfReplaceAll]), '0.3.12.10', '0.3.13.0', [rfReplaceAll]), cWinAssetSuffix, R),
     'build 0, the first build after a release, is a valid dev package');
-  Assert.AreEqual('0.3.13.0', R.Version, 'build 0 version');
+  Assert.AreEqual('v0.3.13.0', R.Version, 'build 0 version');
 end;
 
 procedure TestSha256;

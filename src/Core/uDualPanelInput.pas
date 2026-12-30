@@ -179,6 +179,7 @@ type
     EditAlignLeft: TKeymapProc;
     EditAlignCenter: TKeymapProc;
     EditAlignRight: TKeymapProc;
+    EditSoftWrap: TKeymapProc;
     EditAutoWrap: TKeymapProc;
     EditIncSearch: TKeymapProc;
     EditDrawLines: TKeymapProc;

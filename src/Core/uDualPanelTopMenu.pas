@@ -232,6 +232,7 @@ begin
     tmaEditAlignLeft: CallProc(AHost.EditAlignLeft);
     tmaEditAlignCenter: CallProc(AHost.EditAlignCenter);
     tmaEditAlignRight: CallProc(AHost.EditAlignRight);
+    tmaEditSoftWrap: CallProc(AHost.EditSoftWrap);
     tmaEditAutoWrap: CallProc(AHost.EditAutoWrap);
     tmaEditIncSearch: CallProc(AHost.EditIncSearch);
     tmaEditDrawLines: CallProc(AHost.EditDrawLines);
@@ -316,6 +317,8 @@ begin
       Exit((ACtx.Kind = wkDocument) and ACtx.DocReady and ACtx.CanUndo);
     tmaEditRedo:
       Exit((ACtx.Kind = wkDocument) and ACtx.DocReady and ACtx.CanRedo);
+    tmaEditSoftWrap:
+      Exit((ACtx.Kind = wkDocument) and ACtx.DocReady and ACtx.TextMode and ACtx.CanEdit);
     tmaEditToggleMarks:
       Exit((ACtx.Kind = wkDocument) and ACtx.DocReady and ACtx.TextMode);
     tmaEditHexToggle, tmaEditBookmarkToggle, tmaEditBookmarkNext,

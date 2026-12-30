@@ -89,9 +89,12 @@ begin
     Assert.AreEqual(45, Pos.CursorRow, 'Editor: the position moves');
     Assert.IsTrue(Pos.WordWrap = fwwOn, 'Editor: the Viewer''s wrapping stays');
 
+    SaveFilePosition(cUri, 40, 0, 45, 1, False, 0, 0, fwwKeep, fwwOn);
+    Assert.IsTrue(TFile.ReadAllText(Path, TEncoding.UTF8).Contains('"editorWrap":true'));
     SaveFilePosition(cUri, 40, 0, 45, 1, False, 0, 0, fwwOff);
     Assert.IsTrue(TryGetFilePosition(cUri, Pos) and (Pos.WordWrap = fwwOff),
       'Viewer: wrapping off');
+    Assert.IsTrue(Pos.EditorWrap = fwwOn, 'Editor wrap is independent of viewer wrap');
     Assert.IsTrue(TFile.ReadAllText(Path, TEncoding.UTF8).Contains('"wordWrap":false'),
       'off is written too');
 

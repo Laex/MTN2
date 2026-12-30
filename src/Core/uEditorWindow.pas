@@ -149,7 +149,10 @@ type
     /// <summary>Markdown view only: screen row inside FTopLine's wrapped
     /// rows where the view starts, so scrolling goes by rows, not paragraphs.</summary>
     FTopSubRow: Integer;
-    FLeftCol: Integer;
+    FLeftCol: Integer; // Horizontal offset in display cells.
+    FMaxCells, FWidestLine, FWidthNext, FWidthTabSize: Integer;
+    FWidthTimer: TCoreTimer;
+    FScrollHorizontal: Boolean;
     FCursorRow: Integer;
     FCursorCol: Integer;
     FSelAnchorRow: Integer; // -1 = no selection
@@ -206,10 +209,13 @@ type
     FPendingPlace: TLinkPlace;
     FHasPendingPlace: Boolean;
     FClicks: TMouseClickCounter; // double = word, triple = line
-    FWordWrap: Boolean;
+    FWordWrap, FOtherWrap: Boolean;
+    FViewerWrapChange, FEditorWrapChange: TFileWordWrap;
+    FWrapEndRow, FWrapEndCol: Integer;
+    FWrapTabWidth, FWrapViewWidth, FWrapViewHeight: Integer;
     FShowMarks: Boolean;
     // Prefix sums of wrapped screen rows per logical line (length = LineCount + 1)
-    // for O(1) total row count and O(log N) display-row mapping in FViewOnly mode.
+    // for O(1) total row count and O(log N) display-row mapping.
     FWrapPrefix: TArray<Integer>;
     FWrapCacheW: Integer;
     FWrapCacheGen: Cardinal;
@@ -225,6 +231,10 @@ type
     FOnContentChanged: TNotifyEvent;
     FDialogs: TEditorDialogController;
     FKeymapHost: TEditorKeymapHost;
+    function WrapActive: Boolean;
+    function WrapCaretOffset: Integer;
+    function SoftRowStart(const ALine: string): Integer;
+    function WrapHit(ARow, AStart, ACell: Integer): Integer;
     procedure EnsureWrapPrefix(ATextW: Integer);
     procedure BindKeymapHost;
     procedure SaveDoc;
@@ -311,6 +321,12 @@ type
     procedure DrawWindowBottomBorder(AY, AWidth: Integer);
     procedure DrawFunctionKeys(AY, AWidth: Integer);
     procedure DrawAppStatusLine(AY, AWidth: Integer);
+    function PlainTextScroll: Boolean;
+    function MaxLeft: Integer;
+    procedure MeasureLine(AIndex: Integer; const ALine: string);
+    procedure ScanWidths(Sender: TObject);
+    procedure DrawHorizontalBar(AY: Integer);
+    procedure ScrollArrow;
     procedure DrawScrollBar;
     function ContentBottomRow: Integer;
     procedure ScrollBy(ADelta: Integer);
@@ -347,7 +363,7 @@ type
     /// <summary>Selection colors for a plain-text row in which a wide character
     /// takes two cells; AVis starts at character AAbsBase of line ALineIdx.</summary>
     procedure PaintTextSelection(AY, ALineIdx, AAbsBase: Integer; const AVis: string;
-      ATextW, AOrigin: Integer);
+      ATextW, AOrigin, APad: Integer);
     procedure MoveCursor(ARowDelta, AColDelta: Integer; AExtendSel: Boolean = False);
     procedure PageCursor(ADown, AExtendSel: Boolean);
     procedure MoveWord(AForward: Boolean; AExtendSel: Boolean);
@@ -395,7 +411,7 @@ type
     /// <summary>Recolors the cells of row ARow with the spans a plugin highlighter gives for
     /// ALine; AFirstChar is the 1-based index in ALine of the first visible character.</summary>
     procedure ApplyHighlight(ARow: Integer; const ALine: string; AFirstChar, AWidth: Integer;
-      AHighlightId, ALineIdx, AOrigin: Integer);
+      AHighlightId, ALineIdx, AOrigin, APad: Integer);
     procedure SyncHighlightTracker(AHighlightId: Integer);
     function LineHighlight(AHighlightId, ALineIdx: Integer; const ALine: string;
       out ASpans: THighlightSpans): Boolean;
@@ -519,6 +535,7 @@ type
     /// <summary>Typing past the Format text width breaks the line at the last
     /// space (GEditorAutoWrap, kept in the session).</summary>
     procedure ToggleAutoWrap;
+    procedure ToggleSoftWrap;
     procedure StartIncSearch;
     procedure ToggleDrawLines;
     procedure WrapLongLine;
@@ -606,7 +623,7 @@ type
     /// <summary>The view follows the end of a growing file.</summary>
     property Following: Boolean read FFollow;
     property MarkdownMode: Boolean read FMarkdownMode;
-    /// <summary>Turns word wrap of a view-only document on or off.</summary>
+    /// <summary>Turns soft wrapping on or off.</summary>
     procedure SetWordWrap(AOn: Boolean);
     property Embedded: Boolean read FEmbedded write FEmbedded;
     property OnCloseRequest: TNotifyEvent read FOnCloseRequest write FOnCloseRequest;
@@ -654,6 +671,10 @@ begin
   FLoadAnim.Enabled := False;
   FLoadAnim.Interval := cLoadAnimMs;
   FLoadAnim.OnTimer := LoadAnimTick;
+  FWidthTimer := TCoreTimer.Create;
+  FWidthTimer.Enabled := False;
+  FWidthTimer.Interval := 30;
+  FWidthTimer.OnTimer := ScanWidths;
   FScrollTimer := TCoreTimer.Create;
   FScrollTimer.OnTimer := ScrollArrowTick;
   FScan := TEditorScan.Create(
@@ -1057,6 +1078,7 @@ begin
   FLife.Alive := False;
   FreeAndNil(FScan);
   FreeAndNil(FLoadAnim);
+  FreeAndNil(FWidthTimer);
   FreeAndNil(FScrollTimer);
   FHlTracker.Free;
   if FSurfaceHandle <> 0 then
@@ -1148,17 +1170,14 @@ begin
   begin
     AbortScan;
     FLastMdContentGen := FDoc.ContentGen;
+    FWidthNext := 0;
+    FMaxCells := 0;
     FMdFenceIdx.Reset;
     FMdLineCache.Clear;
     FMdTableLayoutStart := -1;
     FMdLineCacheOrder.Clear;
     FMdImageUriCache.Clear;
     FMdImageSizeCache.Clear;
-    FWrapCacheW := 0;
-    FWrapCacheLines := 0;
-  end
-  else if not FDoc.Streaming then
-  begin
     FWrapCacheW := 0;
     FWrapCacheLines := 0;
   end;
@@ -1207,7 +1226,7 @@ begin
     // wherever it falls relative to it (it was saved from the same session,
     // so normally it's already inside that view). Skip it for this one tick
     // only.
-    if not JustRestored then
+    if not JustRestored or (WrapActive and not FViewOnly) then
       EnsureCursorVisible;
   end;
   UpdateFollow;
@@ -1265,6 +1284,11 @@ begin
   FFollow := False;
   FURI := AURI;
   FViewOnly := AViewOnly;
+  FWordWrap := False;
+  FOtherWrap := False;
+  FViewerWrapChange := fwwKeep;
+  FEditorWrapChange := fwwKeep;
+  FWrapEndCol := 0;
   FHexMode := False;
   FHexHighNibble := True;
   FMarkdownMode := False;
@@ -1498,8 +1522,16 @@ var
 begin
   if FHelpMode or FChromeless or not TryGetFilePosition(FURI, Pos) then
     Exit;
-  if FViewOnly and (Pos.WordWrap <> fwwKeep) then
+  if FViewOnly then
+  begin
     FWordWrap := Pos.WordWrap = fwwOn;
+    FOtherWrap := Pos.EditorWrap = fwwOn;
+  end
+  else
+  begin
+    FWordWrap := Pos.EditorWrap = fwwOn;
+    FOtherWrap := Pos.WordWrap = fwwOn;
+  end;
   if FDoc.Indexing and ((Pos.TopLine >= FDoc.LineCount) or
      (Pos.CursorRow >= FDoc.LineCount)) then
   begin
@@ -1514,6 +1546,11 @@ begin
   FTopLine := Pos.TopLine;
   FTopSubRow := 0;
   FLeftCol := Pos.LeftCol;
+  if WrapActive then
+  begin
+    FTopLine := MapLineToDisplayRow(Pos.TopLine, 0, TextWidth);
+    FLeftCol := 0;
+  end;
   FCursorRow := Pos.CursorRow;
   FCursorCol := Pos.CursorCol;
   if Pos.HasSelection then
@@ -1529,19 +1566,16 @@ end;
 /// <summary>Called right before the window closes (ForceClose).</summary>
 procedure TEditorWindow.SaveCurrentPosition;
 var
-  Wrap: TFileWordWrap;
+  Top, Offset: Integer;
 begin
   if FHelpMode or FChromeless or (Trim(FURI) = '') or not FDoc.Ready then
     Exit;
-  // Only the Viewer wraps lines (F2), so only it records the mode.
-  if not FViewOnly then
-    Wrap := fwwKeep
-  else if FWordWrap then
-    Wrap := fwwOn
-  else
-    Wrap := fwwOff;
-  SaveFilePosition(FURI, FTopLine, FLeftCol, FCursorRow, FCursorCol,
-    HasSelection, FSelAnchorRow, FSelAnchorCol, Wrap);
+  Top := FTopLine;
+  if WrapActive and not MapDisplayRowToLine(FTopLine, TextWidth, Top, Offset) then
+    Top := FCursorRow;
+  // A second tab may have changed the other mode since this one opened.
+  SaveFilePosition(FURI, Top, FLeftCol, FCursorRow, FCursorCol,
+    HasSelection, FSelAnchorRow, FSelAnchorCol, FViewerWrapChange, FEditorWrapChange);
 end;
 
 function TEditorWindow.ViewHeight: Integer;
@@ -1620,9 +1654,15 @@ end;
 
 procedure TEditorWindow.EnsureWrapPrefix(ATextW: Integer);
 var
-  LineCount, StartIdx, I, Accum: Integer;
+  LineCount, StartIdx, I, Accum, Dirty, Delta: Integer;
 begin
   LineCount := FDoc.LineCount;
+  Dirty := FDoc.TakeWrapDirty;
+  if FWrapTabWidth <> GEditorTabWidth then
+  begin
+    FWrapCacheW := 0;
+    FWrapTabWidth := GEditorTabWidth;
+  end;
   if (ATextW <= 0) or (LineCount <= 0) then
   begin
     SetLength(FWrapPrefix, 1);
@@ -1636,11 +1676,24 @@ begin
   if (FWrapCacheW = ATextW) and (FWrapCacheGen = FDoc.ContentGen) and
      (FWrapCacheStreaming = FDoc.Streaming) and (Length(FWrapPrefix) = LineCount + 1) and
      (FWrapCacheLines = LineCount) then
-    Exit;
+  begin
+    if Dirty = MaxInt then
+      Exit;
+    // Typing normally changes just one line and leaves the row count intact.
+    if (Dirty >= 0) and (Dirty < LineCount) then
+    begin
+      Delta := WrappedLineRows(FDoc.GetLine(Dirty), ATextW, not FViewOnly) -
+        (FWrapPrefix[Dirty + 1] - FWrapPrefix[Dirty]);
+      if Delta <> 0 then
+        for I := Dirty + 1 to LineCount do
+          Inc(FWrapPrefix[I], Delta);
+      Exit;
+    end;
+  end;
   // Incremental extension when a streaming file grows or finishes indexing.
   if (FWrapCacheW = ATextW) and (FWrapCacheGen = FDoc.ContentGen) and
      (FWrapCacheStreaming = FDoc.Streaming) and (FWrapCacheLines > 0) and
-     (FWrapCacheLines < LineCount) and (Length(FWrapPrefix) >= FWrapCacheLines + 1) then
+     FDoc.Streaming and (FWrapCacheLines < LineCount) and (Length(FWrapPrefix) >= FWrapCacheLines + 1) then
   begin
     StartIdx := FWrapCacheLines;
     SetLength(FWrapPrefix, LineCount + 1);
@@ -1655,7 +1708,7 @@ begin
   end;
   for I := StartIdx to LineCount - 1 do
   begin
-    Inc(Accum, WrappedLineRows(FDoc.GetLine(I), ATextW));
+    Inc(Accum, WrappedLineRows(FDoc.GetLine(I), ATextW, not FViewOnly));
     FWrapPrefix[I + 1] := Accum;
   end;
   FWrapCacheW := ATextW;
@@ -1702,7 +1755,7 @@ begin
   end;
   ALineIdx := Lo;
   Line := FDoc.GetLine(ALineIdx);
-  ACharOffset := WrappedChunkStart(Line, ADisplayRow - FWrapPrefix[ALineIdx], ATextW);
+  ACharOffset := WrappedChunkStart(Line, ADisplayRow - FWrapPrefix[ALineIdx], ATextW, not FViewOnly);
   Result := True;
 end;
 
@@ -1723,7 +1776,7 @@ begin
   else
     Result := FWrapPrefix[ALineIdx];
   if (ALineIdx >= 0) and (ALineIdx < LineCount) then
-    Inc(Result, WrappedChunkOf(FDoc.GetLine(ALineIdx), ACharOffset, ATextW));
+    Inc(Result, WrappedChunkOf(FDoc.GetLine(ALineIdx), ACharOffset, ATextW, not FViewOnly));
 end;
 
 function TEditorWindow.MarkdownLineScreenRows(ALineIdx, ATextW, ARemainRows: Integer): Integer;
@@ -1977,9 +2030,65 @@ begin
   Invalidate;
 end;
 
-procedure TEditorWindow.ToggleWordWrap;
+function TEditorWindow.WrapActive: Boolean;
 begin
+  Result := FWordWrap and not FHexMode and not FMarkdownMode;
+end;
+
+// A soft break has one source offset but two possible caret positions.
+function TEditorWindow.WrapCaretOffset: Integer;
+begin
+  Result := FCursorCol;
+  if (FWrapEndCol > 0) and (FCursorRow = FWrapEndRow) and (FCursorCol = FWrapEndCol) then
+    Dec(Result);
+end;
+
+function TEditorWindow.SoftRowStart(const ALine: string): Integer;
+begin
+  Result := WrappedChunkStart(ALine, WrappedChunkOf(ALine, WrapCaretOffset, TextWidth, True),
+    TextWidth, True);
+end;
+
+function TEditorWindow.WrapHit(ARow, AStart, ACell: Integer): Integer;
+var
+  Line: string;
+  Stop: Integer;
+begin
+  Line := DocLineOrEmpty(ARow);
+  Result := EditorCharAtCell(Line, AStart, ACell, 0);
+  FWrapEndCol := 0;
+  if FViewOnly then
+    Exit;
+  Stop := AStart + WrapChunkLen(Line, AStart, TextWidth, 0, True);
+  if Result >= Stop then
+  begin
+    Result := Stop;
+    FWrapEndRow := ARow;
+    FWrapEndCol := Stop;
+  end;
+end;
+
+procedure TEditorWindow.ToggleSoftWrap;
+begin
+  if not FViewOnly and not FHexMode and FDoc.Ready then
+    ToggleWordWrap;
+end;
+
+procedure TEditorWindow.ToggleWordWrap;
+const
+  Mode: array[Boolean] of TFileWordWrap = (fwwOff, fwwOn);
+begin
+  if not FViewOnly and (FHexMode or not FDoc.Ready) then
+    Exit;
+  if FColumnMode then
+    ClearSelection;
+  BreakInsertCoalesce;
+  FWrapEndCol := 0;
   FWordWrap := not FWordWrap;
+  if FViewOnly then
+    FViewerWrapChange := Mode[FWordWrap]
+  else
+    FEditorWrapChange := Mode[FWordWrap];
   FLeftCol := 0;
   FTopLine := 0;
   FTopSubRow := 0;
@@ -1991,7 +2100,7 @@ function TEditorWindow.ContentRowCount: Integer;
 begin
   if FHexMode and FDoc.Ready then
     Result := HexRowCount
-  else if FWordWrap and FViewOnly and FDoc.Ready and (TextWidth > 0) then
+  else if WrapActive and FDoc.Ready then
     Result := GetWrappedRowCount(TextWidth)
   else if FDoc.Ready then
     Result := Max(FDoc.LineCount, 1)
@@ -2187,10 +2296,12 @@ begin
     EnsureMarkdownCursorVisible(ViewH, TextW);
     Exit;
   end;
-  if FWordWrap and FViewOnly and (TextW > 0) then
+  if WrapActive then
   begin
     FLeftCol := 0;
-    TargetRow := MapLineToDisplayRow(FCursorRow, FCursorCol, TextW);
+    if (FCursorRow <> FWrapEndRow) or (FCursorCol <> FWrapEndCol) then
+      FWrapEndCol := 0;
+    TargetRow := MapLineToDisplayRow(FCursorRow, WrapCaretOffset, TextW);
     if TargetRow < FTopLine then
       FTopLine := TargetRow;
     if TargetRow >= FTopLine + ViewH then
@@ -2211,26 +2322,13 @@ begin
     FLeftCol := 0;
     Exit;
   end;
-  // FLeftCol is a character index; the cursor must fit TextW cells counted
-  // from it, where a wide character takes two.
   Line := DocLineOrEmpty(FCursorRow);
-  if FCursorCol < FLeftCol then
-    FLeftCol := FCursorCol
-  else
-  begin
-    CursorCell := EditorCells(Line, 0, FCursorCol);
-    Used := 1;
-    if FCursorCol < Length(Line) then
-      Used := Min(TextW, EditorCharWidth(Line[FCursorCol + 1], CursorCell) +
-        Ord(InsideUtf16Pair(Line, FCursorCol + 1)));
-    // Keep the first visible character whole, even when the edge falls inside a tab.
-    if CursorCell + Used > EditorCells(Line, 0, FLeftCol) + TextW then
-      FLeftCol := EditorCharAtCell(Line, 0, CursorCell + Used - TextW - 1) + 1;
-    if InsideUtf16Pair(Line, FLeftCol) then
-      Inc(FLeftCol);
-  end;
-  if FLeftCol < 0 then
-    FLeftCol := 0;
+  CursorCell := EditorCells(Line, 0, FCursorCol);
+  Used := 1;
+  if FCursorCol < Length(Line) then
+    Used := Min(TextW, EditorCharWidth(Line[FCursorCol + 1], CursorCell) +
+      Ord(InsideUtf16Pair(Line, FCursorCol + 1)));
+  FLeftCol := EnsureRange(FLeftCol, Max(0, CursorCell + Used - TextW), CursorCell);
 end;
 
 procedure TEditorWindow.ClampDocPos(var ARow, ACol: Integer);
@@ -2333,19 +2431,21 @@ begin
     Exit;
   end;
 
-  if FWordWrap and FViewOnly and (TextW > 0) then
+  if WrapActive then
   begin
     if MapDisplayRowToLine(FTopLine + (ALocalRow - 1), TextW, ARow, CharOffset) then
     begin
-      ACol := EditorCharAtCell(FDoc.GetLine(ARow), CharOffset, ALocalCol - 1, 0);
+      ACol := WrapHit(ARow, CharOffset, ALocalCol - 1);
       ClampDocPos(ARow, ACol);
-      Result := True;
-      Exit;
+      Exit(True);
     end;
+    ARow := Max(FDoc.LineCount - 1, 0);
+    ACol := Length(DocLineOrEmpty(ARow));
+    Exit(True);
   end;
 
   ARow := FTopLine + (ALocalRow - 1);
-  ACol := EditorCharAtCell(DocLineOrEmpty(ARow), FLeftCol, ALocalCol - 1);
+  ACol := EditorCharAtCell(DocLineOrEmpty(ARow), 0, FLeftCol + ALocalCol - 1);
   ClampDocPos(ARow, ACol);
   Result := True;
 end;
@@ -2540,12 +2640,19 @@ begin
     EnsureSelAnchor
   else
     ClearSelection;
-  FCursorCol := 0;
+  if WrapActive and not FViewOnly then
+    FCursorCol := SoftRowStart(DocLineOrEmpty(FCursorRow))
+  else
+    FCursorCol := 0;
+  FWrapEndCol := 0;
   EnsureCursorVisible;
   NotifyHost;
 end;
 
 procedure TEditorWindow.GotoLineEnd(AExtendSel: Boolean);
+var
+  Line: string;
+  Start: Integer;
 begin
   BreakInsertCoalesce;
   ClampCursor;
@@ -2553,7 +2660,16 @@ begin
     EnsureSelAnchor
   else
     ClearSelection;
-  FCursorCol := Length(CursorLineText(FCursorRow));
+  Line := CursorLineText(FCursorRow);
+  if WrapActive and not FViewOnly then
+  begin
+    Start := SoftRowStart(Line);
+    FCursorCol := Start + WrapChunkLen(Line, Start, TextWidth, 0, True);
+    FWrapEndRow := FCursorRow;
+    FWrapEndCol := FCursorCol;
+  end
+  else
+    FCursorCol := Length(Line);
   EnsureCursorVisible;
   NotifyHost;
 end;
@@ -3184,10 +3300,17 @@ begin
 end;
 
 procedure TEditorWindow.ToggleViewMode;
+var
+  Wrap: Boolean;
 begin
   AbortScan;
   if not FDoc.Ready then
     Exit;
+  Wrap := FWordWrap;
+  FWordWrap := FOtherWrap;
+  FOtherWrap := Wrap;
+  FWrapCacheW := 0;
+  FWrapEndCol := 0;
   if FViewOnly then
   begin
     FViewOnly := False;
@@ -3201,6 +3324,8 @@ begin
     if (not FDoc.Binary) and (not FHexMode) and IsMarkdownFile then
       FMarkdownMode := True;
   end;
+  if FWordWrap or FOtherWrap then
+    EnsureCursorVisible;
   Title := ModeTitle + ' - ' + ExtractFileName(FDoc.Path);
   NotifyHost;
 end;
@@ -4132,8 +4257,10 @@ begin
           Exit(False);
         if AKey = vkLeft then
           FLeftCol := Max(FLeftCol - cColumnStep, 0)
+        else if PlainTextScroll then
+          FLeftCol := Min(MaxLeft, FLeftCol + cColumnStep)
         else
-          FLeftCol := FLeftCol + cColumnStep;
+          Inc(FLeftCol, cColumnStep);
         NotifyHost;
       end;
   else
@@ -4505,7 +4632,7 @@ end;
 
 function TEditorWindow.VirtualColAt(ALocalCol, ARow: Integer): Integer;
 begin
-  Result := Min(EditorCharAtCell(DocLineOrEmpty(ARow), FLeftCol, Max(ALocalCol - 1, 0)),
+  Result := Min(EditorCharAtCell(DocLineOrEmpty(ARow), 0, FLeftCol + Max(ALocalCol - 1, 0)),
     MaxBlockCol);
 end;
 
@@ -4729,7 +4856,7 @@ begin
 end;
 
 procedure TEditorWindow.PaintTextSelection(AY, ALineIdx, AAbsBase: Integer;
-  const AVis: string; ATextW, AOrigin: Integer);
+  const AVis: string; ATextW, AOrigin, APad: Integer);
 var
   Cell, Idx, W, K: Integer;
   Ch: Char;
@@ -4754,10 +4881,10 @@ begin
     if IsCellSelected(ALineIdx, AAbsBase + Idx) or
        (Pair and IsCellSelected(ALineIdx, AAbsBase + Idx + 1)) then
       for K := 0 to W - 1 do
-        if 1 + Cell + K <= High(Buffer[AY]) then
+        if 1 + APad + Cell + K <= High(Buffer[AY]) then
         begin
-          Buffer[AY][1 + Cell + K].FgColor := FThemeColors.SelFg;
-          Buffer[AY][1 + Cell + K].BgColor := FThemeColors.SelBg;
+          Buffer[AY][1 + APad + Cell + K].FgColor := FThemeColors.SelFg;
+          Buffer[AY][1 + APad + Cell + K].BgColor := FThemeColors.SelBg;
         end;
     Inc(Cell, W);
     Inc(Idx, 1 + Ord(Pair));
@@ -4891,9 +5018,9 @@ begin
     MoveMarkdownCursorRows(ARowDelta, TextW);
     Inc(FCursorCol, AColDelta);
   end
-  else if FWordWrap and FViewOnly and (TextW > 0) and (ARowDelta <> 0) then
+  else if WrapActive and (ARowDelta <> 0) then
   begin
-    CurDisp := MapLineToDisplayRow(FCursorRow, FCursorCol, TextW);
+    CurDisp := MapLineToDisplayRow(FCursorRow, WrapCaretOffset, TextW);
     TargetDisp := CurDisp + ARowDelta;
     if TargetDisp < 0 then
       TargetDisp := 0;
@@ -4902,17 +5029,22 @@ begin
       TargetDisp := MaxDisp;
 
     if MapDisplayRowToLine(CurDisp, TextW, NewRow, CharOffset) then
-      SegCol := EditorCells(DocLineOrEmpty(FCursorRow), CharOffset, FCursorCol)
+      SegCol := EditorCells(DocLineOrEmpty(FCursorRow), CharOffset, FCursorCol, 0)
     else
       SegCol := 0;
     if MapDisplayRowToLine(TargetDisp, TextW, NewRow, CharOffset) then
     begin
-      Line := DocLineOrEmpty(NewRow);
-      ChunkEnd := CharOffset + WrapChunkLen(Line, CharOffset, TextW);
-      if ChunkEnd < Length(Line) then
-        Dec(ChunkEnd);
       FCursorRow := NewRow;
-      FCursorCol := Min(ChunkEnd, EditorCharAtCell(Line, CharOffset, SegCol, 0));
+      if FViewOnly then
+      begin
+        Line := DocLineOrEmpty(NewRow);
+        ChunkEnd := CharOffset + WrapChunkLen(Line, CharOffset, TextW);
+        if ChunkEnd < Length(Line) then
+          Dec(ChunkEnd);
+        FCursorCol := Min(ChunkEnd, EditorCharAtCell(Line, CharOffset, SegCol, 0));
+      end
+      else
+        FCursorCol := WrapHit(NewRow, CharOffset, SegCol);
     end;
   end
   else if (ARowDelta <> 0) and not FHexMode and (FDoc.LineCount > 0) then
@@ -4951,12 +5083,12 @@ begin
     MoveCursor(Page, 0, AExtendSel);
     Exit;
   end;
-  Wrapped := FWordWrap and FViewOnly and not FHexMode and (TextWidth > 0);
+  Wrapped := WrapActive;
   if Wrapped then
   begin
-    ScreenRow := MapLineToDisplayRow(FCursorRow, FCursorCol, TextWidth) - FTopLine;
+    ScreenRow := MapLineToDisplayRow(FCursorRow, WrapCaretOffset, TextWidth) - FTopLine;
     MoveCursor(Page, 0, AExtendSel);
-    ScrollTo(MapLineToDisplayRow(FCursorRow, FCursorCol, TextWidth) - ScreenRow);
+    ScrollTo(MapLineToDisplayRow(FCursorRow, WrapCaretOffset, TextWidth) - ScreenRow);
   end
   else
   begin
@@ -5746,6 +5878,109 @@ begin
   end;
 end;
 
+function TEditorWindow.PlainTextScroll: Boolean;
+begin
+  Result := FDoc.Ready and not FHexMode and not FMarkdownMode and not FWordWrap and
+    not FChromeless and not FHelpMode and (FSurfaceHandle = 0);
+end;
+
+function TEditorWindow.MaxLeft: Integer;
+begin
+  if not PlainTextScroll or (FMaxCells <= TextWidth) then
+    Exit(0);
+  // Leave one cell for the insertion caret at the end of the longest line.
+  Result := FMaxCells - TextWidth + 1;
+end;
+
+procedure TEditorWindow.MeasureLine(AIndex: Integer; const ALine: string);
+var
+  Cells: Integer;
+begin
+  Cells := EditorCells(ALine, 0, Length(ALine));
+  if Cells > FMaxCells then
+  begin
+    FMaxCells := Cells;
+    FWidestLine := AIndex;
+  end;
+end;
+
+procedure TEditorWindow.ScanWidths(Sender: TObject);
+var
+  Start: UInt64;
+  Dirty, Prev, Count, I: Integer;
+  Line: string;
+begin
+  if not PlainTextScroll then
+  begin
+    if FWidthTimer.Enabled then
+      FWidthTimer.Enabled := False;
+    Exit;
+  end;
+  Count := FDoc.LineCount;
+  Prev := FMaxCells;
+  Dirty := FDoc.TakeWidthDirty;
+  if (Dirty >= 0) and (Dirty < Count) then
+  begin
+    Line := FDoc.GetLine(Dirty);
+    if (Dirty = FWidestLine) and (EditorCells(Line, 0, Length(Line)) < FMaxCells) then
+      Dirty := -1
+    else
+      MeasureLine(Dirty, Line);
+  end;
+  if (Dirty = -1) or (FWidthTabSize <> GEditorTabWidth) or (FWidthNext > Count) then
+  begin
+    FWidthTabSize := GEditorTabWidth;
+    FMaxCells := 0;
+    FWidthNext := 0;
+  end;
+  if FWidthNext < Count then
+  begin
+    // Show overflow in the viewport immediately while the rest is measured.
+    if Sender = nil then
+      for I := Max(FTopLine, FWidthNext) to Min(FTopLine + ViewHeight, Count) - 1 do
+      begin
+        MeasureLine(I, FDoc.GetLine(I));
+        if I = FWidthNext then
+          Inc(FWidthNext);
+      end;
+    Start := TThread.GetTickCount64;
+    while FWidthNext < Count do
+    begin
+      MeasureLine(FWidthNext, FDoc.GetLine(FWidthNext));
+      Inc(FWidthNext);
+      if (FDoc.Streaming or ((FWidthNext and 31) = 0)) and (TThread.GetTickCount64 - Start >= 4) then
+        Break;
+    end;
+  end;
+  if FWidthTimer.Enabled <> (FWidthNext < Count) then
+    FWidthTimer.Enabled := FWidthNext < Count;
+  if FWidthNext >= Count then
+    FLeftCol := EnsureRange(FLeftCol, 0, MaxLeft);
+  if (Sender <> nil) and ((FMaxCells <> Prev) or (FWidthNext >= Count)) then
+    NotifyHost;
+end;
+
+procedure TEditorWindow.DrawHorizontalBar(AY: Integer);
+var
+  I, Limit: Integer;
+begin
+  Limit := MaxLeft;
+  if Limit <= 0 then
+    Exit;
+  if Assigned(Theme) then
+    Theme.DrawScrollBar(Buffer, TRectI.Make(1, AY, TextWidth, AY),
+      FLeftCol, Limit, False, WidgetState)
+  else
+  begin
+    DrawGridChar(Buffer, 1, AY, #$25C4, FThemeColors.ScrollFg, FThemeColors.BodyBg);
+    DrawGridChar(Buffer, TextWidth, AY, #$25BA, FThemeColors.ScrollFg, FThemeColors.BodyBg);
+    for I := 2 to TextWidth - 1 do
+      DrawGridChar(Buffer, I, AY, chShadeLight, FThemeColors.ScrollFg, FThemeColors.BodyBg);
+    DrawGridChar(Buffer, 1 + ScrollBarThumbOffset(TextWidth, FLeftCol, Limit), AY,
+      chBlock, FThemeColors.ScrollThumb, FThemeColors.BodyBg);
+  end;
+end;
+
 procedure TEditorWindow.DrawScrollBar;
 var
   W, Bottom, Span, ThumbAt, I, MaxTop, Total: Integer;
@@ -6235,7 +6470,7 @@ begin
 end;
 
 procedure TEditorWindow.ApplyHighlight(ARow: Integer; const ALine: string; AFirstChar,
-  AWidth, AHighlightId, ALineIdx, AOrigin: Integer);
+  AWidth, AHighlightId, ALineIdx, AOrigin, APad: Integer);
 var
   Spans: THighlightSpans;
   Span: THighlightSpan;
@@ -6245,7 +6480,7 @@ begin
   if (ARow < 0) or (ARow > High(Buffer)) or
      not LineHighlight(AHighlightId, ALineIdx, ALine, Spans) then
     Exit;
-  Fit := WrapChunkLen(ALine, AFirstChar - 1, AWidth, AOrigin);
+  Fit := WrapChunkLen(ALine, AFirstChar - 1, AWidth, AOrigin, WrapActive and not FViewOnly);
   for Span in Spans do
   begin
     if Span.Kind = cHighlightPlain then
@@ -6259,8 +6494,8 @@ begin
     begin
       W := Min(AWidth - Col + 1, EditorCharWidth(ALine[I], AOrigin + Col - 1));
       for K := 0 to W - 1 do
-        if (Col + K >= 0) and (Col + K <= High(Buffer[ARow])) then
-          Buffer[ARow][Col + K].FgColor := Color;
+        if (Col + K >= 0) and (APad + Col + K <= High(Buffer[ARow])) then
+          Buffer[ARow][APad + Col + K].FgColor := Color;
       Inc(Col, W);
     end;
   end;
@@ -6359,7 +6594,7 @@ end;
 
 procedure TEditorWindow.DrawContent;
 var
-  W, H, ViewH, TextW, Y, X, LineIdx, CharOffset, DrawCol, HighlightId, Origin: Integer;
+  W, H, ViewH, TextW, Y, X, LineIdx, CharOffset, DrawCol, HighlightId, Origin, Pad: Integer;
   Line, Vis: string;
   CaretHere: Boolean;
 begin
@@ -6372,6 +6607,15 @@ begin
 
   ViewH := ViewHeight;
   TextW := TextWidth;
+  ScanWidths(nil);
+  if WrapActive and not FViewOnly and FDoc.Ready and
+     ((FWrapViewWidth <> TextW) or (FWrapViewHeight <> ViewH) or (FWrapTabWidth <> GEditorTabWidth)) then
+  begin
+    FWrapViewWidth := TextW;
+    FWrapViewHeight := ViewH;
+    FWrapEndCol := 0;
+    EnsureCursorVisible;
+  end;
   HighlightId := 0;
   if (FSurfaceHandle = 0) and FDoc.Ready and not FHelpMode and
      not FHexMode and not FMarkdownMode then
@@ -6402,16 +6646,17 @@ begin
     DrawMarkdownContent
   else if FDoc.Ready then
   begin
-    if FWordWrap and FViewOnly and (TextW > 0) then
+    if WrapActive then
       MapDisplayRowToLine(FTopLine, TextW, LineIdx, CharOffset)
     else
     begin
       LineIdx := FTopLine;
-      CharOffset := FLeftCol;
+      CharOffset := 0;
     end;
     for Y := 0 to ViewH - 1 do
     begin
-      if FWordWrap and FViewOnly and (TextW > 0) then
+      Pad := 0;
+      if WrapActive then
       begin
         Line := DocLineOrEmpty(LineIdx);
         Origin := 0;
@@ -6420,24 +6665,36 @@ begin
       begin
         LineIdx := FTopLine + Y;
         Line := DocLineOrEmpty(LineIdx);
-        CharOffset := FLeftCol;
-        Origin := EditorCells(Line, 0, CharOffset);
+        Origin := FLeftCol;
+        CharOffset := EditorCharAtCell(Line, 0, Origin, 0);
+        // A partially visible tab uses the remaining cells to its tab stop.
+        // Leave the trailing half of a clipped wide character blank.
+        if (Origin > 0) and (CharOffset < Length(Line)) and (Line[CharOffset + 1] <> #9) and
+           (EditorCells(Line, 0, CharOffset) < Origin) then
+        begin
+          Inc(CharOffset, 1 + Ord(InsideUtf16Pair(Line, CharOffset + 1)));
+          Pad := 1;
+          Inc(Origin);
+        end;
       end;
-      Vis := Copy(Line, CharOffset + 1, WrapChunkLen(Line, CharOffset, TextW, Origin));
+      Vis := Copy(Line, CharOffset + 1, WrapChunkLen(Line, CharOffset, TextW - Pad, Origin, WrapActive and not FViewOnly));
       if InsideUtf16Pair(Line, CharOffset) and (Vis <> '') then
         Vis[1] := ' ';
       FillGridRect(Buffer, 1, 1 + Y, W - 3, 1 + Y, ' ', FThemeColors.BodyFg, FThemeColors.BodyBg);
       if (1 + Y >= 0) and (1 + Y <= High(Buffer)) then
-        TEditorPainter.DrawTextLine(Buffer[1 + Y], 1, TextW, Vis, 1, FThemeColors.BodyFg, FThemeColors.BodyBg,
+        TEditorPainter.DrawTextLine(Buffer[1 + Y], 1 + Pad, TextW - Pad, Vis, 1, FThemeColors.BodyFg, FThemeColors.BodyBg,
           Origin, FShowMarks, (LineIdx >= 0) and (LineIdx < FDoc.LineCount - 1) and
           (CharOffset + Length(Vis) = Length(Line)));
       // A bookmarked line is marked in the frame column beside its first row.
       if (LineIdx >= 0) and FDoc.HasBookmark(LineIdx) and
-         ((not (FWordWrap and FViewOnly and (TextW > 0))) or (CharOffset = 0)) then
+         (not WrapActive or (CharOffset = 0)) then
         PutGridText(Buffer, 0, 1 + Y, #$25A0, FThemeColors.SelBg, FThemeColors.BodyBg);
       if (HighlightId <> 0) and (Line <> '') then
-        ApplyHighlight(1 + Y, Line, CharOffset + 1, TextW, HighlightId, LineIdx, Origin);
-      PaintTextSelection(1 + Y, LineIdx, CharOffset, Vis, TextW, Origin);
+        ApplyHighlight(1 + Y, Line, CharOffset + 1, TextW - Pad, HighlightId, LineIdx, Origin, Pad);
+      if WrapActive and not FViewOnly and (CharOffset + Length(Vis) < Length(Line)) then
+        PaintTextSelection(1 + Y, LineIdx, CharOffset, Vis, EditorCells(Vis, 0, Length(Vis)), Origin, Pad)
+      else
+        PaintTextSelection(1 + Y, LineIdx, CharOffset, Vis, TextW - Pad, Origin, Pad);
 
       // The cursor line takes the theme's line color wherever the cell still
       // has the plain body background (selection and matches stay as drawn).
@@ -6452,24 +6709,35 @@ begin
       // Cursor on this line (drawn over selection).
       if (LineIdx = FCursorRow) and (FConfirm = ecNone) and FCursorVisible then
       begin
-        if FWordWrap and FViewOnly and (TextW > 0) then
+        if WrapActive then
         begin
           // The caret belongs to this row when its character is in the chunk;
           // a caret at the end of the line stays on the last chunk.
-          CaretHere := (FCursorCol >= CharOffset) and
-            ((FCursorCol < CharOffset + Length(Vis)) or
+          CaretHere := (WrapCaretOffset >= CharOffset) and
+            ((WrapCaretOffset < CharOffset + Length(Vis)) or
              ((FCursorCol = CharOffset + Length(Vis)) and
               (CharOffset + Length(Vis) >= Length(Line))));
         end
         else
-          CaretHere := FCursorCol >= FLeftCol;
-        DrawCol := EditorCells(Line, CharOffset, FCursorCol, Origin);
+          CaretHere := FCursorCol >= CharOffset;
+        if not CaretHere then
+          DrawCol := -1
+        else
+        begin
+          if WrapActive then
+            DrawCol := EditorCells(Line, CharOffset, FCursorCol, Origin)
+          else
+            DrawCol := EditorCells(Line, 0, FCursorCol) - FLeftCol;
+          if (WrapActive and not FViewOnly) or
+             ((DrawCol = TextW) and (FCursorCol = Length(Line)) and (MaxLeft = 0)) then
+            DrawCol := Min(DrawCol, TextW - 1);
+        end;
 
         if CaretHere and (DrawCol >= 0) and (DrawCol < TextW) then
           MarkGridInsertCaret(Buffer, 1 + DrawCol, 1 + Y);
       end;
 
-      if FWordWrap and FViewOnly and (TextW > 0) then
+      if WrapActive then
       begin
         if (LineIdx >= 0) and (CharOffset + Length(Vis) < Length(Line)) and (Length(Vis) > 0) then
           Inc(CharOffset, Length(Vis))
@@ -6493,6 +6761,7 @@ begin
   // A hidden status line still shows over the last row while it holds the
   // Find prompt or a Y/N question.
   DrawWindowBottomBorder(H - 1 - ChromeBottomRows, W);
+  DrawHorizontalBar(H - 1 - ChromeBottomRows);
   if GShowKeyBar then
     DrawFunctionKeys(KeyBarRow(H), W);
   if GShowStatusLine then
@@ -6556,18 +6825,36 @@ procedure TEditorWindow.StopScrollBar;
 begin
   FScrollTimer.Enabled := False;
   FScrollHit := sbhOutside;
+  FScrollHorizontal := False;
+end;
+
+procedure TEditorWindow.ScrollArrow;
+var
+  Target: Integer;
+begin
+  if not FScrollHorizontal then
+  begin
+    ScrollBy(IfThen(FScrollHit = sbhUp, -1, 1));
+    Exit;
+  end;
+  Target := ScrollOffsetAfterBarClick(FScrollHit, FLeftCol, TextWidth, MaxLeft);
+  if Target <> FLeftCol then
+  begin
+    FLeftCol := Target;
+    NotifyHost;
+  end;
 end;
 
 procedure TEditorWindow.ScrollArrowTick(Sender: TObject);
 begin
   if not (FScrollHit in [sbhUp, sbhDown]) or not Visible or not IsFocused or
-     Searching or FDialog.Visible then
+     (FScrollHorizontal and (MaxLeft = 0)) or Searching or FDialog.Visible then
   begin
     StopScrollBar;
     Exit;
   end;
   FScrollTimer.Interval := 60;
-  ScrollBy(IfThen(FScrollHit = sbhUp, -1, 1));
+  ScrollArrow;
 end;
 
 procedure TEditorWindow.ScrollToBarRow(ARow: Integer);
@@ -6575,6 +6862,13 @@ var
   Bar: TRectI;
   Target: Integer;
 begin
+  if FScrollHorizontal then
+  begin
+    Bar := TRectI.Make(0, 1, 0, TextWidth);
+    FLeftCol := ScrollOffsetFromBarRow(Bar, ARow, FScrollStartRow, FScrollStartTop, MaxLeft);
+    NotifyHost;
+    Exit;
+  end;
   Bar := TRectI.Make(Area.Width - 2, 1, Area.Width - 2, ContentBottomRow);
   Target := ScrollOffsetFromBarRow(Bar, ARow, FScrollStartRow, FScrollStartTop,
     Max(ContentRowCount - ViewHeight, 0));
@@ -6627,33 +6921,44 @@ begin
   if (W < 8) or (Bottom < 1) then
     Exit;
 
-  // Scrollbar column.
-  if ALocalCol = W - 2 then
+  FScrollHorizontal := (ALocalRow = Bottom + 1) and (ALocalCol >= 1) and
+    (ALocalCol <= TextWidth) and (MaxLeft > 0);
+  if FScrollHorizontal or (ALocalCol = W - 2) then
   begin
-    if (ALocalRow < 1) or (ALocalRow > Bottom) then
-      Exit;
-    // Wrapped Markdown can scroll within a paragraph even when all lines fit.
-    if ALocalRow = 1 then
-      FScrollHit := sbhUp
-    else if ALocalRow = Bottom then
-      FScrollHit := sbhDown
+    if FScrollHorizontal then
+    begin
+      // Transpose the horizontal track to reuse the vertical hit geometry.
+      FScrollHit := HitVerticalScrollBar(TRectI.Make(0, 1, 0, TextWidth),
+        0, ALocalCol, FLeftCol, MaxLeft);
+      FScrollStartRow := ALocalCol;
+      FScrollStartTop := FLeftCol;
+    end
     else
-      FScrollHit := HitVerticalScrollBar(TRectI.Make(W - 2, 1, W - 2, Bottom),
-        ALocalCol, ALocalRow, FTopLine, Max(ContentRowCount - ViewHeight, 0));
-    FScrollStartRow := ALocalRow;
-    FScrollStartTop := FTopLine;
+    begin
+      if (ALocalRow < 1) or (ALocalRow > Bottom) then
+        Exit;
+      // Wrapped Markdown can scroll within a paragraph even when all lines fit.
+      if ALocalRow = 1 then
+        FScrollHit := sbhUp
+      else if ALocalRow = Bottom then
+        FScrollHit := sbhDown
+      else
+        FScrollHit := HitVerticalScrollBar(TRectI.Make(W - 2, 1, W - 2, Bottom),
+          ALocalCol, ALocalRow, FTopLine, Max(ContentRowCount - ViewHeight, 0));
+      FScrollStartRow := ALocalRow;
+      FScrollStartTop := FTopLine;
+    end;
     case FScrollHit of
       sbhUp, sbhDown:
         begin
           FScrollTimer.Interval := 350;
           FScrollTimer.Enabled := True;
-          ScrollBy(IfThen(FScrollHit = sbhUp, -1, 1));
+          ScrollArrow;
         end;
       sbhPageUp, sbhPageDown:
         begin
-          // A track click jumps directly to the clicked row.
           FScrollStartRow := -1;
-          ScrollToBarRow(ALocalRow);
+          ScrollToBarRow(IfThen(FScrollHorizontal, ALocalCol, ALocalRow));
           FScrollHit := sbhOutside;
         end;
     end;
@@ -6715,11 +7020,12 @@ var
 begin
   if FScrollHit = sbhThumb then
   begin
-    ScrollToBarRow(ALocalRow);
+    ScrollToBarRow(IfThen(FScrollHorizontal, ALocalCol, ALocalRow));
     Exit(True);
   end;
   if (FScrollHit in [sbhUp, sbhDown]) and
-     ((ALocalCol <> Area.Width - 2) or (ALocalRow <> FScrollStartRow)) then
+     ((FScrollHorizontal and ((ALocalRow <> ContentBottomRow + 1) or (ALocalCol <> FScrollStartRow))) or
+      (not FScrollHorizontal and ((ALocalCol <> Area.Width - 2) or (ALocalRow <> FScrollStartRow)))) then
     StopScrollBar;
   Result := False;
   if not FMouseSelecting then
@@ -6755,10 +7061,10 @@ begin
   if (ALocalRow < 1) and (FTopLine > 0) then
   begin
     ScrollBy(-1);
-    if FWordWrap and FViewOnly and (TextWidth > 0) then
+    if WrapActive then
     begin
       if MapDisplayRowToLine(FTopLine, TextWidth, Row, CharOffset) then
-        Col := EditorCharAtCell(DocLineOrEmpty(Row), CharOffset, Max(ALocalCol - 1, 0), 0)
+        Col := WrapHit(Row, CharOffset, Max(ALocalCol - 1, 0))
       else
       begin
         Row := 0;
@@ -6768,7 +7074,7 @@ begin
     else
     begin
       Row := FTopLine;
-      Col := EditorCharAtCell(DocLineOrEmpty(Row), FLeftCol, Max(ALocalCol - 1, 0));
+      Col := EditorCharAtCell(DocLineOrEmpty(Row), 0, FLeftCol + Max(ALocalCol - 1, 0));
     end;
     ClampDocPos(Row, Col);
     FCursorRow := Row;
@@ -6778,10 +7084,10 @@ begin
   else if ALocalRow > Bottom then
   begin
     ScrollBy(1);
-    if FWordWrap and FViewOnly and (TextWidth > 0) then
+    if WrapActive then
     begin
       if MapDisplayRowToLine(FTopLine + ViewHeight - 1, TextWidth, Row, CharOffset) then
-        Col := EditorCharAtCell(DocLineOrEmpty(Row), CharOffset, Max(ALocalCol - 1, 0), 0)
+        Col := WrapHit(Row, CharOffset, Max(ALocalCol - 1, 0))
       else
       begin
         Row := Max(FDoc.LineCount - 1, 0);
@@ -6791,7 +7097,7 @@ begin
     else
     begin
       Row := Min(FTopLine + ViewHeight - 1, Max(FDoc.LineCount - 1, 0));
-      Col := EditorCharAtCell(DocLineOrEmpty(Row), FLeftCol, Max(ALocalCol - 1, 0));
+      Col := EditorCharAtCell(DocLineOrEmpty(Row), 0, FLeftCol + Max(ALocalCol - 1, 0));
     end;
     ClampDocPos(Row, Col);
     FCursorRow := Row;

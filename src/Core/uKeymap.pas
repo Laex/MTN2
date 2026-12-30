@@ -185,6 +185,7 @@ type
     kaEditorAlignLeft, // Ctrl+Alt+L -- text of the selected lines flush left
     kaEditorAlignCenter, // Ctrl+Alt+E -- text of the selected lines centered
     kaEditorAlignRight, // Ctrl+Alt+R -- text of the selected lines flush right
+    kaEditorSoftWrap,
     kaEditorAutoWrap, // Ctrl+Alt+W -- wrap lines being typed at the format width on / off
     kaEditorIncSearch, // Ctrl+Alt+T -- incremental search: the text found as it is typed
     kaEditorDrawLines, // Ctrl+Alt+D -- draw single / double box lines with the arrow keys
@@ -781,6 +782,7 @@ begin
   AddBinding(Result, kaEditorAlignLeft, KeyBinding(Ord('L'), False, True, True));
   AddBinding(Result, kaEditorAlignCenter, KeyBinding(Ord('E'), False, True, True));
   AddBinding(Result, kaEditorAlignRight, KeyBinding(Ord('R'), False, True, True));
+  AddBinding(Result, kaEditorSoftWrap, KeyBinding(Ord('Z'), False, True, False));
   AddBinding(Result, kaEditorAutoWrap, KeyBinding(Ord('W'), False, True, True));
   AddBinding(Result, kaEditorIncSearch, KeyBinding(Ord('T'), False, True, True));
   AddBinding(Result, kaEditorDrawLines, KeyBinding(Ord('D'), False, True, True));
@@ -846,7 +848,7 @@ begin
     kaEditorBookmarkList, kaEditorIncSearch, kaEditorToggleMarks:
       Result := kcDocument;
     kaEditorAutoIndent, kaEditorChangeCase, kaEditorAlignLeft, kaEditorAlignCenter,
-    kaEditorAlignRight, kaEditorAutoWrap, kaEditorDrawLines:
+    kaEditorAlignRight, kaEditorSoftWrap, kaEditorAutoWrap, kaEditorDrawLines:
       Result := kcEditor;
     kaHelp, kaNextTab, kaPrevTab, kaNewTerminal, kaSelectConsoleProfile,
     kaTopMenu, kaPluginsMenu, kaCommandPalette, kaAppQuit, kaAppConsoleToggle, kaZoomReset,
@@ -1124,6 +1126,7 @@ const
     'EditorAlignLeft',       // kaEditorAlignLeft
     'EditorAlignCenter',     // kaEditorAlignCenter
     'EditorAlignRight',      // kaEditorAlignRight
+    'EditorSoftWrap',
     'EditorAutoWrap',        // kaEditorAutoWrap
     'EditorIncSearch',       // kaEditorIncSearch
     'EditorDrawLines',       // kaEditorDrawLines

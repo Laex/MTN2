@@ -6,14 +6,24 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
-## Dev v0.6.1.12 – 2026-12-30
+## Dev v0.6.1.14 – 2026-12-30
 
 ### Changed
 
-- Large folders, streaming file viewing, regex content search, WebAssembly syntax highlighting, plugin VFS listings and graphical text rendering run faster with fewer per-row lookups and allocations.
-- Word-wrapped file viewing, terminal output (including full-screen console programs), custom column drawing, folder copy/verification, ZIP entry lookup, and the SDL/TUI hosts run faster with lower idle CPU usage.
-- Graphical text drawing batches glyphs on a shared texture atlas; opening large folders builds and pre-sorts rows in the background; quick search and panel cursor restore scan without copying the row list; file and text search run faster with large-fetch directory scans and whole-buffer plain-text matching; SDL and plugin service calls wake on events without polling delays.
-- Opening Markdown files for editing (F4) is much faster with a linear-time Markdown highlighter and strict per-frame highlighting budgets; file color-coding, mask filtering, streaming text decoding and SFTP operations run faster with extension hash lookups, cached code pages and short-lived SFTP directory caching.
+- Version numbers now show all four parts, including the build number. Update checks treat v0.6.1 and v0.6.1.0 as the same release, below development build v0.6.1.13.
+
+### Added
+
+- The F3 viewer and F4 editor show a horizontal scrollbar when wrapping is off and a line is wider than the window.
+- Soft wrap in the F4 editor (Alt+Z) fits long lines to the window without changing the file. The setting is saved separately for each file.
+
+## Dev v0.6.1.13 – 2026-12-30
+
+### Changed
+
+- Faster opening and sorting of large folders, quick search, cursor restore, color-coding, mask filtering, custom column drawing, file and content search (plain text and regular expressions), folder copy and verification, ZIP archives, SFTP and plugin VFS listings.
+- Faster streaming viewing of large files (including word wrap), opening and editing Markdown files (F4) and WebAssembly syntax highlighting.
+- Faster graphical text rendering and built-in terminal output (including full-screen console programs), with lower idle CPU usage in the SDL and TUI versions.
 
 ## Dev v0.6.1.7 – 2026-12-29
 
@@ -32,9 +42,9 @@ This file describes what changes for the user from version to version: new featu
 
 ## Dev v0.6.1.5 – 2026-12-27
 
-### Changed
+### New
 
-- Brief view now offers Manual, Automatic and Auto with minimum under Options → Columns... Automatic uses a minimum of 10 characters. Existing automatic settings keep their configured minimum.
+- Brief view can fit columns automatically to the longest name in each panel. Options → Columns... offers three modes – Manual, Automatic (minimum of 10 characters) and Auto with minimum (uses the configured Brief width as the minimum).
 
 ### Fixed
 
@@ -42,11 +52,15 @@ This file describes what changes for the user from version to version: new featu
 
 ## Dev v0.6.1.4 – 2026-12-26
 
-### Added
+### New
 
 - The optional “Mouse wheel scrolls the list” setting under Interface → Panels scrolls the panel under the pointer by three rows without changing the current file or focus. When the whole list fits, the wheel moves the cursor by one item.
 
 ## Dev v0.6.1.3 – 2026-12-25
+
+### New
+
+- Background delete (×) and move (→) jobs dim pending files and folders and highlight the current marker. When icons are enabled, the marker sits between the icon and the name. The source panel refreshes in batches as items disappear.
 
 ### Changed
 
@@ -57,20 +71,15 @@ This file describes what changes for the user from version to version: new featu
 - Automatic sizing in Brief view reserves space for separators only between columns.
 - F5 adds files to the Temporary panel without asking to overwrite `tmp:///`.
 
-### Added
-
-- Background delete (×) and move (→) jobs dim pending files and folders and highlight the current marker. When icons are enabled, the marker sits between the icon and the name. The source panel refreshes in batches as items disappear.
-- Brief view can fit all columns to the longest name in each panel. The configured Brief width sets the minimum. Automatic width is available in Options → Columns...
-
 ## Dev v0.6.1.2 – 2026-12-24
+
+### New
+
+- The Rename dialog now lists recently entered names. On Windows, saving and loading the history trims leading spaces and trailing dots and spaces. Empty entries are skipped and only the most recent spelling of each name is kept. Clicking the arrow in the input field or pressing Ctrl+Down or Alt+Down opens the list.
 
 ### Fixed
 
 - When renaming files and folders on Windows, MTN2 trims leading spaces and removes trailing dots and spaces. Invalid name messages and the Esc hint follow the interface language.
-
-### Added
-
-- The Rename dialog now lists recently entered names. On Windows, saving and loading the history trims leading spaces and trailing dots and spaces. Empty entries are skipped and only the most recent spelling of each name is kept. Clicking the arrow in the input field or pressing Ctrl+Down or Alt+Down opens the list.
 
 ## Dev v0.6.1.1 – 2026-12-22
 
@@ -82,6 +91,9 @@ This file describes what changes for the user from version to version: new featu
 
 ### New
 
+- File search can cover both panels, several drives or folders, the PATH directories or the current results. Folder masks and a depth limit restrict traversal.
+- Inverse search finds files without matching text, regular expressions or Hex bytes. Unreadable files are skipped.
+- File search can be limited to the files and folders selected in the active panel.
 - Copy, move and delete dialogs show average speed, elapsed time and estimated time remaining. Labels and units stay aligned as the values change.
 - Speed units adjust automatically from B/s to GB/s. Moves without data transfer and deletions to the Recycle Bin show items per second.
 - Times use HH:MM:SS, with hours continuing past 24. The remaining time appears once enough data is available. The dialog hides the estimate during file counting, pauses and cancellation.
@@ -112,12 +124,6 @@ This file describes what changes for the user from version to version: new featu
 - Moving a folder within the same volume (F6) preserves creation and modification times for the folder and its subfolders.
 - Emoji and other Unicode characters outside the Basic Multilingual Plane display as a single glyph across two cells. The editor keeps these characters intact during navigation, selection and deletion, and the viewer keeps them together when wrapping lines.
 - With timestamp preservation enabled, folders and subfolders keep their creation and modification times when copied (F5) or moved between drives (F6).
-
-### Added
-
-- File search can cover both panels, several drives or folders, the PATH directories or the current results. Folder masks and a depth limit restrict traversal.
-- Inverse search finds files without matching text, regular expressions or Hex bytes. Unreadable files are skipped.
-- File search can be limited to the files and folders selected in the active panel.
 
 ## v0.6.0 – 2026-12-15
 
