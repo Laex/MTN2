@@ -221,8 +221,6 @@ begin
 end;
 
 function PlatformStatPath(const APath: string; var AEntry: TVfsEntry): Boolean;
-
-function PlatformFindFirstAny(const APattern: string; out ASR: TSearchRec): Integer;
 var
   St: _stat;
   P: UTF8String;

@@ -218,18 +218,39 @@ begin
   end;
 end;
 
+{$IFNDEF POSIX}
 threadvar
   GCdeclVfsBuf: TBytes;
+{$ENDIF}
 
 function AcquireCdeclBuf: TBytes;
 begin
+{$IFDEF POSIX}
+  SetLength(Result, cCdeclVfsBufferSize);
+{$ELSE}
   if Length(GCdeclVfsBuf) < cCdeclVfsBufferSize then
     SetLength(GCdeclVfsBuf, cCdeclVfsBufferSize);
   Result := GCdeclVfsBuf;
+{$ENDIF}
 end;
 
 procedure RunCdeclWorker(const AProc: TProc);
 begin
+{$IFDEF POSIX}
+  // On POSIX, native shared-library plugins attach pthread TSD destructors to
+  // any thread that calls into them. Running plugin callbacks on a long-lived
+  // thread pool leaves those destructors armed after dlclose, causing a crash
+  // when the pool tears down its workers at exit. A dedicated thread exits
+  // while the library is still loaded.
+  TThread.CreateAnonymousThread(
+    procedure
+    begin
+      try
+        AProc();
+      except
+      end;
+    end).Start;
+{$ELSE}
   TTask.Run(
     procedure
     begin
@@ -238,6 +259,7 @@ begin
       except
       end;
     end);
+{$ENDIF}
 end;
 
 constructor TCdeclVfsBackend.Create(const ACallbacks: TVfsCallbacksCdecl; AUserData: Pointer);

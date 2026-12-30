@@ -192,6 +192,21 @@ end;
 
 procedure RunWorker(const AProc: TProc);
 begin
+{$IFDEF POSIX}
+  // On POSIX, native shared-library plugins attach pthread TSD destructors to
+  // any thread that calls into them. A dedicated thread exits before dlclose
+  // unmaps the library instead of keeping a stale destructor on a pool worker.
+  TThread.CreateAnonymousThread(
+    procedure
+    begin
+      try
+        AProc();
+      except
+        // Every worker body converts its own failures into a VFS error; an
+        // exception that gets here must not take the process down.
+      end;
+    end).Start;
+{$ELSE}
   TTask.Run(
     procedure
     begin
@@ -202,6 +217,7 @@ begin
         // exception that gets here must not take the process down.
       end;
     end);
+{$ENDIF}
 end;
 
 constructor TCdeclVfsBackendV2.Create(const ACallbacks: TVfsCallbacksCdeclV2;
