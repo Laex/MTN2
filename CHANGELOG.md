@@ -6,6 +6,8 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.12 – 2026-12-30
+
 ### Changed
 
 - Large folders, streaming file viewing, regex content search, WebAssembly syntax highlighting, plugin VFS listings and graphical text rendering run faster with fewer per-row lookups and allocations.
