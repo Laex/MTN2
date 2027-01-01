@@ -383,21 +383,6 @@ end;
   DrawPanelList
   ========================================================================= }
 
-// ABg moved a little toward AFg: the tint of the alternate groups of a grouped
-// panel, light enough to keep the text readable on any theme.
-function GroupBandColor(ABg, AFg: TAlphaColor; cShare: Integer = 14): TAlphaColor;
-var
-  B, F, R: TAlphaColorRec;
-begin
-  B := TAlphaColorRec(ABg);
-  F := TAlphaColorRec(AFg);
-  R := B;
-  R.R := B.R + (Integer(F.R) - Integer(B.R)) * cShare div 100;
-  R.G := B.G + (Integer(F.G) - Integer(B.G)) * cShare div 100;
-  R.B := B.B + (Integer(F.B) - Integer(B.B)) * cShare div 100;
-  Result := R.Color;
-end;
-
 function TrailingDotMarkIndex(const ARow: TPanelRow; const ANamePart: string): Integer;
 var
   Trimmed: string;
@@ -476,13 +461,17 @@ var
   procedure ApplyRowDecoration;
   var
     Tint: TAlphaColor;
+    DimPercent: Integer;
   begin
     if Row.IsParent or Selected or not HasDecorations then
       Exit;
     if (Idx = ATab.CursorIndex) and (ASideActive or GShowPassiveCursor) then
       Exit;
-    if RowDecorationColorByKey(DecorKey, ColorCodingItemName(Row.Text), Tint) then
-      Fg := Tint;
+    if RowDecorationColorByKey(DecorKey, ColorCodingItemName(Row.Text), Tint, DimPercent) then
+      if Tint = cRowDim then
+        Fg := BlendRowColor(Fg, Bg, DimPercent)
+      else
+        Fg := Tint;
   end;
 
   procedure ResolveRowColors;
@@ -498,7 +487,7 @@ var
         ASideActive, Fg, Bg);
     if (Row.GroupKey and 1 = 1) and not Selected and
        not ((Idx = ATab.CursorIndex) and (ASideActive or GShowPassiveCursor)) then
-      Bg := GroupBandColor(Bg, Fg);
+      Bg := BlendRowColor(Bg, Fg, 14);
     ApplyColorCoding;
     ApplyRowDecoration;
     Mark := smNone;
@@ -507,7 +496,7 @@ var
     MarkWidth := Ord((Mark <> smNone) and (IconRes = 0) and (NameW > 1));
     if (Mark <> smNone) and not ((Idx = ATab.CursorIndex) and
        (ASideActive or GShowPassiveCursor)) then
-      Fg := GroupBandColor(Fg, Bg, 30);
+      Fg := BlendRowColor(Fg, Bg, 30);
   end;
 
   procedure PaintIconCells(ALeft: Integer);
@@ -554,6 +543,12 @@ var
       if (IconRes = 0) and (MarkWidth = 0) then Exit;
       Inc(AX, MarkWidth);
       Dec(AMaxCols, MarkWidth);
+    end
+    else if IconRes > 0 then
+    begin
+      IconCh := PanelRowLinkMark(Row);
+      if IconCh <> #0 then
+        DrawGridChar(ABuffer, AX - 1, AY, IconCh, Fg, Bg);
     end;
     PutGridText(ABuffer, AX, AY, ANamePart, Fg, Bg);
     DotIdx := TrailingDotMarkIndex(Row, ANamePart);

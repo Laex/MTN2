@@ -559,7 +559,7 @@ type
 
   /// <summary>Colors the names of the rows of a folder in the file panels: AFolderUri is
   /// the folder as the panel reports it, AJson maps a row name to a role ("ok", "warn",
-  /// "error", "info", "accent", "neutral") or "#RRGGBB". An empty object, '' or nil
+  /// "error", "info", "accent", "neutral", "dim", "dim:N" with N from 0 to 100) or "#RRGGBB". An empty object, '' or nil
   /// removes the colors of that folder. 0 = ok, -1 = bad arguments.</summary>
   THostSetRowDecorationsFn = function(APluginId, AFolderUri, AJson: PAnsiChar): Int64; cdecl;
 

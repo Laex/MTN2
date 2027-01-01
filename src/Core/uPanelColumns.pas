@@ -1076,12 +1076,12 @@ var
 begin
   // A file of a flat collection shows its folder after the name.
   if (ARow.DirText <> '') and (ANameW >= cNameMinW + cPathGap + cPathMinW) and
-     (not AKeepName or (TextDisplayWidth(PanelRowDisplayText(ARow)) <= ANameW - cPathGap - cPathMinW)) then
+     (not AKeepName or (TextDisplayWidth(PanelRowDisplayText(ARow, not GShowPanelIcons)) <= ANameW - cPathGap - cPathMinW)) then
   begin
     Plain := ARow;
     Plain.DirText := '';
     if AKeepName then
-      NameShare := Max(TextDisplayWidth(PanelRowDisplayText(Plain)), cNameMinW)
+      NameShare := Max(TextDisplayWidth(PanelRowDisplayText(Plain, not GShowPanelIcons)), cNameMinW)
     else
       NameShare := Min(Max(TextDisplayWidth(Plain.Text), cNameMinW), ANameW * 6 div 10);
     PathW := ANameW - NameShare - cPathGap;
@@ -1092,7 +1092,7 @@ begin
       PadRight(PathText, PathW));
   end;
   // ASCII only - Unicode arrows (->) break under Consolas/grid glyph path.
-  Result := PanelRowDisplayText(ARow);
+  Result := PanelRowDisplayText(ARow, not GShowPanelIcons);
   // StripExt uses ARow.Text; match against the drawn name only when the
   // extension is a real suffix of what is shown (no-extension trailing-dot
   // items leave ARow.Extension empty so the dot stays visible).

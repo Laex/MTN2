@@ -30,6 +30,7 @@ type
     [Test] [Category('WindowsOnly')] procedure TestDisabledPluginIsNotLoaded;
     [Test] [Category('WindowsOnly')] procedure TestPdfSettingsUseStandardDialog;
     [Test] [Category('WindowsOnly')] procedure TestPluginLoadsOnTheEventItNames;
+    [Test] [Category('WindowsOnly')] procedure IgnoreMarksRestoredPanelsWhenServicesBecomeReady;
     [Test] [Category('WindowsOnly')] procedure TestStartupWhenGatesTheStartupLoad;
     [Test] [Category('WindowsOnly')] procedure TestOverridePermissionCanBeChangedAtRuntime;
     [Test] procedure TestLoadOrderFollowsTheUsersList;
@@ -65,6 +66,7 @@ uses
   uPluginHostAbi,
   uVfsCdeclAdapter,
   uPluginServices,
+  uRowDecorations,
   uPluginServiceHost,
   uServiceRegistry,
   uPluginLoader;
@@ -220,6 +222,71 @@ begin
     except
       // A leftover folder only costs disk space.
     end;
+  end;
+end;
+
+procedure TTestPluginLoader.IgnoreMarksRestoredPanelsWhenServicesBecomeReady;
+var
+  Root, Catalog, Bin, Dest, Left, Right, LeftUri, RightUri: string;
+  Services: TPluginHostServices;
+  Started: UInt64;
+  Color: TAlphaColor;
+begin
+  Bin := ExtractFilePath(ParamStr(0));
+  Root := TPath.Combine(TPath.GetTempPath, TPath.GetRandomFileName);
+  Catalog := TPath.Combine(Root, 'plugins');
+  Dest := TPath.Combine(Catalog, 'mtn.ignore');
+  Left := TPath.Combine(Root, 'left');
+  Right := TPath.Combine(Root, 'right');
+  LeftUri := PathToFileUri(Left);
+  RightUri := PathToFileUri(Right);
+  PluginLoader.UnloadAll;
+  SetPluginHostServices(Default(TPluginHostServices));
+  try
+    ForceDirectories(Dest);
+    ForceDirectories(Left);
+    ForceDirectories(Right);
+    TFile.Copy(TPath.Combine(Bin, 'IgnorePlugin.dll'), TPath.Combine(Dest, 'IgnorePlugin.dll'));
+    TFile.Copy(TPath.Combine(Bin, NativePath('../../plugins/mtn.ignore/plugin.json')),
+      TPath.Combine(Dest, 'plugin.json'));
+    TFile.WriteAllText(TPath.Combine(Left, '.ignore'), '*.tmp');
+    TFile.WriteAllText(TPath.Combine(Left, 'test.tmp'), '');
+    TFile.WriteAllText(TPath.Combine(Right, '.ignore'), '*.log');
+    TFile.WriteAllText(TPath.Combine(Right, 'test.log'), '');
+    PluginLoader.CatalogPlugins(Catalog);
+    Assert.IsTrue(PluginLoader.IsPluginLoaded('mtn.ignore'));
+    PluginPublishEvent('panel.dir', '{"side":"left","uri":"' + LeftUri + '"}');
+    Started := TThread.GetTickCount64;
+    repeat
+      CheckSynchronize(20);
+      if RowDecorationColor(LeftUri, 'test.tmp', Color) then
+        Break;
+    until TThread.GetTickCount64 - Started > 5000;
+    Assert.IsTrue(RowDecorationColor(LeftUri, 'test.tmp', Color), 'early panel.dir');
+    Assert.IsFalse(RowDecorationColor(RightUri, 'test.log', Color));
+    Services := Default(TPluginHostServices);
+    Services.PanelInfo := function: string
+      begin
+        Result := '{"left":{"uri":"' + LeftUri + '"},"right":{"uri":"' + RightUri + '"}}';
+      end;
+    SetPluginHostServices(Services);
+    Started := TThread.GetTickCount64;
+    repeat
+      CheckSynchronize(20);
+      if RowDecorationColor(RightUri, 'test.log', Color) then
+        Break;
+    until TThread.GetTickCount64 - Started > 5000;
+    Assert.IsTrue(RowDecorationColor(LeftUri, 'test.tmp', Color), 'restored left panel');
+    Assert.AreEqual<Cardinal>(cRowDim, Color);
+    Assert.IsTrue(RowDecorationColor(RightUri, 'test.log', Color), 'restored right panel');
+    Assert.AreEqual<Cardinal>(cRowDim, Color);
+  finally
+    SetPluginHostServices(Default(TPluginHostServices));
+    PluginLoader.UnloadAll;
+    CommandRegistry.ForgetDeclared('mtn.ignore');
+    MenuRegistry.ForgetDeclared('mtn.ignore');
+    if TDirectory.Exists(Root) then
+      TDirectory.Delete(Root, True);
   end;
 end;
 

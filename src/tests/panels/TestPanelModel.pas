@@ -27,6 +27,7 @@ type
     [Test] procedure TestSortByLocalFolderPluginColumn;
     [Test] procedure BriefWidthTracksFilteredNamesPerPanel;
     [Test] procedure BriefColumnsShareInternalDividers;
+    [Test] procedure DimBlendsPlainNamesAndKeepsCursorAndSelectionColors;
     [Test] procedure JobMarksKeepIconAndNameInPlace;
     [Test] procedure TestNeedleFilterKeepsMatchingNames;
     [Test] procedure TestFilterMaskDropsOnSchemeChange;
@@ -39,7 +40,7 @@ implementation
 uses
   System.SysUtils, System.Classes,
   uTerminalTypes, uThemeTypes, uDualPanelDrawUtils, uDualPanelJobRules,
-  uTextEncoding,
+  uTextEncoding, uRowDecorations,
   uVfsTypes,
   uPluginColumns,
   uDualPanelTypes,
@@ -172,6 +173,7 @@ end;
 type
   { Lists one sub-folder, so a reload returns the folder without a size. }
   TOneFolderVfs = class(TImmediateEmptyVfs)
+    IsLink: Boolean;
     procedure ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
       AOnDone: TVfsListCallback); override;
   end;
@@ -189,6 +191,7 @@ begin
   SetLength(Items, 1);
   Items[0] := Default(TVfsEntry);
   Items[0].Name := 'sub';
+  Items[0].IsLink := IsLink;
   Items[0].IsDirectory := True;
   Items[0].Size := -1;
   TThread.CreateAnonymousThread(
@@ -205,6 +208,7 @@ end;
 type
   { Lists three files with no plugin values of their own. }
   TThreeFilesVfs = class(TImmediateEmptyVfs)
+    IsLink: Boolean;
     LastName: string;
     procedure ListDirectoryAsync(const AURI: string; ACancel: IJobCancelToken;
       AOnDone: TVfsListCallback); override;
@@ -230,6 +234,7 @@ begin
     else
       Items[I].Name := Chr(Ord('a') + I) + '.jpg';
     Items[I].Size := 10;
+    Items[I].IsLink := IsLink;
   end;
   TThread.CreateAnonymousThread(
     procedure
@@ -630,6 +635,66 @@ begin
   Result := Mark;
 end;
 
+procedure TTestPanelModel.DimBlendsPlainNamesAndKeepsCursorAndSelectionColors;
+var
+  Model: IPanelModel;
+  Tab: TTab;
+  Grid: TTerminalGrid;
+  Plain, Background, Current, Selected, Dimmed: Cardinal;
+  Shift, F, B: Integer;
+  SavedIcons: Boolean;
+
+  function Paint(ACurrent, ASelected: Boolean): Cardinal;
+  begin
+    Tab.CursorIndex := Tab.ScrollOffset + Ord(not ACurrent);
+    Tab.SelectedURIs := nil;
+    if ASelected then
+      Tab.SelectedURIs := [Model.GetRow(Tab.ScrollOffset).URI];
+    DrawPanelList(Grid, TRectI.Make(0, 0, 119, 3), Tab, True, pcmFull,
+      Default(TCustomColumnsConfig), Model, nil);
+    Assert.AreEqual(Ord('a'), Ord(Grid[0][0].CharValue));
+    Result := Grid[0][0].FgColor;
+  end;
+
+begin
+  Model := TFilePanelModel.Create(TThreeFilesVfs.Create);
+  Model.Open('file:///C:/docs');
+  Assert.IsTrue(WaitUntil(function: Boolean begin Result := not Model.IsLoading; end, 5000));
+  Tab := Default(TTab);
+  Tab.CurrentURI := Model.GetURI;
+  Tab.ScrollOffset := Ord(Model.GetRow(0).IsParent);
+  AllocTerminalGrid(Grid, 120, 4);
+  SavedIcons := GShowPanelIcons;
+  try
+    GShowPanelIcons := False;
+    Current := Paint(True, False);
+    Selected := Paint(False, True);
+    Plain := Paint(False, False);
+    Background := Grid[0][0].BgColor;
+    RowDecorationsSet('test.dim', Tab.CurrentURI, '{"a.jpg":"dim"}');
+    Dimmed := Paint(False, False);
+    Assert.IsTrue(Dimmed <> Plain);
+    Assert.AreEqual<Cardinal>(Background, Grid[0][0].BgColor);
+    for Shift in [0, 8, 16] do
+    begin
+      F := (Plain shr Shift) and 255;
+      B := (Background shr Shift) and 255;
+      Assert.AreEqual<Integer>(F + (B - F) * 40 div 100, (Dimmed shr Shift) and 255);
+    end;
+    Assert.AreEqual<Cardinal>(Current, Paint(True, False));
+    Assert.AreEqual<Cardinal>(Selected, Paint(False, True));
+    RowDecorationsSet('test.dim', Tab.CurrentURI, '{"a.jpg":"dim:0"}');
+    Assert.AreEqual<Cardinal>(Plain, Paint(False, False));
+    RowDecorationsSet('test.dim', Tab.CurrentURI, '{"a.jpg":"dim:100"}');
+    Assert.AreEqual<Cardinal>(Background, Paint(False, False));
+    Assert.AreEqual<Cardinal>(Current, Paint(True, False));
+    Assert.AreEqual<Cardinal>(Selected, Paint(False, True));
+  finally
+    RowDecorationsClearPlugin('test.dim');
+    GShowPanelIcons := SavedIcons;
+  end;
+end;
+
 procedure TTestPanelModel.JobMarksKeepIconAndNameInPlace;
 var
   Model: IPanelModel;
@@ -637,7 +702,9 @@ var
   Grid: TTerminalGrid;
   Tab: TTab;
   Row: TPanelRow;
-  SavedIcons: Boolean;
+  SavedIcons, SavedLinks: Boolean;
+  Files: TThreeFilesVfs;
+  Folder: TOneFolderVfs;
   NameX: Integer;
 
   procedure Paint(Mode: TPanelColumnMode; AMark: TSourceMark; AGlyph: Char);
@@ -651,7 +718,7 @@ var
     Assert.AreEqual(Ord(Row.Text[1]), Ord(Grid[0][NameX].CharValue));
   end;
 
-  procedure CheckRows(const AVfs: IVirtualFileSystem);
+  procedure CheckRows(const AVfs: IVirtualFileSystem; AIdle: Char);
   var
     Mode: TPanelColumnMode;
   begin
@@ -666,24 +733,45 @@ var
     NameX := PanelIconReserve;
     for Mode in [pcmBrief, pcmFull] do
     begin
-      Paint(Mode, smNone, ' ');
+      Paint(Mode, smNone, AIdle);
       Paint(Mode, smDeletePending, #$00D7);
       Paint(Mode, smDeleteCurrent, #$00D7);
-      Paint(Mode, smNone, ' ');
+      Paint(Mode, smNone, AIdle);
       Paint(Mode, smMovePending, #$2192);
       Paint(Mode, smMoveCurrent, #$2192);
-      Paint(Mode, smNone, ' ');
+      Paint(Mode, smNone, AIdle);
+      if Row.IsLink then
+      begin
+        GMarkLinks := False;
+        Paint(Mode, smNone, ' ');
+        GMarkLinks := True;
+        GShowPanelIcons := False;
+        DrawPanelList(Grid, TRectI.Make(0, 0, 119, 3), Tab, True, Mode,
+          Default(TCustomColumnsConfig), Model, nil, Probe.Lookup);
+        Assert.AreEqual(Ord(AIdle), Ord(Grid[0][0].CharValue));
+        Assert.AreEqual(Ord(Row.Text[1]), Ord(Grid[0][1].CharValue));
+        GShowPanelIcons := True;
+      end;
     end;
   end;
 
 begin
   AllocTerminalGrid(Grid, 120, 4);
   SavedIcons := GShowPanelIcons;
+  SavedLinks := GMarkLinks;
   Probe := TRowMarkProbe.Create;
   try
-    CheckRows(TThreeFilesVfs.Create);
-    CheckRows(TOneFolderVfs.Create);
+    GMarkLinks := True;
+    CheckRows(TThreeFilesVfs.Create, ' ');
+    CheckRows(TOneFolderVfs.Create, ' ');
+    Files := TThreeFilesVfs.Create;
+    Files.IsLink := True;
+    CheckRows(Files, '@');
+    Folder := TOneFolderVfs.Create;
+    Folder.IsLink := True;
+    CheckRows(Folder, '~');
   finally
+    GMarkLinks := SavedLinks;
     Probe.Free;
     GShowPanelIcons := SavedIcons;
   end;

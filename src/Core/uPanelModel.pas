@@ -767,14 +767,14 @@ var
   I: Integer;
 begin
   if (FNameWidth < 0) or (FWidthDirSlash <> GDirSlash) or
-     (FWidthMarkLinks <> GMarkLinks) then
+     (FWidthMarkLinks <> (GMarkLinks and not GShowPanelIcons)) then
   begin
     FWidthDirSlash := GDirSlash;
-    FWidthMarkLinks := GMarkLinks;
+    FWidthMarkLinks := GMarkLinks and not GShowPanelIcons;
     FNameWidth := 0;
     for I := 0 to High(FRows) do
       if not FRows[I].IsParent then
-        FNameWidth := Max(FNameWidth, TextDisplayWidth(PanelRowDisplayText(FRows[I])));
+        FNameWidth := Max(FNameWidth, TextDisplayWidth(PanelRowDisplayText(FRows[I], FWidthMarkLinks)));
   end;
   Result := FNameWidth;
 end;

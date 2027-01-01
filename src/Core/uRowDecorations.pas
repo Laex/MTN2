@@ -10,8 +10,11 @@ interface
 uses
   System.UITypes;
 
+const
+  cRowDim: TAlphaColor = 0;
+
 /// <summary>Replaces the colors a plugin set for AFolderUri. AJson maps a row name
-/// to a role ("ok", "warn", "error", "info", "accent", "neutral") or to "#RRGGBB";
+/// to a role ("ok", "warn", "error", "info", "accent", "neutral", "dim", "dim:N") or to "#RRGGBB";
 /// an empty object or '' forgets the folder. Returns False for bad arguments.</summary>
 function RowDecorationsSet(const APluginId, AFolderUri, AJson: string): Boolean;
 
@@ -25,7 +28,8 @@ function RowDecorationColor(const AFolderUri, AName: string; out AColor: TAlphaC
 /// <summary>Precomputed folder key for RowDecorationColorByKey (avoids
 /// re-normalizing AFolderUri for every visible row).</summary>
 function RowDecorationFolderKey(const AFolderUri: string): string;
-function RowDecorationColorByKey(const AFolderKey, AName: string; out AColor: TAlphaColor): Boolean;
+function RowDecorationColorByKey(const AFolderKey, AName: string; out AColor: TAlphaColor;
+  out ADimPercent: Integer): Boolean;
 
 /// <summary>True when any folder has colors (a cheap check before per-row lookups).</summary>
 function RowDecorationsAny: Boolean;
@@ -36,10 +40,15 @@ uses
   System.SysUtils, System.JSON, System.Generics.Collections;
 
 type
+  TRowMark = record
+    Color: TAlphaColor;
+    DimPercent: Integer;
+  end;
+
   TFolderMarks = class
     PluginId: string;
     Key: string;
-    Names: TDictionary<string, TAlphaColor>;
+    Names: TDictionary<string, TRowMark>;
     constructor Create;
     destructor Destroy; override;
   end;
@@ -54,7 +63,7 @@ var
 constructor TFolderMarks.Create;
 begin
   inherited Create;
-  Names := TDictionary<string, TAlphaColor>.Create;
+  Names := TDictionary<string, TRowMark>.Create;
 end;
 
 destructor TFolderMarks.Destroy;
@@ -70,12 +79,23 @@ begin
     SetLength(Result, Length(Result) - 1);
 end;
 
-function RoleColor(const AValue: string; out AColor: TAlphaColor): Boolean;
+function RoleColor(const AValue: string; out AColor: TAlphaColor;
+  out ADimPercent: Integer): Boolean;
 var
   V: Integer;
 begin
   Result := True;
-  if SameText(AValue, 'ok') then
+  ADimPercent := 40;
+  // Explicit colors are opaque. Zero requests a blend with the row background.
+  if SameText(AValue, 'dim') then
+    AColor := cRowDim
+  else if AValue.StartsWith('dim:', True) then
+  begin
+    AColor := cRowDim;
+    Result := TryStrToInt(Copy(AValue, 5, MaxInt), ADimPercent) and
+      (ADimPercent >= 0) and (ADimPercent <= 100);
+  end
+  else if SameText(AValue, 'ok') then
     AColor := $FF43A047
   else if SameText(AValue, 'warn') then
     AColor := $FFE0A000
@@ -111,7 +131,7 @@ var
   Root: TJSONValue;
   Marks: TFolderMarks;
   Pair: TJSONPair;
-  Color: TAlphaColor;
+  Mark: TRowMark;
   Key: string;
   I: Integer;
 begin
@@ -138,8 +158,8 @@ begin
       begin
         if Marks.Names.Count >= cMaxNames then
           Break;
-        if (Pair.JsonValue is TJSONString) and RoleColor(Pair.JsonValue.Value, Color) then
-          Marks.Names.AddOrSetValue(LowerCase(Pair.JsonString.Value), Color);
+        if (Pair.JsonValue is TJSONString) and RoleColor(Pair.JsonValue.Value, Mark.Color, Mark.DimPercent) then
+          Marks.Names.AddOrSetValue(LowerCase(Pair.JsonString.Value), Mark);
       end;
     except
       Marks.Free;
@@ -174,24 +194,37 @@ begin
   Result := FolderKey(AFolderUri);
 end;
 
-function RowDecorationColorByKey(const AFolderKey, AName: string; out AColor: TAlphaColor): Boolean;
+function RowDecorationColorByKey(const AFolderKey, AName: string; out AColor: TAlphaColor;
+  out ADimPercent: Integer): Boolean;
 var
   Name: string;
+  Mark: TRowMark;
   I: Integer;
 begin
   AColor := 0;
+  ADimPercent := 0;
   Result := False;
   if (GFolders.Count = 0) or (AName = '') or (AFolderKey = '') then
     Exit;
   Name := LowerCase(AName);
   for I := GFolders.Count - 1 downto 0 do
-    if (GFolders[I].Key = AFolderKey) and GFolders[I].Names.TryGetValue(Name, AColor) then
-      Exit(True);
+    if (GFolders[I].Key = AFolderKey) and GFolders[I].Names.TryGetValue(Name, Mark) then
+    begin
+      if Result and (Mark.Color = cRowDim) then
+        Continue;
+      Result := True;
+      AColor := Mark.Color;
+      ADimPercent := Mark.DimPercent;
+      if AColor <> cRowDim then
+        Exit;
+    end;
 end;
 
 function RowDecorationColor(const AFolderUri, AName: string; out AColor: TAlphaColor): Boolean;
+var
+  DimPercent: Integer;
 begin
-  Result := RowDecorationColorByKey(FolderKey(AFolderUri), AName, AColor);
+  Result := RowDecorationColorByKey(FolderKey(AFolderUri), AName, AColor, DimPercent);
 end;
 
 initialization

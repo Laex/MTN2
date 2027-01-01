@@ -244,6 +244,9 @@ begin
   C := MakeColorSample(JsonStr(AObj, 'id'), JsonStr(AObj, 'text'),
     JsonStr(AObj, 'fgFrom'), JsonStr(AObj, 'bgFrom'),
     ColorSamplePanelStateFromStr(JsonStr(AObj, 'panelState')));
+  C.SampleDirectory := JsonBool(AObj, 'directory', False);
+  C.DimSourceId := JsonStr(AObj, 'dimFrom');
+  C.DimCheckId := JsonStr(AObj, 'dimWhen');
   C.StyleSourceId := JsonStr(AObj, 'styleFrom');
   C.BaseStyle := JsonStr(AObj, 'baseStyle');
   C.FgFallbackId := JsonStr(AObj, 'fgFallback');

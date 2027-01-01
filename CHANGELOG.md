@@ -6,6 +6,20 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.16 – 2027-01-01
+
+### Changed
+
+- With panel icons enabled, link markers (`~` for folders, `@` for files) appear between the icon and the name, keeping names aligned. Delete and move markers take priority.
+
+### Fixed
+
+- Ignored files and folders are dimmed in both restored panels at startup without having to change folders first.
+
+### Added
+
+- The `mtn.ignore` plugin dims ignored files and folders in both panels. By default it looks for `.*ignore;exclude.rcj` in the current folder and its parents. Dimming is adjustable from 0% to 100% and defaults to 40%. A live preview compares original and dimmed file and folder names. The “Why is this file ignored?” command shows the matching pattern and opens the rule file at the corresponding line.
+
 ## Dev v0.6.1.14 – 2026-12-30
 
 ### Changed

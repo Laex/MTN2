@@ -345,10 +345,9 @@ function EllipsizeKeepingExt(const AText: string; AMaxLen: Integer): string;
 function EllipsizeKeepingFileName(const AText: string; AMaxLen: Integer): string;
 function PanelRowMaskName(const ARow: TPanelRow): string;
 function PanelRowIsDirectory(const ARow: TPanelRow): Boolean;
-/// <summary>The name a panel row is drawn with: a directory loses its trailing
-/// slash when uDisplaySettings.GDirSlash is off, and a link gets a marker in
-/// front of the name when uDisplaySettings.GMarkLinks is on.</summary>
-function PanelRowDisplayText(const ARow: TPanelRow): string;
+function PanelRowLinkMark(const ARow: TPanelRow): Char;
+/// <summary>Omit the prefix when the icon gap holds the link marker.</summary>
+function PanelRowDisplayText(const ARow: TPanelRow; AInlineMark: Boolean = True): string;
 function TabHasSelectedDirectories(const ATab: TTab;
   const ARows: TPanelRows): Boolean;
 function CollectSelectedDirectoryUris(const ATab: TTab;
@@ -1689,22 +1688,30 @@ begin
   Result := '...' + TailDisplay(Dir, Room - 3) + FileName;
 end;
 
-function LinkMarkChar(AIsDirectory: Boolean): string;
+function PanelRowLinkMark(const ARow: TPanelRow): Char;
 begin
-  if AIsDirectory then
+  if not GMarkLinks or not ARow.IsLink or ARow.IsParent then
+    Exit(#0);
+  if ARow.IsDirectory then
     Result := '~'
   else
     Result := '@';
 end;
 
-function PanelRowDisplayText(const ARow: TPanelRow): string;
+function PanelRowDisplayText(const ARow: TPanelRow; AInlineMark: Boolean): string;
+var
+  Marker: Char;
 begin
   Result := ARow.Text;
   if (not GDirSlash) and ARow.IsDirectory and not ARow.IsParent and
      (Result <> '') and (Result[Length(Result)] = '/') then
     SetLength(Result, Length(Result) - 1);
-  if GMarkLinks and ARow.IsLink and not ARow.IsParent then
-    Result := LinkMarkChar(ARow.IsDirectory) + Result;
+  if AInlineMark then
+  begin
+    Marker := PanelRowLinkMark(ARow);
+    if Marker <> #0 then
+      Result := Marker + Result;
+  end;
 end;
 
 function PanelRowIsDirectory(const ARow: TPanelRow): Boolean;

@@ -2345,7 +2345,7 @@ begin
   AFg := TAlphaColor($FF000000);
   ABg := TAlphaColor($FFC0C0C0); // not white: would blend into this Host's own (white) dialog body, hiding the swatch's extent
   if (C.PanelState <> cspsNone) and Assigned(FTheme) then
-    FTheme.ResolveFileRowColors(False, False, False, '',
+    FTheme.ResolveFileRowColors(C.SampleDirectory, False, False, '',
       C.PanelState = cspsSelected, C.PanelState = cspsCurrent, True,
       AFg, ABg);
   SrcIdx := FindInputIndexById(C.FgSourceId);
@@ -2362,6 +2362,9 @@ begin
     if SrcIdx >= 0 then
       HexToColor(FDecl.Controls[SrcIdx].Edit.Text, ABg);
   end;
+  if (C.DimSourceId <> '') and ((C.DimCheckId = '') or GetCheckbox(C.DimCheckId)) then
+    AFg := BlendRowColor(AFg, ABg,
+      EnsureRange(StrToIntDef(Trim(GetInputValue(C.DimSourceId)), 40), 0, 100));
   // The attributes come from a drop-down's selected item (its id), or BaseStyle
   // while that item has none of its own.
   StyleText := C.BaseStyle;

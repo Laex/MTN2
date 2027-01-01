@@ -13,6 +13,7 @@ type
     [Test] procedure TestListFlagsSurviveARoundTrip;
     [Test] procedure TestAutoLayoutOptionSurvivesARoundTrip;
     [Test] procedure TestColorSampleParsing;
+    [Test] procedure PanelSamplesFollowLiveDimmingAndCheckboxes;
     [Test] procedure TestDirSyncRadios;
     [Test] procedure TestFileDiffDialog;
     [Test] procedure TestArchivePasswordParsing;
@@ -32,7 +33,64 @@ uses
   System.SysUtils, System.Classes, System.IOUtils, System.JSON,
   uDialogTypes,
   uDialogJson,
-  uDialogLocaleLayout;
+  uDialogLocaleLayout, System.UITypes, uTerminalTypes, uDialogHost,
+  uThemeTypes, uThemeRegistry, uThemeDrawing;
+
+procedure TTestDialogJson.PanelSamplesFollowLiveDimmingAndCheckboxes;
+const
+  Json = '{"type":"dialog","width":46,"height":10,"children":[' +
+    '{"type":"input","id":"amount","value":"40","col":1,"row":1,"width":5},' +
+    '{"type":"checkbox","id":"files","checked":true,"col":1,"row":2,"width":12},' +
+    '{"type":"checkbox","id":"folders","checked":true,"col":1,"row":3,"width":12},' +
+    '{"type":"colorsample","id":"file","text":"report.log","panelState":"normal",' +
+    '"dimFrom":"amount","dimWhen":"files","col":1,"row":5,"width":16},' +
+    '{"type":"colorsample","id":"dir","text":"Archive/","panelState":"normal",' +
+    '"directory":true,"dimFrom":"amount","dimWhen":"folders","col":20,"row":5,"width":16}]}';
+var
+  Decl, Back: TDialogDeclaration;
+  Theme: IThemeRenderer;
+  Host: TDialogHost;
+  Grid: TTerminalGrid;
+
+  procedure CheckSample(Index, Percent: Integer; IsDir: Boolean);
+  var
+    R: TRectI;
+    Fg, Bg: TAlphaColor;
+  begin
+    R := Host.ControlBoundsAt(Index);
+    Theme.ResolveFileRowColors(IsDir, False, False, '', False, False, True, Fg, Bg);
+    Assert.AreEqual(Ord(Back.Controls[Index].Text[1]), Ord(Grid[R.Top][R.Left].CharValue));
+    Assert.AreEqual<Cardinal>(Bg, Grid[R.Top][R.Left].BgColor);
+    Assert.AreEqual<Cardinal>(BlendRowColor(Fg, Bg, Percent), Grid[R.Top][R.Left].FgColor);
+  end;
+
+begin
+  Assert.IsTrue(TryParseDialogJson(Json, Decl));
+  Assert.IsTrue(TryParseDialogJson(DeclarationToJson(Decl), Back));
+  Assert.IsTrue(Back.Controls[4].SampleDirectory);
+  Theme := CreateThemeByName('NDN');
+  Host := TDialogHost.Create(Theme);
+  try
+    Host.Open(Back, nil);
+    AllocTerminalGrid(Grid, 80, 25);
+    Host.Draw(Grid, 80, 25);
+    CheckSample(3, 40, False);
+    CheckSample(4, 40, True);
+    Host.SetInputValue('amount', '75');
+    Host.SetCheckbox('files', False);
+    Host.Draw(Grid, 80, 25);
+    CheckSample(3, 0, False);
+    CheckSample(4, 75, True);
+    Host.SetCheckbox('files', True);
+    Host.SetCheckbox('folders', False);
+    Host.SetInputValue('amount', '100');
+    Host.Draw(Grid, 80, 25);
+    CheckSample(3, 100, False);
+    CheckSample(4, 0, True);
+  finally
+    Host.Free;
+  end;
+end;
 
 procedure TestValidateAllDialogs;
 var

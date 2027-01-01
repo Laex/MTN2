@@ -123,6 +123,17 @@ begin
         begin
           One := Format('{"type":"colorsample","id":"%s","text":"%s"',
             [EscapeJson(C.Id), EscapeJson(C.Text)]);
+          case C.PanelState of
+            cspsNormal: One := One + ',"panelState":"normal"';
+            cspsSelected: One := One + ',"panelState":"selected"';
+            cspsCurrent: One := One + ',"panelState":"current"';
+          end;
+          if C.SampleDirectory then
+            One := One + ',"directory":true';
+          if C.DimSourceId <> '' then
+            One := One + Format(',"dimFrom":"%s"', [EscapeJson(C.DimSourceId)]);
+          if C.DimCheckId <> '' then
+            One := One + Format(',"dimWhen":"%s"', [EscapeJson(C.DimCheckId)]);
           if C.FgSourceId <> '' then
             One := One + Format(',"fgFrom":"%s"', [EscapeJson(C.FgSourceId)]);
           if C.BgSourceId <> '' then

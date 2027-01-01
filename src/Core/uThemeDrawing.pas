@@ -100,6 +100,8 @@ function BlendTowardBlack(AColor: TAlphaColor; ACover: Byte): TAlphaColor;
 /// <summary>Mixes AColor 22% into ABase: a pale tint that keeps text drawn on
 /// top readable (the used-space bars of the drive list and the panel footer).</summary>
 function PaleTint(AColor, ABase: TAlphaColor): TAlphaColor;
+/// <summary>Moves each channel toward ATint, preserving the base alpha.</summary>
+function BlendRowColor(ABase, ATint: TAlphaColor; APercent: Integer): TAlphaColor;
 /// <summary>Mixes AColor into ABase, APercent (0..100) of it.</summary>
 function MixTint(AColor, ABase: TAlphaColor; APercent: Integer): TAlphaColor;
 /// <summary>Pick a glyph foreground that stays readable on ABg. Uses
@@ -252,6 +254,19 @@ begin
   Dst.R := Byte((Integer(Src.R) * Keep) div 255);
   Dst.G := Byte((Integer(Src.G) * Keep) div 255);
   Dst.B := Byte((Integer(Src.B) * Keep) div 255);
+end;
+
+function BlendRowColor(ABase, ATint: TAlphaColor; APercent: Integer): TAlphaColor;
+var
+  B, F, R: TAlphaColorRec;
+begin
+  B := TAlphaColorRec(ABase);
+  F := TAlphaColorRec(ATint);
+  R := B;
+  R.R := B.R + (Integer(F.R) - Integer(B.R)) * APercent div 100;
+  R.G := B.G + (Integer(F.G) - Integer(B.G)) * APercent div 100;
+  R.B := B.B + (Integer(F.B) - Integer(B.B)) * APercent div 100;
+  Result := R.Color;
 end;
 
 function MixTint(AColor, ABase: TAlphaColor; APercent: Integer): TAlphaColor;

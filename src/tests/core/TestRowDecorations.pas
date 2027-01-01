@@ -16,6 +16,7 @@ type
     [Test] procedure FolderMatchIgnoresCaseAndTrailingSlash;
     [Test] procedure NewMarksReplaceTheFoldersOldOnes;
     [Test] procedure EmptyMarksForgetTheFolder;
+    [Test] procedure DimYieldsToExplicitColorsInEitherOrder;
     [Test] procedure UnknownColorsAreSkipped;
     [Test] procedure ClearPluginForgetsOnlyItsFolders;
   end;
@@ -77,6 +78,21 @@ begin
   RowDecorationsSet('p1', cFolder, '{"a.txt":"warn"}');
   RowDecorationsSet('p1', cFolder, '');
   Assert.IsFalse(RowDecorationsAny, 'an empty text forgets the folder too');
+end;
+
+procedure TTestRowDecorations.DimYieldsToExplicitColorsInEitherOrder;
+var
+  C: TAlphaColor;
+begin
+  RowDecorationsSet('p1', cFolder, '{"log":"dim"}');
+  Assert.IsTrue(RowDecorationColor(cFolder, 'log', C));
+  Assert.AreEqual<Cardinal>(0, C);
+  RowDecorationsSet('p2', cFolder, '{"log":"#112233"}');
+  Assert.IsTrue(RowDecorationColor(cFolder, 'log', C));
+  Assert.AreEqual<Cardinal>($FF112233, C);
+  RowDecorationsSet('p1', cFolder, '{"log":"dim"}');
+  Assert.IsTrue(RowDecorationColor(cFolder, 'log', C));
+  Assert.AreEqual<Cardinal>($FF112233, C);
 end;
 
 procedure TTestRowDecorations.UnknownColorsAreSkipped;

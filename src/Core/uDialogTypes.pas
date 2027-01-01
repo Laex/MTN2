@@ -74,6 +74,8 @@ type
     BgSourceId: string;
     /// <summary>dckColorSample only - see TColorSamplePanelState.</summary>
     PanelState: TColorSamplePanelState;
+    SampleDirectory: Boolean;
+    DimSourceId, DimCheckId: string;
     /// <summary>dckColorSample only: id of a dckDropDown whose selected item's
     /// ItemId ("bold+italic", "none") gives the text attributes the sample is
     /// drawn with; an empty ItemId shows BaseStyle.</summary>

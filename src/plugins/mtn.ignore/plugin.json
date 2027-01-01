@@ -1,0 +1,21 @@
+{
+  "id": "mtn.ignore",
+  "name": "Ignored files",
+  "version": "0.1.0",
+  "abi": 6,
+  "declarative": true,
+  "startup": true,
+  "activateOn": [{"event": "panel.dir"}],
+  "commands": [
+    {"id": "ignore.why", "label": {"en": "Why is this file ignored?", "ru": "Почему файл игнорируется?"}}
+  ],
+  "menuItems": [
+    {"id": "ignore.why", "priority": 78, "caption": {"en": "Why is this file ignored?", "ru": "Почему файл игнорируется?"}}
+  ],
+  "description": {
+    "en": "Dims ignored files and folders in both local panels. Settings select rule files and parent folder lookup.",
+    "ru": "Приглушает цвет игнорируемых файлов и каталогов на обеих локальных панелях. В настройках выбираются файлы правил и поиск в родительских папках."
+  },
+  "author": "MTN2",
+  "help": "help.md"
+}

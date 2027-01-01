@@ -37,6 +37,23 @@ type
     procedure EnterDir(const ARel, ADir: string);
   end;
 
+  /// <summary>One rule file, with its slash-separated prefix relative to the root.</summary>
+  TIgnoreSource = record
+    Folder, Base, Text, FileName: string;
+    Robocopy: Boolean;
+  end;
+
+  TIgnoreMatch = record
+    FileName, Mask: string;
+    Line: Integer;
+  end;
+
+  IIgnoreFilter = interface(ISyncFilter)
+    ['{7B85D032-637D-452C-A20B-D45083B9FABA}']
+    function Explain(const ARel: string; AIsDir: Boolean; out AMatch: TIgnoreMatch): Boolean;
+  end;
+
+function IgnoreFilterFromSources(const ASources: TArray<TIgnoreSource>): IIgnoreFilter;
 function DefaultSyncFilterOptions: TSyncFilterOptions;
 function SyncFilterOptionsActive(const AOptions: TSyncFilterOptions): Boolean;
 /// <summary>The filter for the options; ARoots are the compared folders (their
@@ -62,6 +79,7 @@ type
     Base: string;
     Pattern: string;
     Negate, DirOnly, FileOnly, Anchored: Boolean;
+    Source: TIgnoreMatch;
   end;
 
 function DefaultSyncFilterOptions: TSyncFilterOptions;
@@ -285,7 +303,11 @@ begin
     Lines.Text := AText;
     for I := 0 to Lines.Count - 1 do
       if ParseIgnoreLine(Lines[I], ABase, Rule) then
+      begin
+        Rule.Source.Line := I + 1;
+        Rule.Source.Mask := TrimRight(Lines[I]);
         AddRule(ARules, Rule);
+      end;
   finally
     Lines.Free;
   end;
@@ -325,15 +347,18 @@ begin
   end;
 end;
 
-function SplitJobTokens(const AText: string): TArray<string>;
+type
+  TJobToken = TPair<Integer, string>;
+
+function SplitJobTokens(const AText: string): TArray<TJobToken>;
 var
   Lines: TStringList;
   Line, Tok: string;
   I, L: Integer;
   Quoted: Boolean;
-  Res: TList<string>;
+  Res: TList<TJobToken>;
 begin
-  Res := TList<string>.Create;
+  Res := TList<TJobToken>.Create;
   Lines := TStringList.Create;
   try
     Lines.Text := AText;
@@ -350,13 +375,13 @@ begin
         else if (not Quoted) and ((Line[I] = ' ') or (Line[I] = #9)) then
         begin
           if Tok <> '' then
-            Res.Add(Tok);
+            Res.Add(TJobToken.Create(L + 1, Tok));
           Tok := '';
         end
         else
           Tok := Tok + Line[I];
       if Tok <> '' then
-        Res.Add(Tok);
+        Res.Add(TJobToken.Create(L + 1, Tok));
     end;
     Result := Res.ToArray;
   finally
@@ -370,15 +395,15 @@ end;
 procedure AddRobocopyText(var ARules: TArray<TIgnoreRule>; const AText: string;
   const ARoots: array of string);
 var
-  Tokens: TArray<string>;
+  Token: TJobToken;
   Tok, Rel: string;
   Mode: Char;
   Rule: TIgnoreRule;
 begin
   Mode := #0;
-  Tokens := SplitJobTokens(AText);
-  for Tok in Tokens do
+  for Token in SplitJobTokens(AText) do
   begin
+    Tok := Token.Value;
     // A switch has no further slash; a POSIX full path starts with one.
     if (Tok <> '') and (Tok[1] = '/') and (Pos('/', Copy(Tok, 2, MaxInt)) = 0) then
     begin
@@ -393,6 +418,8 @@ begin
     if Mode = #0 then
       Continue;
     Rule := Default(TIgnoreRule);
+    Rule.Source.Line := Token.Key;
+    Rule.Source.Mask := Tok;
     Rule.DirOnly := Mode = 'D';
     Rule.FileOnly := Mode = 'F';
     if (Pos('\', Tok) > 0) or (Pos(':', Tok) > 0) or (Pos('/', Tok) > 0) then
@@ -433,17 +460,19 @@ begin
 end;
 
 type
-  TSyncFilter = class(TInterfacedObject, ISyncFilter)
+  TSyncFilter = class(TInterfacedObject, ISyncFilter, IIgnoreFilter)
   private
     FOptions: TSyncFilterOptions;
     FRules: TArray<TIgnoreRule>;
     FOnlyMasks: TArray<string>;
     FSeenDirs: TDictionary<string, Boolean>;
     procedure LoadIgnoreFiles(const ADir, ABase: string);
+    function RuleIndex(const Rel: string; AIsDir: Boolean): Integer;
   public
     constructor Create(const AOptions: TSyncFilterOptions;
       const ARoots: array of string);
     destructor Destroy; override;
+    function Explain(const ARel: string; AIsDir: Boolean; out AMatch: TIgnoreMatch): Boolean;
     function Skip(const ARel: string; AIsDir, AIsLink: Boolean): Boolean;
     procedure EnterDir(const ARel, ADir: string);
   end;
@@ -480,6 +509,29 @@ begin
   end;
 end;
 
+function IgnoreFilterFromSources(const ASources: TArray<TIgnoreSource>): IIgnoreFilter;
+var
+  Filter: TSyncFilter;
+  Source: TIgnoreSource;
+  I, First: Integer;
+begin
+  Filter := TSyncFilter.Create(Default(TSyncFilterOptions), []);
+  Result := Filter;
+  for Source in ASources do
+  begin
+    First := Length(Filter.FRules);
+    if Source.Robocopy then
+      AddRobocopyText(Filter.FRules, Source.Text, [Source.Folder])
+    else
+      AddIgnoreText(Filter.FRules, Source.Text, Source.Base);
+    for I := First to High(Filter.FRules) do
+    begin
+      Filter.FRules[I].Base := Source.Base;
+      Filter.FRules[I].Source.FileName := Source.FileName;
+    end;
+  end;
+end;
+
 destructor TSyncFilter.Destroy;
 begin
   FSeenDirs.Free;
@@ -508,11 +560,9 @@ function TSyncFilter.Skip(const ARel: string; AIsDir, AIsLink: Boolean): Boolean
 var
   Rel, Sub: string;
   I: Integer;
-  R: TIgnoreRule;
 begin
   if AIsDir and AIsLink and FOptions.SkipJunctions then
     Exit(True);
-  Result := False;
   Rel := ToSlashes(ARel);
   if (Length(FOnlyMasks) > 0) and not AIsDir then
   begin
@@ -527,7 +577,29 @@ begin
     if Result then
       Exit;
   end;
-  for I := 0 to High(FRules) do
+  Result := RuleIndex(Rel, AIsDir) >= 0;
+end;
+
+function TSyncFilter.Explain(const ARel: string; AIsDir: Boolean; out AMatch: TIgnoreMatch): Boolean;
+var
+  I: Integer;
+begin
+  AMatch := Default(TIgnoreMatch);
+  I := RuleIndex(ToSlashes(ARel), AIsDir);
+  Result := I >= 0;
+  if Result then
+    AMatch := FRules[I].Source;
+end;
+
+function TSyncFilter.RuleIndex(const Rel: string; AIsDir: Boolean): Integer;
+var
+  I: Integer;
+  Sub: string;
+  R: TIgnoreRule;
+begin
+  Result := -1;
+  // The last matching rule wins, including a negated pattern.
+  for I := High(FRules) downto 0 do
   begin
     R := FRules[I];
     if (R.DirOnly and not AIsDir) or (R.FileOnly and AIsDir) then
@@ -540,13 +612,14 @@ begin
     end
     else
       Sub := Rel;
-    if R.Anchored then
+    if not R.Anchored then
+      Sub := Copy(Sub, LastDelimiter('/', Sub) + 1, MaxInt);
+    if SyncGlobMatch(R.Pattern, Sub) then
     begin
-      if SyncGlobMatch(R.Pattern, Sub) then
-        Result := not R.Negate;
-    end
-    else if SyncGlobMatch(R.Pattern, Copy(Sub, LastDelimiter('/', Sub) + 1, MaxInt)) then
-      Result := not R.Negate;
+      if not R.Negate then
+        Result := I;
+      Exit;
+    end;
   end;
 end;
 

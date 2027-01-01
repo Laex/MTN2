@@ -26,6 +26,7 @@ uses
   TestFolderFrecent in 'TestFolderFrecent.pas',
   TestDialogPresets in 'TestDialogPresets.pas',
   TestRenameJournal in 'TestRenameJournal.pas',
+  TestIgnoreRules in 'TestIgnoreRules.pas',
   TestRowDecorations in 'TestRowDecorations.pas',
   TestFunctionBarHints in 'TestFunctionBarHints.pas',
   TestHiddenDialogs in 'TestHiddenDialogs.pas',
