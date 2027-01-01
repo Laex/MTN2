@@ -12,9 +12,18 @@ uses
 
 const
   cRowDim: TAlphaColor = 0;
+  cTopicRowVisibility = 'panel.rowVisibility';
+
+type
+  TRowVisibilityChange = class
+    Key: string;
+  end;
+
+function RowHidingKey(const AFolderUri: string): string;
+function RowHiddenByKey(const AKey, AName: string): Boolean;
 
 /// <summary>Replaces the colors a plugin set for AFolderUri. AJson maps a row name
-/// to a role ("ok", "warn", "error", "info", "accent", "neutral", "dim", "dim:N") or to "#RRGGBB";
+/// to a role ("ok", "warn", "error", "info", "accent", "neutral", "dim", "dim:N", "hide") or to "#RRGGBB";
 /// an empty object or '' forgets the folder. Returns False for bad arguments.</summary>
 function RowDecorationsSet(const APluginId, AFolderUri, AJson: string): Boolean;
 
@@ -37,7 +46,7 @@ function RowDecorationsAny: Boolean;
 implementation
 
 uses
-  System.SysUtils, System.JSON, System.Generics.Collections;
+  System.SysUtils, System.JSON, System.Generics.Collections, uMessageBus;
 
 type
   TRowMark = record
@@ -48,6 +57,7 @@ type
   TFolderMarks = class
     PluginId: string;
     Key: string;
+    Hidden: TDictionary<string, Boolean>;
     Names: TDictionary<string, TRowMark>;
     constructor Create;
     destructor Destroy; override;
@@ -63,11 +73,13 @@ var
 constructor TFolderMarks.Create;
 begin
   inherited Create;
+  Hidden := TDictionary<string, Boolean>.Create;
   Names := TDictionary<string, TRowMark>.Create;
 end;
 
 destructor TFolderMarks.Destroy;
 begin
+  Hidden.Free;
   Names.Free;
   inherited;
 end;
@@ -77,6 +89,51 @@ begin
   Result := LowerCase(AUri);
   while (Length(Result) > 0) and (Result[Length(Result)] = '/') do
     SetLength(Result, Length(Result) - 1);
+end;
+
+function RowHidingKey(const AFolderUri: string): string;
+var
+  Marks: TFolderMarks;
+begin
+  Result := '';
+  for Marks in GFolders do
+    if Marks.Hidden.Count > 0 then
+    begin
+      if Result = '' then
+        Result := FolderKey(AFolderUri);
+      if Marks.Key = Result then
+        Exit;
+    end;
+  Result := '';
+end;
+
+function RowHiddenByKey(const AKey, AName: string): Boolean;
+var
+  Name: string;
+  Marks: TFolderMarks;
+begin
+  Result := False;
+  if AKey = '' then
+    Exit;
+  Name := AName.TrimRight(['/']);
+  if (Name = '') or (Name = '..') then
+    Exit;
+  for Marks in GFolders do
+    if (Marks.Key = AKey) and Marks.Hidden.ContainsKey(Name) then
+      Exit(True);
+end;
+
+procedure VisibilityChanged(const AKey: string);
+var
+  Change: TRowVisibilityChange;
+begin
+  Change := TRowVisibilityChange.Create;
+  try
+    Change.Key := AKey;
+    MessageBus.Publish(cTopicRowVisibility, Change);
+  finally
+    Change.Free;
+  end;
 end;
 
 function RoleColor(const AValue: string; out AColor: TAlphaColor;
@@ -132,7 +189,7 @@ var
   Marks: TFolderMarks;
   Pair: TJSONPair;
   Mark: TRowMark;
-  Key: string;
+  Key, RemovedKey: string;
   I: Integer;
 begin
   Result := (APluginId <> '') and (AFolderUri <> '');
@@ -147,7 +204,13 @@ begin
     if not (Root is TJSONObject) or (TJSONObject(Root).Count = 0) then
     begin
       if I >= 0 then
+      begin
+        if GFolders[I].Hidden.Count > 0 then
+          RemovedKey := Key;
         GFolders.Delete(I);
+        if RemovedKey <> '' then
+          VisibilityChanged(RemovedKey);
+      end;
       Exit;
     end;
     Marks := TFolderMarks.Create;
@@ -156,20 +219,31 @@ begin
       Marks.Key := Key;
       for Pair in TJSONObject(Root) do
       begin
-        if Marks.Names.Count >= cMaxNames then
-          Break;
-        if (Pair.JsonValue is TJSONString) and RoleColor(Pair.JsonValue.Value, Mark.Color, Mark.DimPercent) then
+        if not (Pair.JsonValue is TJSONString) then
+          Continue;
+        if SameText(Pair.JsonValue.Value, 'hide') then
+          Marks.Hidden.AddOrSetValue(Pair.JsonString.Value, True)
+        else if (Marks.Names.Count < cMaxNames) and
+          RoleColor(Pair.JsonValue.Value, Mark.Color, Mark.DimPercent) then
           Marks.Names.AddOrSetValue(LowerCase(Pair.JsonString.Value), Mark);
       end;
     except
       Marks.Free;
       raise;
     end;
+    if (I < 0) and (GFolders.Count >= cMaxFolders) then
+      I := 0;
     if I >= 0 then
-      GFolders.Delete(I)
-    else if GFolders.Count >= cMaxFolders then
-      GFolders.Delete(0);
+    begin
+      if GFolders[I].Hidden.Count > 0 then
+        RemovedKey := GFolders[I].Key;
+      GFolders.Delete(I);
+    end;
     GFolders.Add(Marks);
+    if (Marks.Hidden.Count > 0) or (RemovedKey = Key) then
+      VisibilityChanged(Key);
+    if (RemovedKey <> '') and (RemovedKey <> Key) then
+      VisibilityChanged(RemovedKey);
   finally
     Root.Free;
   end;
@@ -178,10 +252,18 @@ end;
 procedure RowDecorationsClearPlugin(const APluginId: string);
 var
   I: Integer;
+  Keys: TArray<string>;
+  Key: string;
 begin
   for I := GFolders.Count - 1 downto 0 do
     if GFolders[I].PluginId = APluginId then
+    begin
+      if GFolders[I].Hidden.Count > 0 then
+        Keys := Keys + [GFolders[I].Key];
       GFolders.Delete(I);
+    end;
+  for Key in Keys do
+    VisibilityChanged(Key);
 end;
 
 function RowDecorationsAny: Boolean;

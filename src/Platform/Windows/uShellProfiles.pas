@@ -669,11 +669,9 @@ end;
 
 function BuildInteractivePsCmdLine(const AExeName: string): string;
 begin
-  // Real ConPTY is a console: start an interactive host. With -NoExit -File -
-  // stdin would be a script; `exit` would only end that script and -NoExit
-  // would drop into a REPL, so the process would never die and the
-  // background console could not RestartOnExit (cmd /k does).
-  Result := AExeName + ' -NoLogo';
+  // Conhost decodes native stdout bytes before sending VT text to ConPTY.
+  // Run the setup once and leave stdin for the interactive prompt.
+  Result := AExeName + ' -NoLogo -NoExit -Command "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)"';
 end;
 
 function ResolveShellCmdLine(const AProfileId, ACwd: string;

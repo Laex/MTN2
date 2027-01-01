@@ -17,6 +17,7 @@ type
   public
     [Setup] procedure Setup;
     [TearDown] procedure TearDown;
+    [Test] procedure HidingRespectsEntryTypesAndIgnoresDimPercent;
     [Test] procedure DimmingChangesWithoutFolderEdits;
     [Test] procedure ParentRulesAndLocalExceptions;
     [Test] procedure MasksDiscoverParentAndLocalFilesAndTrackRemoval;
@@ -42,6 +43,7 @@ begin
   TFile.WriteAllText(TPath.Combine(FDir, 'one two.log'), '');
   FOptions.Names := '.ignore;.custom;exclude.rcj';
   FOptions.Files := True;
+  FOptions.Hide := False;
   FOptions.DimPercent := ParseDimPercent('');
   FOptions.Folders := True;
   FOptions.Parents := True;
@@ -72,6 +74,30 @@ begin
   finally
     Obj.Free;
   end;
+end;
+
+procedure TTestIgnoreRules.HidingRespectsEntryTypesAndIgnoresDimPercent;
+begin
+  TFile.WriteAllText(TPath.Combine(FDir, '.ignore'), '*.log'#10'!keep.log'#10'build/');
+  Assert.IsTrue(Scan);
+  Assert.IsTrue(Marked('build'));
+  FOptions.Hide := True;
+  FOptions.DimPercent := 0;
+  Assert.IsTrue(Scan);
+  Assert.IsTrue(FJson.Contains('"build":"hide"'));
+  Assert.IsTrue(FJson.Contains('"one two.log":"hide"'));
+  Assert.IsFalse(FJson.Contains('keep.log'));
+  FOptions.Files := False;
+  Assert.IsTrue(Scan);
+  Assert.AreEqual('{"build":"hide"}', FJson);
+  FOptions.Files := True;
+  FOptions.Folders := False;
+  Assert.IsTrue(Scan);
+  Assert.AreEqual('{"one two.log":"hide"}', FJson);
+  FOptions.Hide := False;
+  FOptions.DimPercent := 65;
+  Assert.IsTrue(Scan);
+  Assert.IsTrue(Marked('one two.log'));
 end;
 
 procedure TTestIgnoreRules.MasksDiscoverParentAndLocalFilesAndTrackRemoval;

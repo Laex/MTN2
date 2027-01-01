@@ -1,6 +1,8 @@
 # Ignored files
 
-The plugin dims names in both panels. Entries remain visible and selectable. The cursor, selection and explicit colors from other plugins take priority. On Windows only local fixed drives are scanned.
+By default, the plugin dims names in both panels. Entries remain visible and selectable. The cursor, selection and explicit colors from other plugins take priority. On Windows only local fixed drives are scanned.
+
+Enable **Hide ignored items instead of dimming** to remove matching rows from both panels and clear their selection. This option is off by default. **Apply to files** and **Apply to folders** work in either mode. Hiding works even at 0% dimming. Turn it off to see the items again with the saved dimming percentage. Files on disk are unchanged.
 
 In the Plugins menu, **Why is this file ignored?** checks the file or folder under the cursor. The dialog shows the rule file, line number and pattern, including rules that exclude a parent folder. **Open in editor** jumps to that line. When Git and another source both exclude the item, the dialog shows the Git rule.
 
@@ -12,8 +14,8 @@ With parent lookup enabled, rules apply from the repository or drive root down t
 
 Other rule files and the fallback when Git is unavailable use Directory Sync patterns. For example, `*.log` matches log files, `!keep.log` makes an exception and `build/` matches a folder and its contents. The plugin reads Robocopy `/XD` and `/XF` lists in `exclude.rcj`.
 
-The preview compares file and folder names in the current theme with their dimmed versions. It updates as the percentage or either dimming checkbox changes. OK applies the settings to both panels.
+The preview compares file and folder names in the current theme with their dimmed versions. It updates as the percentage or either file or folder checkbox changes. OK applies the settings to both panels.
 
 Dimming sets the percentage of the row background mixed into the text color. The default is 40%. At 0% names retain their original color. At 100% the text blends into the background until the row is selected or under the cursor.
 
-The plugin checks for changes in the background every two seconds. Settings can turn dimming off separately for files and folders.
+The plugin checks for changes in the background every two seconds.

@@ -99,6 +99,7 @@ begin
     Opt.Parents := GetSettingText('parents') <> '0';
     Opt.Files := GetSettingText('files') <> '0';
     Opt.Folders := GetSettingText('folders') <> '0';
+    Opt.Hide := GetSettingText('hide') = '1';
     Opt.DimPercent := ParseDimPercent(GetSettingText('dimPercent'));
   end;
   Lock.Enter;
@@ -231,7 +232,7 @@ begin
     try
       if not (Values is TJSONObject) then
         Exit;
-      for Key in ['parents', 'files', 'folders'] do
+      for Key in ['parents', 'files', 'folders', 'hide'] do
       begin
         V := Values.FindValue(Key);
         SetSettingText(Key, IntToStr(Ord(Assigned(V) and
@@ -288,12 +289,13 @@ begin
       AddField(Kids, 'names', Options.Names, 1, 2, 62);
       AddItem(Kids, 'label', '', cDefaultNames, 1, 3, 63);
       AddCheck(Kids, 'parents', Tr('ui.parents', 'Read parent folders'), Options.Parents, 1, 5, 61);
-      AddCheck(Kids, 'files', Tr('ui.files', 'Dim files'), Options.Files, 1, 6, 61);
-      AddCheck(Kids, 'folders', Tr('ui.folders', 'Dim folders'), Options.Folders, 1, 7, 61);
+      AddCheck(Kids, 'files', Tr('ui.files', 'Apply to files'), Options.Files, 1, 6, 61);
+      AddCheck(Kids, 'folders', Tr('ui.folders', 'Apply to folders'), Options.Folders, 1, 7, 61);
+      AddCheck(Kids, 'hide', Tr('ui.hide', 'Hide ignored items instead of dimming'), Options.Hide, 1, 8, 61);
       AddItem(Kids, 'label', '', Tr('ui.dimPercent', 'Dimming, % (0-100)'), 1, 9, 26);
       AddField(Kids, 'dimPercent', IntToStr(Options.DimPercent), 28, 9, 5);
       AddItem(Kids, 'label', '', Tr('ui.original', 'Original color'), 1, 11, 30);
-      AddItem(Kids, 'label', '', Tr('ui.preview', 'Preview'), 33, 11, 30);
+      AddItem(Kids, 'label', '', Tr('ui.preview', 'Dimming preview'), 33, 11, 30);
       AddSamples(Tr('ui.sampleFile', 'Report.log'), 'files', 12);
       AddSamples(Tr('ui.sampleFolder', 'Archive/'), 'folders', 13);
       AddItem(Kids, 'button', 'ok', 'OK', 19, 15, 12, True);

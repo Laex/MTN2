@@ -1,7 +1,7 @@
 unit TestColumnModeMenuController;
 
-{ Behavior checks for TColumnModeMenuController (Ctrl+1..6 "Column modes"
-  popup) - navigation, numeric/hotkey/Enter/click selection. Draw() is not
+{ Behavior checks for TColumnModeMenuController (Ctrl+Shift+F1..F6 "Column modes"
+  popup) - navigation, shortcut/hotkey/Enter/click selection. Draw() is not
   exercised: the project's test convention (see TestPanelColumns.pas,
   TestSortMenuController.pas, ...) checks logic/state, not grid rendering. }
 
@@ -11,15 +11,14 @@ uses
   DUnitX.TestFramework;
 
 type
-  // fails: 4 checks (menu hit-testing)
-  [TestFixture, Category('Manual')]
+  [TestFixture]
   TTestColumnModeMenuController = class
   public
     [SetupFixture] procedure SetupFixture;
     [Test] procedure TestOpenPicksCurrentModeIndex;
     [Test] procedure TestArrowNavigationClampsNoWrap;
     [Test] procedure TestHomeAndEndJumpToTheEnds;
-    [Test] procedure TestNumericShortcutSelectsRegardlessOfCursor;
+    [Test] procedure TestFunctionKeyShortcutSelectsRegardlessOfCursor;
     [Test] procedure TestHotkeySelectsRegardlessOfCursor;
     [Test] procedure TestEscapeClosesWithoutSelecting;
     [Test] procedure TestClickSelectsRowUnderCursor;
@@ -155,15 +154,16 @@ begin
   Ctrl := TColumnModeMenuController.Create(nil, Inv.OnInvalidate, FixedPanelBounds, ActiveSideLeft);
   try
     Ctrl.SetOnColumnModeSelect(Spy.OnSelect);
-    Ctrl.Open(pcmTypes, DefaultCustomColumnsConfig); // Types = index 5, last row
+    var Settings := 0;
+    Ctrl.SetOnSettings(procedure begin Inc(Settings); end);
+    Ctrl.Open(pcmTypes, DefaultCustomColumnsConfig);
 
     Ch := #0;
     Key := Word(vkDown); Ctrl.HandleInput(Key, [], Ch);
     Key := Word(vkDown); Ctrl.HandleInput(Key, [], Ch);
     Key := Word(vkReturn);
     Ctrl.HandleInput(Key, [], Ch);
-    Assert.IsTrue(Spy.LastMode = pcmTypes,
-      'Down at the bottom row stays clamped on Types (no wrap to the first row)');
+    Assert.AreEqual(1, Settings, 'Down stays on Settings at the bottom');
   finally
     Ctrl.Free;
     Spy.Free;
@@ -184,22 +184,25 @@ begin
   Ctrl := TColumnModeMenuController.Create(nil, Inv.OnInvalidate, FixedPanelBounds, ActiveSideLeft);
   try
     Ctrl.SetOnColumnModeSelect(Spy.OnSelect);
+    var Settings := 0;
+    Ctrl.SetOnSettings(procedure begin Inc(Settings); end);
     Ch := #0;
     Ctrl.Open(pcmFull, DefaultCustomColumnsConfig);
     Key := Word(vkEnd); Ctrl.HandleInput(Key, [], Ch);
     Assert.AreEqual(0, Integer(Key), 'End is consumed');
     Key := Word(vkReturn); Ctrl.HandleInput(Key, [], Ch);
-    Assert.IsTrue(Spy.LastMode = pcmTypes, 'End lands on the last row');
+    Assert.AreEqual(1, Settings, 'End lands on the last row');
 
     Ctrl.Open(pcmFull, DefaultCustomColumnsConfig);
     Key := Word(vkHome); Ctrl.HandleInput(Key, [], Ch);
     Key := Word(vkReturn); Ctrl.HandleInput(Key, [], Ch);
+    Assert.AreEqual(1, Spy.Count);
     Assert.IsTrue(Spy.LastMode = pcmBrief, 'Home lands on the first row');
 
     Ctrl.Open(pcmBrief, DefaultCustomColumnsConfig);
     Key := Word(vkNext); Ctrl.HandleInput(Key, [], Ch);
     Key := Word(vkReturn); Ctrl.HandleInput(Key, [], Ch);
-    Assert.IsTrue(Spy.LastMode = pcmTypes, 'PgDn runs to the last row');
+    Assert.AreEqual(2, Settings, 'PgDn runs to the last row');
   finally
     Ctrl.Free;
     Spy.Free;
@@ -207,7 +210,7 @@ begin
   end;
 end;
 
-procedure TestNumericShortcutSelectsRegardlessOfCursor;
+procedure TestFunctionKeyShortcutSelectsRegardlessOfCursor;
 var
   Ctrl: TColumnModeMenuController;
   Spy: TSelectSpy;
@@ -222,12 +225,12 @@ begin
     Ctrl.SetOnColumnModeSelect(Spy.OnSelect);
     Ctrl.Open(pcmBrief, DefaultCustomColumnsConfig); // cursor starts on Brief (index 0)
 
-    Key := 0;
-    Ch := '3'; // 1-based -> index 2 -> Date
-    Ctrl.HandleInput(Key, [], Ch);
-    Assert.IsTrue(Spy.Count = 1, '''3'' fires OnColumnModeSelect exactly once');
-    Assert.IsTrue(Spy.LastMode = pcmDate, '''3'' selects the 3rd item (Date)');
-    Assert.IsTrue(not Ctrl.Visible, 'digit selection closes the menu');
+    Key := Word(vkF3);
+    Ch := #0;
+    Ctrl.HandleInput(Key, [ssCtrl, ssShift], Ch);
+    Assert.AreEqual(1, Spy.Count);
+    Assert.IsTrue(Spy.LastMode = pcmDate, 'Ctrl+Shift+F3 selects Date');
+    Assert.IsFalse(Ctrl.Visible, 'Shortcut closes the menu');
   finally
     Ctrl.Free;
     Spy.Free;
@@ -368,6 +371,7 @@ begin
   Inv := TInvalidateSpy.Create;
   Ctrl := TColumnModeMenuController.Create(nil, Inv.OnInvalidate, FixedPanelBounds, ActiveSideLeft);
   try
+    Assert.IsTrue(ColumnSetSave('Dates', DefaultCustomColumnsConfig));
     Ctrl.SetOnColumnModeSelect(ModeSpy.OnSelect);
     Ctrl.SetOnColumnSetSelect(SetSpy.OnSet);
     Ctrl.Open(pcmTypes, DefaultCustomColumnsConfig);
@@ -377,7 +381,7 @@ begin
     Key := Word(vkReturn); Ctrl.HandleInput(Key, [], Ch);
     Assert.AreEqual(0, ModeSpy.Count, 'no preset mode is chosen: the row after Types is a set');
     Assert.AreEqual<Integer>(1, Length(SetSpy.Names), 'the set handler fires once');
-    Assert.AreEqual('Dates', SetSpy.Names[0], 'the first starter set follows Types');
+    Assert.AreEqual('Dates', SetSpy.Names[0], 'the saved set follows Types');
   finally
     Ctrl.Free;
     ModeSpy.Free;
@@ -448,9 +452,9 @@ begin
   TestColumnModeMenuController.TestArrowNavigationClampsNoWrap;
 end;
 
-procedure TTestColumnModeMenuController.TestNumericShortcutSelectsRegardlessOfCursor;
+procedure TTestColumnModeMenuController.TestFunctionKeyShortcutSelectsRegardlessOfCursor;
 begin
-  TestColumnModeMenuController.TestNumericShortcutSelectsRegardlessOfCursor;
+  TestColumnModeMenuController.TestFunctionKeyShortcutSelectsRegardlessOfCursor;
 end;
 
 procedure TTestColumnModeMenuController.TestHotkeySelectsRegardlessOfCursor;

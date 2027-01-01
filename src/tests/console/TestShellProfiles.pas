@@ -47,6 +47,8 @@ begin
 end;
 
 procedure TestResolveCmdLine;
+const
+  PsArgs = ' -NoLogo -NoExit -Command "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)"';
 var
   CmdLine, WorkingDir: string;
 begin
@@ -56,13 +58,13 @@ begin
 
   Assert.IsTrue(ResolveShellCmdLine(cShellProfilePowerShell, 'C:\Test', CmdLine, WorkingDir),
     'PowerShell resolve failed');
-  Assert.IsTrue(CmdLine = 'powershell.exe -NoLogo',
+  Assert.IsTrue(CmdLine = 'powershell.exe' + PsArgs,
     'PowerShell cmdline mismatch: ' + CmdLine);
 
   Assert.IsTrue(ResolveShellCmdLine(cShellProfilePwsh, 'C:\Test', CmdLine, WorkingDir),
     'pwsh resolve failed');
   // pwsh.exe by name when PATH has it, otherwise its full (quoted) path.
-  Assert.IsTrue(CmdLine.EndsWith('pwsh.exe -NoLogo') or CmdLine.EndsWith('pwsh.exe" -NoLogo'),
+  Assert.IsTrue(CmdLine.EndsWith('pwsh.exe' + PsArgs) or CmdLine.EndsWith('pwsh.exe"' + PsArgs),
     'pwsh cmdline mismatch: ' + CmdLine);
 
   Assert.IsTrue(QuoteCmdExePath('D:\Program Files\MTN2\') = '"D:\Program Files\MTN2"',

@@ -18,6 +18,7 @@ type
   TTestShellSessions = class
   public
     [Test] procedure PowerShellListsDirectory;
+    [Test] procedure PowerShellDisplaysUtf8Blocks;
     [Test] procedure PowerShellRunsCommandsInOrder;
     [Test] procedure PowerShellCommandThenListing;
     [Test] procedure CmdListsDirectory;
@@ -122,6 +123,22 @@ end;
 function WaitForPrompt(ARun: TShellRun; const APrompt: string): Boolean;
 begin
   Result := ARun.WaitFor(APrompt, cStartTimeoutMs);
+end;
+
+procedure TTestShellSessions.PowerShellDisplaysUtf8Blocks;
+var
+  Run: TShellRun;
+begin
+  Run := TShellRun.Create(cShellProfilePowerShell);
+  try
+    Assert.IsTrue(WaitForPrompt(Run, 'PS '), 'no PowerShell prompt');
+    // Write raw UTF-8 bytes like a native program, bypassing Write-Host.
+    Run.Send('[Console]::OpenStandardOutput().Write([byte[]](226,150,136,226,150,128,226,150,132,194,160,88),0,12)');
+    Assert.IsTrue(Run.WaitFor(#$2588#$2580#$2584#$00A0'X', cStepTimeoutMs),
+      'PowerShell must display UTF-8 blocks and a non-breaking space');
+  finally
+    Run.Free;
+  end;
 end;
 
 procedure TTestShellSessions.PowerShellListsDirectory;

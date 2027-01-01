@@ -29,6 +29,7 @@ type
     [Test] procedure BriefColumnsShareInternalDividers;
     [Test] procedure DimBlendsPlainNamesAndKeepsCursorAndSelectionColors;
     [Test] procedure JobMarksKeepIconAndNameInPlace;
+    [Test] procedure HiddenRowsReturnWhenPluginSwitchesToDimming;
     [Test] procedure TestNeedleFilterKeepsMatchingNames;
     [Test] procedure TestFilterMaskDropsOnSchemeChange;
     [Test] procedure TestPluginFilterMaskWithoutWildcardsMatchesSubstring;
@@ -881,6 +882,43 @@ begin
     GBriefColumnWidth := SavedWidth;
     GBriefWidthMode := SavedMode;
     GShowPanelIcons := SavedIcons;
+  end;
+end;
+
+procedure TTestPanelModel.HiddenRowsReturnWhenPluginSwitchesToDimming;
+const
+  Folder = 'file:///C:/pics';
+var
+  Model: IPanelModel;
+  Count: Integer;
+begin
+  Model := TFilePanelModel.Create(TThreeFilesVfs.Create);
+  Model.Open(Folder);
+  Assert.IsTrue(WaitUntil(function: Boolean begin Result := not Model.IsLoading; end, 5000));
+  Count := Model.ItemCount;
+  try
+    RowDecorationsSet('test.hide', Folder, '{"b.jpg":"hide","sub":"hide","..":"hide"}');
+    Model.Refilter;
+    Assert.AreEqual(Count - 1, Model.ItemCount);
+    Model.SetNeedleFilter('b');
+    Assert.IsTrue((Model.ItemCount = 0) or
+      ((Model.ItemCount = 1) and Model.GetRow(0).IsParent));
+    RowDecorationsSet('test.hide', Folder, '{"b.jpg":"dim:40"}');
+    Model.Refilter;
+    Assert.AreEqual('b.jpg', Model.GetRow(Model.ItemCount - 1).Text);
+    Model.SetNeedleFilter('');
+    Assert.AreEqual(Count, Model.ItemCount);
+    RowDecorationsSet('test.hide', Folder, '{"sub":"hide"}');
+    Model := TFilePanelModel.Create(TOneFolderVfs.Create);
+    Model.Open(Folder);
+    Assert.IsTrue(WaitUntil(function: Boolean begin Result := not Model.IsLoading; end, 5000));
+    Assert.AreEqual(1, Model.ItemCount);
+    Assert.IsTrue(Model.GetRow(0).IsParent);
+    RowDecorationsClearPlugin('test.hide');
+    Model.Refilter;
+    Assert.AreEqual(2, Model.ItemCount);
+  finally
+    RowDecorationsClearPlugin('test.hide');
   end;
 end;
 

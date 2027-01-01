@@ -2822,6 +2822,7 @@ begin
   PluginVfsStreamsRelease(FLoaded[AIndex].PluginId);
   UnregisterHighlighter(FLoaded[AIndex].PluginId);
   PluginChrome.UnregisterPlugin(FLoaded[AIndex].PluginId);
+  RowDecorationsClearPlugin(FLoaded[AIndex].PluginId);
   RemovePluginColumns(FLoaded[AIndex].PluginId);
   NotifyPluginChromeChanged;
   DriveItems.UnregisterPlugin(FLoaded[AIndex].PluginId);

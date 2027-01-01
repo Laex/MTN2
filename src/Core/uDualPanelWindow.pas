@@ -30,7 +30,7 @@ uses
   uDualPanelHistoryDialogs, uDualPanelPaletteDialog, uDualPanelSettingsDialogs, uSettingsPages, uDualPanelThemeDialogs, uDualPanelFileDialogs,
   uDualPanelJobDialogs, uDualPanelFindDialogs, uDiffViewer, uDualPanelStatus, uStatusSegments, uElevatedVfs, uElevation,
   uDualPanelInput, uDualPanelTopMenu, uDualPanelClick, uDualPanelDrag, uPanelUriLabels,
-  uMessageBus, uDisplaySettings, uConPty, uNotice, uToast, uHiddenDialogs, uPlatformDrives,
+  uMessageBus, uRowDecorations, uDisplaySettings, uConPty, uNotice, uToast, uHiddenDialogs, uPlatformDrives,
   uKeyHints, uFeatureTips, uPanelCompare, uDualPanelCompare, uDualPanelPluginManager,
   uDualPanelCommandRun, uDualPanelQuickSearch, uEmbeddedWorkspaces;
 
@@ -288,6 +288,7 @@ type
     FArchiveProbeUri: string;
     FNavigateSub: ISubscription;
     FReloadSub: ISubscription;
+    FVisibilitySub: ISubscription;
     FColorCoding: TColorCodingDialogController;
     FKeymapDlg: TKeymapDialogController;
     /// <summary>The key list was opened from the command palette: closing it
@@ -610,6 +611,7 @@ type
     procedure ModelInvalidated(AWindowId: Integer);
     procedure MaybeAskArchivePassword(ASide: TPanelSide);
     procedure HandlePluginNavigate(const ATopic: string; const APayload: TObject);
+    procedure HandleRowVisibility(const ATopic: string; const APayload: TObject);
     procedure HandlePluginReload(const ATopic: string; const APayload: TObject);
     procedure ReloadSidesShowing(const AUri: string);
     procedure HandleArchivePasswordCommand(const AControlId, APassword: string);
@@ -2056,6 +2058,7 @@ begin
   FLeftModel.SetOnInvalidate(ModelInvalidated);
   FRightModel.SetOnInvalidate(ModelInvalidated);
   FNavigateSub := MessageBus.Subscribe(cTopicPanelNavigate, HandlePluginNavigate);
+  FVisibilitySub := MessageBus.Subscribe(cTopicRowVisibility, HandleRowVisibility);
   FReloadSub := MessageBus.Subscribe(cTopicPanelReload, HandlePluginReload);
   FLeftWatch := TDirectoryWatcher.Create;
   FRightWatch := TDirectoryWatcher.Create;
@@ -2225,6 +2228,11 @@ begin
   begin
     FNavigateSub.Unsubscribe;
     FNavigateSub := nil;
+  end;
+  if Assigned(FVisibilitySub) then
+  begin
+    FVisibilitySub.Unsubscribe;
+    FVisibilitySub := nil;
   end;
   if Assigned(FReloadSub) then
   begin
@@ -5187,6 +5195,26 @@ begin
   if Clear and IsWorkspaceUri(Uri) then
     ClearWorkspaceLinks;
   NavigateActiveTo(Uri);
+end;
+
+procedure TDualPanelWindow.HandleRowVisibility(const ATopic: string;
+  const APayload: TObject);
+var
+  Side: TPanelSide;
+  M: IPanelModel;
+begin
+  if not FAlive or not (APayload is TRowVisibilityChange) then
+    Exit;
+  for Side := psLeft to psRight do
+  begin
+    M := ModelForSide(Side);
+    if Assigned(M) and not M.IsLoading and
+       (RowDecorationFolderKey(M.URI) = TRowVisibilityChange(APayload).Key) then
+    begin
+      RememberCursorName(Side);
+      M.Refilter;
+    end;
+  end;
 end;
 
 procedure TDualPanelWindow.HandlePluginReload(const ATopic: string;
@@ -9645,8 +9673,36 @@ var
   Tab: TTab;
   M: IPanelModel;
   Row: TPanelRow;
-  Want, RowName: string;
+  Want, RowName, HideKey: string;
   I, J, Count, ViewH: Integer;
+  SelectionChanged: Boolean;
+
+  procedure PruneSelection(var AItems: TArray<string>);
+  var
+    Kept: TArray<string>;
+    K, N: Integer;
+  begin
+    N := 0;
+    for K := 0 to High(AItems) do
+      if RowHiddenByKey(HideKey, FileUriTitle(AItems[K])) then
+      begin
+        if N = K then
+          Kept := Copy(AItems);
+      end
+      else
+      begin
+        if N < K then
+          Kept[N] := AItems[K];
+        Inc(N);
+      end;
+    if N < Length(AItems) then
+    begin
+      SetLength(Kept, N);
+      AItems := Kept;
+      SelectionChanged := True;
+    end;
+  end;
+
 begin
   Ws := ActiveWorkspace;
   if Ws.Kind <> wkPanels then
@@ -9659,7 +9715,14 @@ begin
   else
     Panel := Ws.State.RightPanel;
   Tab := ActiveTab(Panel);
-  if Tab.CursorName = '' then
+  SelectionChanged := False;
+  HideKey := RowHidingKey(M.URI);
+  if HideKey <> '' then
+  begin
+    PruneSelection(Tab.SelectedURIs);
+    PruneSelection(Tab.PrevSelectedURIs);
+  end;
+  if (Tab.CursorName = '') and not SelectionChanged then
     Exit;
   Want := Tab.CursorName;
   if (Want <> '') and (Want[Length(Want)] = '/') then

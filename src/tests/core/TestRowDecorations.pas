@@ -17,6 +17,7 @@ type
     [Test] procedure NewMarksReplaceTheFoldersOldOnes;
     [Test] procedure EmptyMarksForgetTheFolder;
     [Test] procedure DimYieldsToExplicitColorsInEitherOrder;
+    [Test] procedure HidingCombinesPluginsAndKeepsParent;
     [Test] procedure UnknownColorsAreSkipped;
     [Test] procedure ClearPluginForgetsOnlyItsFolders;
   end;
@@ -93,6 +94,24 @@ begin
   RowDecorationsSet('p1', cFolder, '{"log":"dim"}');
   Assert.IsTrue(RowDecorationColor(cFolder, 'log', C));
   Assert.AreEqual<Cardinal>($FF112233, C);
+end;
+
+procedure TTestRowDecorations.HidingCombinesPluginsAndKeepsParent;
+var
+  Key: string;
+begin
+  RowDecorationsSet('p1', cFolder, '{"build":"hide","..":"hide"}');
+  RowDecorationsSet('p2', cFolder, '{"build":"warn","log":"hide"}');
+  Key := RowHidingKey(cFolder);
+  Assert.IsTrue(RowHiddenByKey(Key, 'build/'));
+  Assert.IsTrue(RowHiddenByKey(Key, 'log'));
+  Assert.IsFalse(RowHiddenByKey(Key, '../'));
+  Assert.AreEqual('', RowHidingKey(cFolder + 'other'));
+  RowDecorationsClearPlugin('p1');
+  Assert.IsFalse(RowHiddenByKey(Key, 'build'));
+  Assert.IsTrue(RowHiddenByKey(Key, 'log'));
+  RowDecorationsSet('p2', cFolder, '{"log":"dim"}');
+  Assert.AreEqual('', RowHidingKey(cFolder));
 end;
 
 procedure TTestRowDecorations.UnknownColorsAreSkipped;

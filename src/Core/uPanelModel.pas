@@ -53,6 +53,7 @@ type
     function GetGroupBy: TPanelGroupBy;
     /// <summary>Orders the rows again, e.g. after the color-coding groups changed.</summary>
     procedure Resort;
+    procedure Refilter;
     procedure SetOnInvalidate(AHandler: TPanelInvalidateEvent);
     /// <summary>Legacy alias: maps to OnInvalidate(WindowId).</summary>
     procedure SetOnChanged(AHandler: TNotifyEvent);
@@ -175,6 +176,7 @@ type
     procedure SetGroupBy(AValue: TPanelGroupBy);
     function GetGroupBy: TPanelGroupBy;
     procedure Resort;
+    procedure Refilter;
     procedure SetOnInvalidate(AHandler: TPanelInvalidateEvent);
     procedure SetOnChanged(AHandler: TNotifyEvent);
     procedure SetFilterMask(const AMask: string);
@@ -200,7 +202,7 @@ implementation
 uses
   System.Math, System.Threading, uCharWidth, uDisplaySettings,
   System.JSON, System.Generics.Collections, uPanelColumns, uColorCoding, uMessageBus, uFileFind, uPanelPluginRegistry, uStrings,
-  uPluginColumns, uVfsUtils;
+  uPluginColumns, uVfsUtils, uRowDecorations;
 
 type
   TKnownFolderSize = record
@@ -476,7 +478,7 @@ var
   MaskSet: TNameMaskSet;
   Kept: TPanelRows;
   I, J, N: Integer;
-  Name: string;
+  Name, HideKey: string;
   Cell: TVfsExtraCell;
   Moment: TDateTime;
   InPlugin, Hit, NeedSort, MutatesRows: Boolean;
@@ -484,12 +486,15 @@ begin
   FNameWidth := -1;
   NeedSort := (FSortColumn <> pscNone) or FSortByPriority or (FGroupBy <> pgbNone);
   MutatesRows := NeedSort or ((FSortColumn = pscPlugin) and (FURI <> ''));
-  if not FShowHidden then
+  HideKey := RowHidingKey(FURI);
+  if not FShowHidden or (HideKey <> '') then
   begin
     SetLength(Kept, Length(FRawRows));
     N := 0;
     for I := 0 to High(FRawRows) do
-      if FRawRows[I].IsParent or not (FRawRows[I].IsHidden or FRawRows[I].IsSystem) then
+      if FRawRows[I].IsParent or
+        ((FShowHidden or not (FRawRows[I].IsHidden or FRawRows[I].IsSystem)) and
+         not RowHiddenByKey(HideKey, FRawRows[I].Text)) then
       begin
         Kept[N] := FRawRows[I];
         Inc(N);
@@ -702,6 +707,14 @@ begin
     RebuildSortedRows;
     NotifyChanged;
   end;
+end;
+
+procedure TFilePanelModel.Refilter;
+begin
+  if FLoading or not SameVfsUri(FRowsURI, FURI) then
+    Exit;
+  RebuildSortedRows;
+  NotifyChanged;
 end;
 
 procedure TFilePanelModel.Resort;

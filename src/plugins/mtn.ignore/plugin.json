@@ -13,8 +13,8 @@
     {"id": "ignore.why", "priority": 78, "caption": {"en": "Why is this file ignored?", "ru": "Почему файл игнорируется?"}}
   ],
   "description": {
-    "en": "Dims ignored files and folders in both local panels. Settings select rule files and parent folder lookup.",
-    "ru": "Приглушает цвет игнорируемых файлов и каталогов на обеих локальных панелях. В настройках выбираются файлы правил и поиск в родительских папках."
+    "en": "Dims or hides ignored files and folders in both local panels. Settings select rule files and parent folder lookup.",
+    "ru": "Приглушает цвет игнорируемых файлов и каталогов или скрывает их на обеих локальных панелях. В настройках выбираются файлы правил и поиск в родительских папках."
   },
   "author": "MTN2",
   "help": "help.md"

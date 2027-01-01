@@ -8,7 +8,7 @@ uses
 type
   TIgnoreOptions = record
     Names: string;
-    Parents, Files, Folders: Boolean;
+    Parents, Files, Folders, Hide: Boolean;
     DimPercent: Integer;
   end;
 
@@ -287,7 +287,10 @@ begin
     Exit;
   if not DiscoverRules(ADir, AOptions, ACancel, Paths, Root, Prefix, Stamp, UseGit) then
     Exit;
-  Role := 'dim:' + IntToStr(AOptions.DimPercent);
+  if AOptions.Hide then
+    Role := 'hide'
+  else
+    Role := 'dim:' + IntToStr(AOptions.DimPercent);
   Stamp := ADir + #0 + Role + #0 + AOptions.Names + #0 + IntToStr(Ord(AOptions.Files)) +
     IntToStr(Ord(AOptions.Folders)) + IntToStr(Ord(AOptions.Parents)) + Stamp;
   if Stamp = AStamp then
@@ -296,7 +299,7 @@ begin
   GitHits := TDictionary<string, Boolean>.Create;
   Marks := TJSONObject.Create;
   try
-    if (AOptions.DimPercent > 0) and (AOptions.Files or AOptions.Folders) and
+    if (AOptions.Hide or (AOptions.DimPercent > 0)) and (AOptions.Files or AOptions.Folders) and
        (UseGit or (Length(Paths) > 0)) then
     begin
       if FindFirst(IncludeTrailingPathDelimiter(ADir) + '*', faAnyFile, Info) = 0 then

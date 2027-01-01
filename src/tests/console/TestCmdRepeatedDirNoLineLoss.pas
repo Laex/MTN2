@@ -19,7 +19,6 @@ uses
   DUnitX.TestFramework;
 
 type
-  // fails: "prompt ready after priming" times out
   [TestFixture, Category('Manual')]
   TTestCmdRepeatedDirNoLineLoss = class
   public
@@ -64,10 +63,14 @@ begin
   end;
 end;
 
-// Poll until the buffer's current line looks like a settled, finished
-// prompt (ends with '>' and stays unchanged for a short window) -- same
-// pattern as TestLineBufferedBackspace.pas's WaitForPromptReady, needed
-// because real conhost's prompt redraw/clear timing is not instantaneous.
+function CursorLine: Integer;
+var
+  Col: Integer;
+begin
+  Assert.IsTrue(Buf.GetInputCursor(Result, Col));
+end;
+
+// Wait for the prompt to settle after conhost redraws the active row.
 function WaitForPromptReady(ATimeoutMs: Integer): Boolean;
 const
   cSettleMs = 400;
@@ -84,7 +87,7 @@ begin
     Pump(100);
     LastLine := '';
     if Buf.LineCount > 0 then
-      LastLine := Trim(Buf.GetLine(Buf.LineCount - 1));
+      LastLine := Trim(Buf.GetLine(CursorLine));
     if (LastLine <> '') and LastLine.EndsWith('>') then
     begin
       if LastLine <> StableLine then
@@ -162,7 +165,7 @@ begin
     Assert.IsTrue(WaitForPromptReady(15000), 'prompt ready after priming');
 
     // --- Round 1: dir ------------------------------------------------------
-    var Round1Start := Buf.LineCount;
+    var Round1Start := CursorLine;
     Pty.WriteInput('dir' + #13#10);
     Assert.IsTrue(WaitForPromptReady(15000), 'prompt ready after round 1 dir');
     var Round1Lines := CapturePerFileLines(Round1Start, FileNames);
@@ -172,7 +175,7 @@ begin
     // --- Round 2: dir again, same session -----------------------------------
     // The scenario that can lose a line: a second CUP-driven
     // prompt-to-output transition in the same conhost viewport.
-    var Round2Start := Buf.LineCount;
+    var Round2Start := CursorLine;
     Pty.WriteInput('dir' + #13#10);
     Assert.IsTrue(WaitForPromptReady(15000), 'prompt ready after round 2 dir');
     var Round2Lines := CapturePerFileLines(Round2Start, FileNames);

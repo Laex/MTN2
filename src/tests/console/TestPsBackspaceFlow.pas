@@ -6,7 +6,6 @@ uses
   DUnitX.TestFramework;
 
 type
-  // fails: prompt not captured, backspace check sees "abc   "
   [TestFixture, Category('Manual')]
   TTestPsBackspaceFlow = class
   public
@@ -40,52 +39,51 @@ begin
   end;
 end;
 
-procedure DumpLine(const ABuf: TConsoleBuffer; const ALabel: string);
-begin
-  Writeln(ALabel, ': "', ABuf.GetLine(ABuf.LineCount - 1), '"');
-end;
-
 procedure SimulatePsSession;
 var
   Buf: TConsoleBuffer;
   Pty: TConPtySession;
   ExpectedPrompt: string;
+
+  procedure ExpectLine(const AText: string);
+  var
+    Deadline: UInt64;
+    Row, Col: Integer;
+    Line: string;
+  begin
+    Deadline := GetTickCount64 + 10000;
+    repeat
+      Pump(50);
+      if Buf.GetInputCursor(Row, Col) then
+      begin
+        Line := Buf.GetLine(Row).TrimRight;
+        if (Line = AText.TrimRight) and (Col = Length(AText)) then
+          Exit;
+      end;
+    until GetTickCount64 >= Deadline;
+    Assert.Fail(Format('Expected "%s", got "%s" at column %d', [AText, Line, Col]));
+  end;
+
 begin
-  // The prompt reflects wherever this .exe runs from - do not
-  // hardcode the repo root; that only matches if launched from there.
   ExpectedPrompt := 'PS ' + ExcludeTrailingPathDelimiter(GetCurrentDir) + '> ';
   Buf := TConsoleBuffer.Create;
   Pty := TConPtySession.Create;
   try
     Pty.OnOutput := procedure(const AText: string)
       begin
-        Buf.AppendOutputEx(AText);
+        Buf.AppendOutputEx(AText, 120, 25);
       end;
-    if not Pty.StartShell('powershell', GetCurrentDir, 80, 25) then
+    if not Pty.StartShell('powershell', GetCurrentDir, 120, 25) then
       raise Exception.Create(Pty.LastError);
 
-    Pump(1200);
-    DumpLine(Buf, 'prompt');
-
-    // emulate keypress: send to shell, shell echoes back via OnOutput above
+    ExpectLine(ExpectedPrompt);
     Pty.WriteInput('abc');
-    Pump(400);
-    DumpLine(Buf, 'typed abc');
-
+    ExpectLine(ExpectedPrompt + 'abc');
+    Pty.WriteInput(#8#8#8);
+    ExpectLine(ExpectedPrompt);
     Pty.WriteInput(#8#8#8);
     Pump(400);
-    DumpLine(Buf, 'after BSx3');
-    Assert.AreEqual(ExpectedPrompt, Buf.GetLine(Buf.LineCount - 1), 'backspace stops at prompt');
-
-    Pty.WriteInput(#8#8#8);
-    Pump(400);
-    DumpLine(Buf, 'after BSx3 again');
-    Assert.AreEqual(ExpectedPrompt, Buf.GetLine(Buf.LineCount - 1), 'prompt still intact');
-
-    Pty.WriteInput(#8#8#8#8#8);
-    Pump(600);
-    DumpLine(Buf, 'after BSx5 more');
-
+    ExpectLine(ExpectedPrompt);
     Pty.Terminate;
     Pump(200);
   finally

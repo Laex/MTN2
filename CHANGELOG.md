@@ -6,6 +6,16 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.17 – 2027-01-01
+
+### Fixed
+
+- On Windows, PowerShell and pwsh consoles display QR codes printed by external programs in UTF-8 with the correct block characters.
+
+### Added
+
+- The Ignored files plugin can hide matching files and folders in both panels instead of dimming their names. Hiding is off by default.
+
 ## Dev v0.6.1.16 – 2027-01-01
 
 ### Changed
