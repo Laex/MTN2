@@ -7,9 +7,11 @@
   "startup": true,
   "activateOn": [{"event": "panel.dir"}],
   "commands": [
+    {"id": "ignore.edit", "label": {"en": "Edit ignore list", "ru": "Изменить список игнорирования"}},
     {"id": "ignore.why", "label": {"en": "Why is this file ignored?", "ru": "Почему файл игнорируется?"}}
   ],
   "menuItems": [
+    {"id": "ignore.edit", "priority": 79, "caption": {"en": "Edit ignore list", "ru": "Изменить список игнорирования"}},
     {"id": "ignore.why", "priority": 78, "caption": {"en": "Why is this file ignored?", "ru": "Почему файл игнорируется?"}}
   ],
   "description": {

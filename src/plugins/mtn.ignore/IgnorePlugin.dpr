@@ -310,7 +310,12 @@ end;
 
 procedure AskWhy(AData: Pointer); cdecl;
 begin
-  ExplainCursor(Options, Cancel);
+  IgnoreCursor(Options, Cancel, False);
+end;
+
+procedure EditList(AData: Pointer); cdecl;
+begin
+  IgnoreCursor(Options, Cancel, True);
 end;
 
 function mtn_plugin_get_abi_version: Int64; cdecl;
@@ -331,7 +336,7 @@ begin
   if Assigned(GHostApi.RegisterSettings) then
     GHostApi.RegisterSettings(cId, @OnConfigure, nil);
   Refresh(True);
-  RegisterIgnoreCommand(@AskWhy);
+  RegisterIgnoreCommand(@AskWhy, @EditList);
   Worker := TIgnoreWorker.Create(False);
   Result := 0;
 end;

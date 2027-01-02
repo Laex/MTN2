@@ -1,5 +1,11 @@
 # Ignored files
 
+Choose **Plugins – Edit ignore list** for the file or folder under the cursor. The dialog describes each existing rule file in the current folder that matches the configured masks. To select a hidden item, turn off hiding in the plugin settings first.
+
+Select a list and choose **Ignore** or **Stop ignoring**. For pattern lists, the command puts a rule for this name at the end of the file, such as `/build/` or `!/report.log`. Other files matching `*.log` stay ignored. Other sources or an ignored parent folder can still exclude the item.
+
+In `exclude.rcj`, the command adds a separate `/XF` line for a file or `/XD` for a folder. It can remove a standalone entry for one name. Use the editor for shared masks or lines with multiple names. Editing supports UTF-8 files up to 1 MB.
+
 By default, the plugin dims names in both panels. Entries remain visible and selectable. The cursor, selection and explicit colors from other plugins take priority. On Windows only local fixed drives are scanned.
 
 Enable **Hide ignored items instead of dimming** to remove matching rows from both panels and clear their selection. This option is off by default. **Apply to files** and **Apply to folders** work in either mode. Hiding works even at 0% dimming. Turn it off to see the items again with the saved dimming percentage. Files on disk are unchanged.

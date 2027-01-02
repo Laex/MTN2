@@ -6,6 +6,12 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.1.18 – 2027-01-02
+
+### Added
+
+- **Plugins – Edit ignore list** lets the file or folder under the cursor be ignored or included again. The dialog lists rule files in the current folder with a description of each.
+
 ## Dev v0.6.1.17 – 2027-01-01
 
 ### Fixed

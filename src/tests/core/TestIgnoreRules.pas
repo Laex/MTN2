@@ -27,6 +27,11 @@ type
     [Test] procedure JobExplanationPreservesQuotedAndAbsoluteMasks;
     [Test] procedure IgnoredParentDimsItsContents;
     [Test] procedure GitKeepsTrackedFilesVisible;
+    [Test] procedure EditListsOnlyLocalMatchingFiles;
+    [Test] procedure EditPreservesMasksAndEscapesLiteralNames;
+    [Test] procedure EditJobKeepsOtherEntries;
+    [Test] procedure EditJobDistinguishesQuotedNamesFromMultipleEntries;
+    [Test] procedure EditRejectsBinaryAndOversizedRulesWithoutWriting;
   end;
 
 implementation
@@ -74,6 +79,96 @@ begin
   finally
     Obj.Free;
   end;
+end;
+
+procedure TTestIgnoreRules.EditListsOnlyLocalMatchingFiles;
+var
+  Paths: TArray<string>;
+begin
+  TFile.WriteAllText(TPath.Combine(FRoot, '.gitignore'), '');
+  TFile.WriteAllText(TPath.Combine(FDir, '.ignore'), '');
+  Paths := LocalRuleFiles(FDir, '.*ignore;.ignore', FCancel);
+  Assert.AreEqual<Integer>(1, Length(Paths));
+  Assert.AreEqual(TPath.Combine(FDir, '.ignore'), Paths[0]);
+end;
+
+procedure TTestIgnoreRules.EditPreservesMasksAndEscapesLiteralNames;
+var
+  Path, S: string;
+begin
+  Path := TPath.Combine(FDir, '.ignore');
+  TFile.WriteAllText(Path, '# keep'#10'*.log', TEncoding.UTF8);
+  Assert.IsTrue(EditIgnoreRule(Path, 'one two.log', False, False));
+  Assert.IsTrue(EditIgnoreRule(Path, 'build', True, True));
+  Assert.IsTrue(Scan);
+  Assert.IsTrue(Marked('keep.log'));
+  Assert.IsFalse(Marked('one two.log'));
+  Assert.IsTrue(Marked('build'));
+  Assert.IsTrue(EditIgnoreRule(Path, 'build', True, False));
+  TFile.WriteAllText(TPath.Combine(FDir, '[a]'), '');
+  TFile.WriteAllText(TPath.Combine(FDir, 'a'), '');
+  Assert.IsTrue(EditIgnoreRule(Path, '[a]', False, True));
+  S := TFile.ReadAllText(Path);
+  Assert.IsTrue(S.StartsWith('# keep'#10'*.log'#10'!/one two.log'#10));
+  Assert.IsTrue(EditIgnoreRule(Path, '[a]', False, True));
+  Assert.AreEqual(S, TFile.ReadAllText(Path));
+  Assert.IsTrue(Scan);
+  Assert.IsFalse(Marked('build'));
+  Assert.IsTrue(Marked('[a]'));
+  Assert.IsFalse(Marked('a'));
+end;
+
+procedure TTestIgnoreRules.EditJobDistinguishesQuotedNamesFromMultipleEntries;
+const
+  Original = '/XF one two.log'#13#10'/XD first second'#10;
+var
+  Path: string;
+begin
+  Path := TPath.Combine(FDir, 'exclude.rcj');
+  TFile.WriteAllText(Path, Original, TEncoding.UTF8);
+  Assert.IsFalse(EditIgnoreRule(Path, 'one two.log', False, False));
+  Assert.IsFalse(EditIgnoreRule(Path, 'first second', True, False));
+  Assert.IsTrue(EditIgnoreRule(Path, 'one two.log', False, True));
+  Assert.AreEqual(Original + '/XF "one two.log"'#13#10, TFile.ReadAllText(Path));
+  Assert.IsTrue(EditIgnoreRule(Path, 'one two.log', False, False));
+  Assert.AreEqual(Original, TFile.ReadAllText(Path));
+end;
+
+procedure TTestIgnoreRules.EditRejectsBinaryAndOversizedRulesWithoutWriting;
+var
+  Path: string;
+  Bytes, After: TBytes;
+begin
+  Path := TPath.Combine(FDir, '.ignore');
+  Bytes := TBytes.Create(65, 0, 66);
+  TFile.WriteAllBytes(Path, Bytes);
+  Assert.IsFalse(EditIgnoreRule(Path, 'keep.log', False, True));
+  After := TFile.ReadAllBytes(Path);
+  Assert.AreEqual(Length(Bytes), Length(After));
+  Assert.IsTrue(CompareMem(@Bytes[0], @After[0], Length(Bytes)));
+  Bytes := TEncoding.UTF8.GetBytes(StringOfChar('a', 1048577));
+  TFile.WriteAllBytes(Path, Bytes);
+  Assert.IsFalse(EditIgnoreRule(Path, 'keep.log', False, True));
+  After := TFile.ReadAllBytes(Path);
+  Assert.AreEqual(Length(Bytes), Length(After));
+  Assert.IsTrue(CompareMem(@Bytes[0], @After[0], Length(Bytes)));
+end;
+
+procedure TTestIgnoreRules.EditJobKeepsOtherEntries;
+var
+  Path: string;
+begin
+  Path := TPath.Combine(FDir, 'exclude.rcj');
+  TFile.WriteAllText(Path, '/XF keep.log other.log'#10);
+  Assert.IsFalse(EditIgnoreRule(Path, 'keep.log', False, False));
+  Assert.IsTrue(EditIgnoreRule(Path, 'one two.log', False, True));
+  Assert.IsTrue(EditIgnoreRule(Path, 'build', True, True));
+  Assert.IsTrue(Scan);
+  Assert.IsTrue(Marked('build'));
+  Assert.IsTrue(Marked('one two.log'));
+  Assert.IsTrue(EditIgnoreRule(Path, 'one two.log', False, False));
+  Assert.IsTrue(EditIgnoreRule(Path, 'build', True, False));
+  Assert.AreEqual('/XF keep.log other.log'#10, TFile.ReadAllText(Path));
 end;
 
 procedure TTestIgnoreRules.HidingRespectsEntryTypesAndIgnoresDimPercent;

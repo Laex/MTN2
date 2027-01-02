@@ -12,6 +12,8 @@ type
     DimPercent: Integer;
   end;
 
+function LocalRuleFiles(const ADir, ANames: string; const ACancel: IJobCancelToken): TArray<string>;
+function EditIgnoreRule(const APath, AName: string; AIsDir, AIgnore: Boolean): Boolean;
 function ExplainIgnore(const ADir, AName: string; AIsDir: Boolean;
   const AOptions: TIgnoreOptions; const ACancel: IJobCancelToken;
   out AMatch: TIgnoreMatch): Boolean;
@@ -122,6 +124,143 @@ begin
   finally
     Seen.Free;
     Matches.Free;
+  end;
+end;
+
+function LocalRuleFiles(const ADir, ANames: string; const ACancel: IJobCancelToken): TArray<string>;
+begin
+  Result := nil;
+  if LocalFolder(ADir) then
+    Result := RulePaths(ADir, RuleNames(ANames), ACancel);
+end;
+
+function LiteralRule(const AName: string; AIsDir: Boolean): string;
+var
+  C: Char;
+begin
+  Result := '/';
+  for C in AName do
+  begin
+    if CharInSet(C, ['\', '*', '?', '[', ']']) then
+      Result := Result + '\';
+    Result := Result + C;
+  end;
+  if AIsDir then
+    Result := Result + '/';
+end;
+
+function EditIgnoreRule(const APath, AName: string; AIsDir, AIgnore: Boolean): Boolean;
+const
+  Switch: array[Boolean] of string = ('/XF ', '/XD ');
+var
+  Stream: TFileStream;
+  Bytes, Updated: TBytes;
+  Encoding: TEncoding;
+  S, Rule, Eol, Line, Output: string;
+  Job, Found, SingleToken: Boolean;
+  I, Start, Last: Integer;
+begin
+  Result := False;
+  if (AName = '') or (AName = '.') or (AName = '..') or
+     (AName.IndexOfAny([#0, #10, #13, '/']) >= 0) or (TrimRight(AName) <> AName) or
+     not TFile.Exists(APath, False) or ((FileGetAttr(APath, False) and faSymLink) <> 0) then
+    Exit;
+  Job := SameText(ExtractFileName(APath), 'exclude.rcj');
+  // An unquoted Robocopy entry with spaces or tabs names multiple items.
+  SingleToken := Job and (AName.IndexOfAny([' ', #9]) < 0);
+  if Job then
+  begin
+    if AName.IndexOfAny(['"', '*', '?', '[', ']', '\', ':']) >= 0 then
+      Exit;
+    Rule := Switch[AIsDir] + '"' + AName + '"';
+  end
+  else
+    Rule := LiteralRule(AName, AIsDir);
+
+  Stream := TFileStream.Create(APath, fmOpenReadWrite or fmShareDenyWrite);
+  try
+    if Stream.Size > 1048576 then
+      Exit;
+    SetLength(Bytes, Stream.Size);
+    if Length(Bytes) > 0 then
+      Stream.ReadBuffer(Bytes[0], Length(Bytes));
+    Encoding := TUTF8Encoding.Create;
+    try
+      S := Encoding.GetString(Bytes);
+      Updated := Encoding.GetBytes(S);
+      if (Pos(#0, S) > 0) or (Length(Updated) <> Length(Bytes)) or
+         ((Length(Bytes) > 0) and not CompareMem(@Updated[0], @Bytes[0], Length(Bytes))) then
+        Exit;
+      Eol := sLineBreak;
+      if Pos(#13#10, S) > 0 then
+        Eol := #13#10
+      else if Pos(#10, S) > 0 then
+        Eol := #10;
+
+      // Keep other lines byte-for-byte, including comments and mixed line endings.
+      I := 1;
+      if S.StartsWith(#$FEFF) then
+        Inc(I);
+      Last := 1;
+      Found := False;
+      Output := '';
+      while I <= Length(S) do
+      begin
+        Start := I;
+        while (I <= Length(S)) and not CharInSet(S[I], [#13, #10]) do
+          Inc(I);
+        Line := Copy(S, Start, I - Start);
+        if (I <= Length(S)) and (S[I] = #13) then
+          Inc(I);
+        if (I <= Length(S)) and (S[I] = #10) then
+          Inc(I);
+        if (Line = Rule) or (not Job and (Line = '!' + Rule)) or
+           (SingleToken and (Line = Switch[AIsDir] + AName)) then
+        begin
+          Found := True;
+          Output := Output + Copy(S, Last, Start - Last);
+          Last := I;
+        end;
+      end;
+      Output := Output + Copy(S, Last, MaxInt);
+      if Job and not AIgnore then
+      begin
+        // Robocopy has no negation. Never remove a shared mask.
+        if not Found then
+          Exit;
+      end
+      else
+      begin
+        if not AIgnore then
+          Rule := '!' + Rule;
+        if (Output <> '') and (Output <> #$FEFF) and
+           not CharInSet(Output[Length(Output)], [#10, #13]) then
+          Output := Output + Eol;
+        Output := Output + Rule + Eol;
+      end;
+      if Output = S then
+        Exit(True);
+      Updated := Encoding.GetBytes(Output);
+      if Length(Updated) > 1048576 then
+        Exit;
+      Stream.Position := 0;
+      try
+        if Length(Updated) > 0 then
+          Stream.WriteBuffer(Updated[0], Length(Updated));
+        Stream.Size := Length(Updated);
+      except
+        Stream.Position := 0;
+        if Length(Bytes) > 0 then
+          Stream.WriteBuffer(Bytes[0], Length(Bytes));
+        Stream.Size := Length(Bytes);
+        raise;
+      end;
+      Result := True;
+    finally
+      Encoding.Free;
+    end;
+  finally
+    Stream.Free;
   end;
 end;
 
