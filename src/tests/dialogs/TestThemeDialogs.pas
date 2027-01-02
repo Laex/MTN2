@@ -16,6 +16,7 @@ type
   public
     [Test] procedure TestCustomizeBuiltInSavesNewTheme;
     [Test] procedure TestCancelReselectsActiveTheme;
+    [Test] procedure TestPickerPreviewsUntilCancelOrAccept;
     [Test] procedure TestUserThemeIsEditedInPlace;
     [Test] procedure TestNewThemeNameMustBeFree;
     [Test] procedure TestBlankThemeStandsAlone;
@@ -264,6 +265,49 @@ begin
     Assert.AreEqual('Nord', ThemeExtendsText(Doc.Extends), 'extends the built-in');
     Assert.AreEqual(1, SetSlotCount(Doc), 'only the changed role is stored');
     Assert.AreEqual<TAlphaColor>(TAlphaColor($FF123456), Doc.Colors[trWindowBg].Value);
+  finally
+    Rig.Free;
+  end;
+end;
+
+procedure TTestThemeDialogs.TestPickerPreviewsUntilCancelOrAccept;
+var
+  Rig: TRig;
+  Themes: TArray<TThemeInfo>;
+  Target: Integer;
+  Key: Word;
+  Ch: Char;
+  procedure MoveSelection;
+  begin
+    Rig.Ctrl.OpenPicker;
+    Rig.Dialog.FocusControlById('themes');
+    if Target = 0 then
+      Key := vkHome
+    else
+      Key := vkEnd;
+    Ch := #0;
+    Rig.Dialog.HandleInput(Key, [], Ch);
+    Assert.AreEqual(Themes[Target].Id, Rig.LastPreview.Id);
+    Assert.AreEqual('Nord', Rig.ActiveId);
+    Assert.AreEqual('', Rig.Selected);
+  end;
+begin
+  Rig := TRig.Create;
+  try
+    Themes := GetAvailableThemes;
+    Assert.IsTrue(Length(Themes) > 1);
+    Target := 0;
+    if Themes[Target].Id = Rig.ActiveId then
+      Target := High(Themes);
+    MoveSelection;
+    Rig.Ctrl.DispatchCommand(hdkTheme, 'cancel');
+    Assert.AreEqual('Nord', Rig.LastPreview.Id);
+    Assert.IsFalse(Assigned(Rig.Dialog.OnListSelected));
+    MoveSelection;
+    Rig.Ctrl.DispatchCommand(hdkTheme, 'ok');
+    Assert.AreEqual(Themes[Target].Id, Rig.Selected);
+    Assert.AreEqual(Themes[Target].Id, Rig.LastPreview.Id);
+    Assert.IsFalse(Assigned(Rig.Dialog.OnListSelected));
   finally
     Rig.Free;
   end;

@@ -10,6 +10,7 @@ type
   TTestSevenZipUri = class
   public
     [Test] procedure Run;
+    [Test] [Category('WindowsOnly')] procedure NetworkArchiveInsideBangFolder;
   end;
 
 implementation
@@ -20,6 +21,23 @@ uses
   uTextEncoding;
 
 { TTestSevenZipUri }
+
+procedure TTestSevenZipUri.NetworkArchiveInsideBangFolder;
+const
+  Archive = 'file://server.invalid/share/Games!/pack.zip';
+  Entry = Archive + '!/inner.zip!/doc.txt';
+var
+  Base: string;
+  Parts: TArray<string>;
+begin
+  Assert.IsTrue(SplitArchiveUri(Entry, Base, Parts));
+  Assert.AreEqual(Archive, Base);
+  Assert.AreEqual<Integer>(2, Length(Parts));
+  Assert.AreEqual('inner.zip', Parts[0]);
+  Assert.AreEqual('doc.txt', Parts[1]);
+  Assert.IsFalse(SameVfsUri(Entry, 'file:///C:/Work'));
+  Assert.IsTrue(SameVfsUri(Entry, Entry));
+end;
 
 procedure TTestSevenZipUri.Run;
 begin

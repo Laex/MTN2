@@ -464,6 +464,7 @@ type
     procedure HostPreviewTheme(const ASpec: TThemeSpec);
     function HostGetDisplaySettings: TDisplaySettings;
     procedure HostApplyDisplaySettings(const ASettings: TDisplaySettings);
+    procedure SetPreviewFont(const AHandler: TSettingsPreviewFont);
     procedure HostOpenTerminal(const AProfileId, ACwd: string);
     procedure HostSetConsoleProfile(const AProfileId: string);
     function HostGetConsoleProfile: string;
@@ -1597,6 +1598,7 @@ type
     property OnThemePreview: TThemePreviewEvent read FOnThemePreview write FOnThemePreview;
     property OnGetActiveThemeId: TGetThemeIdEvent read FOnGetActiveThemeId write FOnGetActiveThemeId;
     property OnApplyDisplaySettings: TDisplaySettingsEvent read FOnApplyDisplaySettings write FOnApplyDisplaySettings;
+    property OnPreviewFont: TSettingsPreviewFont write SetPreviewFont;
     property OnGetDisplaySettings: TGetDisplaySettingsEvent read FOnGetDisplaySettings write FOnGetDisplaySettings;
     function GetCmdFocused: Boolean;
     function GetKeyHintsEnabled: Boolean;
@@ -2959,6 +2961,11 @@ begin
     Result := DefaultDisplaySettings;
 end;
 
+procedure TDualPanelWindow.SetPreviewFont(const AHandler: TSettingsPreviewFont);
+begin
+  FSettings.OnPreviewFont := AHandler;
+end;
+
 procedure TDualPanelWindow.HostApplyDisplaySettings(const ASettings: TDisplaySettings);
 begin
   if Assigned(FOnApplyDisplaySettings) then
@@ -3207,6 +3214,8 @@ end;
 
 procedure TDualPanelWindow.HostDialogValueChanged(const AControlId: string);
 begin
+  if FDialogKind = hdkDisplay then
+    FSettings.PreviewFont(AControlId);
   if (FDialogKind = hdkColumnsConfig) and SameText(AControlId, 'brief_mode') then
     FSettings.UpdateBriefWidthField;
   if (FDialogKind = hdkJobConfirm) and SameText(AControlId, 'pack_type') then

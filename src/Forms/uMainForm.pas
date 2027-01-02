@@ -42,6 +42,8 @@ type
       Shift: TShiftState);
   private
     FRenderer: TTerminalRenderer;
+    FFontPreview: Boolean;
+    FBeforeFontPreview: TDisplaySettings;
     FTheme: IThemeRenderer;
     /// <summary>The active theme: every window and dialog holds its shared
     /// IThemeRenderer, so switching it repaints them all without recreating
@@ -198,6 +200,7 @@ type
     function GetConsoleCwdToPanels: Boolean;
     procedure SetConsoleCwdToPanels(AValue: Boolean);
     function GetDisplaySettings: TDisplaySettings;
+    procedure PreviewFont(const ASettings: TDisplaySettings; APreview: Boolean);
     procedure ApplyDisplaySettings(const ASettings: TDisplaySettings);
     /// <summary>Theme to instantiate (session.json's 'theme') and the
     /// legacy coloring file (session.json's 'themeFile') for this run.
@@ -1446,6 +1449,7 @@ begin
   FDualPanel.OnGetActiveThemeId := GetActiveThemeId;
   FDualPanel.OnGetDisplaySettings := GetDisplaySettings;
   FDualPanel.OnApplyDisplaySettings := ApplyDisplaySettings;
+  FDualPanel.OnPreviewFont := PreviewFont;
   FMdi.AttachWindow(FDualPanel);
 end;
 
@@ -1749,10 +1753,26 @@ begin
   Result.Language := CurrentLocale;
 end;
 
+procedure TMainForm.PreviewFont(const ASettings: TDisplaySettings; APreview: Boolean);
+begin
+  if not Assigned(FRenderer) then
+    Exit;
+  if APreview and not FFontPreview then
+    FBeforeFontPreview := GetDisplaySettings;
+  FFontPreview := APreview;
+  FRenderer.SetFont(ASettings.FontName, ASettings.FontSize,
+    ClientWidth, ClientHeight, Canvas, ASettings.FallbackFont);
+  if not SameValue(FRenderer.Zoom, ASettings.Zoom) then
+    FRenderer.SetZoom(ASettings.Zoom, ClientWidth, ClientHeight, Canvas);
+  UpdateCaption;
+  Recompose;
+end;
+
 procedure TMainForm.ApplyDisplaySettings(const ASettings: TDisplaySettings);
 var
   LanguageChanged: Boolean;
 begin
+  FFontPreview := False;
   FCursorBlinkEnabled := ASettings.CursorBlink;
   FSession.CursorBlink := ASettings.CursorBlink;
   FSession.CursorBlinkMs := ClampDisplayBlinkMs(ASettings.CursorBlinkMs);
@@ -2037,7 +2057,9 @@ begin
     Exit;
   CaptureNormalBounds;
   Sess.Version := cSessionVersion;
-  if Assigned(FRenderer) then
+  if FFontPreview then
+    Sess.Zoom := FBeforeFontPreview.Zoom
+  else if Assigned(FRenderer) then
     Sess.Zoom := FRenderer.Zoom
   else
     Sess.Zoom := 1.0;
@@ -2080,7 +2102,13 @@ begin
   // loaded from session.json at startup) - always the source of truth here.
   Sess.ThemeName := FThemes.ThemeId;
   Sess.ThemeFile := '';
-  if Assigned(FRenderer) then
+  if FFontPreview then
+  begin
+    Sess.FontName := FBeforeFontPreview.FontName;
+    Sess.FallbackFont := FBeforeFontPreview.FallbackFont;
+    Sess.FontSize := FBeforeFontPreview.FontSize;
+  end
+  else if Assigned(FRenderer) then
   begin
     Sess.FontName := FRenderer.FontName;
     Sess.FallbackFont := FRenderer.FallbackFont;

@@ -62,6 +62,7 @@ type
     FOnShowInfo: TThemeShowInfo;
     /// <summary>Theme ids behind the picker's rows / the "based on" choices.</summary>
     FThemeIds: TArray<string>;
+    FPickerPreview: Boolean;
     /// <summary>The theme being edited: only what it sets.</summary>
     FDoc: TThemeDoc;
     /// <summary>Id of the user theme edited in place; '' for a new theme or a
@@ -93,6 +94,7 @@ type
     procedure SetKind(AKind: THostDialogKind);
     procedure Notify;
     procedure ShowPicker(const ASelectId, AStatus: string);
+    procedure EndPicker(ARestore: Boolean);
     procedure BeginCustomize(AIndex: Integer);
     procedure BeginNew(AIndex: Integer);
     procedure BeginDelete(AIndex: Integer);
@@ -277,8 +279,36 @@ begin
   if AStatus <> '' then
     DialogSetLabelText(Decl, 'status', AStatus);
   SetKind(hdkTheme);
+  FDialog.OnListSelected :=
+    procedure(const AControlId: string)
+    var
+      Idx: Integer;
+      Spec: TThemeSpec;
+    begin
+      if (AControlId <> 'themes') or not Assigned(FOnPreview) or
+         not Assigned(FOnGetActiveId) then
+        Exit;
+      Idx := FDialog.GetListSelectedIndex('themes');
+      if (Idx < 0) or (Idx > High(FThemeIds)) then
+        Exit;
+      if TryLoadThemeSpec(FThemeIds[Idx], Spec) then
+      begin
+        FPickerPreview := True;
+        FOnPreview(Spec);
+      end;
+    end;
   FDialog.Open(Decl, FOnCommand);
   Notify;
+end;
+
+procedure TThemeDialogController.EndPicker(ARestore: Boolean);
+var
+  Spec: TThemeSpec;
+begin
+  FDialog.OnListSelected := nil;
+  if ARestore and FPickerPreview and TryLoadThemeSpec(FOnGetActiveId(), Spec) then
+    FOnPreview(Spec);
+  FPickerPreview := False;
 end;
 
 procedure TThemeDialogController.BeginCustomize(AIndex: Integer);
@@ -306,6 +336,7 @@ begin
     FEditingId := Info.Id;
     FNameConfirmed := True;
   end;
+  EndPicker(False);
   SetLength(FSections, 0);
   ShowEditor(0, '');
   Preview;
@@ -341,6 +372,7 @@ end;
 
 procedure TThemeDialogController.BeginNew(AIndex: Integer);
 begin
+  EndPicker(True);
   ShowNewDialog('', AIndex + 1, '');
 end;
 
@@ -360,6 +392,7 @@ begin
     Notify;
     Exit;
   end;
+  EndPicker(True);
   FDeleteId := Info.Id;
   Decl := BuildConfirmDialog(T('ui.theme.deleteTitle', 'Delete theme'),
     Format(T('ui.theme.deleteConfirm', 'Delete theme "%s"?'), [Info.DisplayName]));
@@ -382,10 +415,12 @@ begin
     BeginDelete(Idx)
   else
   begin
-    Accepted := DialogCmdIsListAccept(AControlId, 'themes');
+    Accepted := DialogCmdIsListAccept(AControlId, 'themes') and
+      (Idx >= 0) and (Idx <= High(FThemeIds)) and
+      (FThemeIds[Idx] <> '') and Assigned(FOnSelect);
+    EndPicker(not Accepted);
     FDialog.Close;
-    if Accepted and (Idx >= 0) and (Idx <= High(FThemeIds)) and
-       (FThemeIds[Idx] <> '') and Assigned(FOnSelect) then
+    if Accepted then
       FOnSelect(FThemeIds[Idx]);
     SetLength(FThemeIds, 0);
   end;

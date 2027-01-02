@@ -6,9 +6,17 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+## Dev v0.6.2.2 – 2027-01-02
+
+### Changed
+
+- The Font section in Settings previews changes to the font, size and zoom. OK keeps the changes. Cancel, Esc or the close button restores the original settings.
+- The theme dialog previews the highlighted theme immediately. OK keeps it, while Cancel or the close button restores the original theme.
+
 ### Fixed
 
 - On Windows, restoring tabs and navigating to folders no longer wait for an unresponsive network drive or UNC share before starting the background listing.
+- Opening a folder on Windows no longer stalls when the visit history contains an archive under a folder ending in `!` on an unreachable network drive.
 
 ## v0.6.2 – 2027-01-02
 

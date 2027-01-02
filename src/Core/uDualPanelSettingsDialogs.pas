@@ -24,6 +24,8 @@ type
   TSettingsShowStub = reference to procedure(const ATitle, ADetail: string);
   TSettingsGetDisplay = reference to function: TDisplaySettings;
   TSettingsApplyDisplay = reference to procedure(const ASettings: TDisplaySettings);
+  TSettingsPreviewFont = reference to procedure(const ASettings: TDisplaySettings;
+    APreview: Boolean);
   /// <summary>Section the Settings window opens on.</summary>
   TSettingsStart = (ssDisplay, ssInterface, ssConsole);
 
@@ -58,6 +60,8 @@ type
     FOnShowStub: TSettingsShowStub;
     FOnGetDisplay: TSettingsGetDisplay;
     FOnApplyDisplay: TSettingsApplyDisplay;
+    FOnPreviewFont: TSettingsPreviewFont;
+    FFontPreview: Boolean;
     FProfileIds: TArray<string>;
     /// <summary>Environment profile list: the shell profile it is for and the
     /// names it offers after its "none" row.</summary>
@@ -81,7 +85,6 @@ type
     /// other dialog's fields are kept. Also the size it opened with (pixels)
     /// and its list row: OK without touching the size keeps the exact value -- a
     /// size set outside the list (session.json) is not rounded to it.</summary>
-    FOpenFontSize: Single;
     FOpenDisplay: TDisplaySettings;
     FOpenFontSizeIdx: Integer;
     /// <summary>Settings window: the merged declaration, the sections of the
@@ -104,6 +107,7 @@ type
     procedure LaunchTerminalProfile(AIndex: Integer);
     function BuildDisplaySource(const ACur: TDisplaySettings): TDialogDeclaration;
     function BuildInterfaceSource(const ACur: TDisplaySettings): TDialogDeclaration;
+    procedure ReadFontFields(var ADisp: TDisplaySettings);
     procedure ReadDisplayFields(var ADisp: TDisplaySettings);
     procedure ReadInterfaceFields(var ADisp: TDisplaySettings);
     procedure ReadConsoleFields;
@@ -121,6 +125,8 @@ type
       const AOnGetDisplay: TSettingsGetDisplay;
       const AOnApplyDisplay: TSettingsApplyDisplay);
     procedure UpdateBriefWidthField;
+    procedure PreviewFont(const AControlId: string);
+    property OnPreviewFont: TSettingsPreviewFont read FOnPreviewFont write FOnPreviewFont;
     /// <summary>AConfig is the choice the dialog starts from.</summary>
     procedure OpenColumns(const AConfig: TCustomColumnsConfig; const AScheme: string = '');
     /// <summary>Lists the mask groups and lets the user add, change and delete them.</summary>
@@ -437,7 +443,6 @@ begin
   if not GFontSettingsApply then
     Note := T('ui.display.terminalFont',
       'The terminal sets the font and cell size.');
-  FOpenFontSize := ACur.FontSize;
   FOpenFontSizeIdx := IndexOfDisplayFontSize(ACur.FontSize);
   Result := BuildDisplayDialog(Fonts, FontIdx,
     FOpenFontSizeIdx, IndexOfDisplayZoom(ACur.Zoom),
@@ -553,6 +558,7 @@ begin
 
   SetKind(hdkDisplay);
   FOpenDisplay := Cur;
+  FFontPreview := False;
   Display := BuildDisplaySource(Cur);
   Iface := BuildInterfaceSource(Cur);
   InterfaceStart := Length(Display.Controls[DialogTabStripIndex(Display.Controls)].Items);
@@ -562,6 +568,8 @@ begin
     T('ui.settings.sections', 'Up and Down choose a section; typing narrows the list.');
   FSettingsQuery := '';
   FDialog.Open(FSettingsDecl, FOnCommand);
+  if GFontSettingsApply and Assigned(FOnPreviewFont) then
+    FDialog.OnListSelected := PreviewFont;
   FDialog.SetLabelText('search_caption', T('ui.settings.search', 'Search'));
   FDialog.SetLabelText(cSettingsQueryId, '');
   Start := -1;
@@ -1083,20 +1091,41 @@ begin
   end;
 end;
 
+procedure TSettingsDialogController.ReadFontFields(var ADisp: TDisplaySettings);
+var
+  Idx: Integer;
+begin
+  ADisp.FontName := FDialog.GetListSelectedText('fonts');
+  Idx := FDialog.GetListSelectedIndex('font_size');
+  if Idx <> FOpenFontSizeIdx then
+    ADisp.FontSize := DisplayFontSizeAt(Idx);
+  Idx := FDialog.GetListSelectedIndex('zoom');
+  if Idx <> IndexOfDisplayZoom(FOpenDisplay.Zoom) then
+    ADisp.Zoom := DisplayZoomAt(Idx);
+end;
+
+procedure TSettingsDialogController.PreviewFont(const AControlId: string);
+var
+  Disp: TDisplaySettings;
+begin
+  if not GFontSettingsApply or not Assigned(FOnPreviewFont) or
+     ((AControlId <> 'fonts') and (AControlId <> 'font_size') and
+      (AControlId <> 'zoom')) then
+    Exit;
+  Disp := FOpenDisplay;
+  ReadFontFields(Disp);
+  FFontPreview := True;
+  FOnPreviewFont(Disp, True);
+end;
+
 procedure TSettingsDialogController.ReadDisplayFields(var ADisp: TDisplaySettings);
 var
   Disp: TDisplaySettings;
-  ShadowIdx, SizeIdx, MarkedIdx: Integer;
+  ShadowIdx, MarkedIdx: Integer;
 begin
   Disp := ADisp;
-  Disp.FontName := FDialog.GetListSelectedText('fonts');
+  ReadFontFields(Disp);
   Disp.FallbackFont := Trim(FDialog.GetInputValue('font_fallback'));
-  SizeIdx := FDialog.GetListSelectedIndex('font_size');
-  if SizeIdx = FOpenFontSizeIdx then
-    Disp.FontSize := FOpenFontSize
-  else
-    Disp.FontSize := DisplayFontSizeAt(SizeIdx);
-  Disp.Zoom := DisplayZoomAt(FDialog.GetListSelectedIndex('zoom'));
   Disp.CursorBlink := FDialog.GetCheckbox('blink');
   Disp.CursorBlinkMs := DisplayBlinkMsAt(FDialog.GetListSelectedIndex('blink_ms'));
   Disp.ShowPanelIcons := FDialog.GetCheckbox('panel_icons');
@@ -1209,6 +1238,7 @@ begin
       FOnResetKeyHints();
     Exit;
   end;
+  FDialog.OnListSelected := nil;
   Accepted := DialogCmdIsAccept(AControlId);
   if Accepted then
   begin
@@ -1218,7 +1248,10 @@ begin
     ReadConsoleFields;
     if Assigned(FOnApplyDisplay) then
       FOnApplyDisplay(Disp);
-  end;
+  end
+  else if FFontPreview then
+    FOnPreviewFont(FOpenDisplay, False);
+  FFontPreview := False;
   FDialog.Close;
   SetLength(FLanguageCodes, 0);
   if Accepted then

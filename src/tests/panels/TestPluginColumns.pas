@@ -30,6 +30,7 @@ type
     [Test] procedure TestColumnsDialogListsPluginColumns;
     [Test] procedure BriefWidthModeControlsInput;
     [Test] procedure PaletteOpensBriefSettingsInEachMode;
+    [Test] procedure FontChangesPreviewUntilCancelOrAccept;
     [Test] procedure PaletteListsStandaloneSettings;
     [Test] procedure ConsoleOptionsOpenTheScrollbackPage;
     [Test] procedure BriefFieldsStayInsideFrame;
@@ -551,6 +552,82 @@ begin
     end;
   finally
     SetLocale('');
+  end;
+end;
+
+procedure TTestPluginColumns.FontChangesPreviewUntilCancelOrAccept;
+var
+  Host: TDialogHost;
+  Settings: TSettingsDialogController;
+  Original, Shown, Saved: TDisplaySettings;
+  Previewing, Accepted: Boolean;
+
+  procedure MoveDown(const AId: string);
+  var
+    Key: Word;
+    Ch: Char;
+  begin
+    Host.FocusControlById(AId);
+    Key := vkDown;
+    Ch := #0;
+    Host.HandleInput(Key, [], Ch);
+  end;
+
+begin
+  Original := DefaultDisplaySettings;
+  Original.FontSize := 13.5;
+  Original.Zoom := 1.03;
+  Accepted := False;
+  Previewing := False;
+  Host := TDialogHost.Create(nil);
+  Settings := TSettingsDialogController.Create(Host, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+    nil,
+    function: TDisplaySettings
+    begin
+      Result := Original;
+    end,
+    procedure(const ASettings: TDisplaySettings)
+    begin
+      Saved := ASettings;
+      Accepted := True;
+    end);
+  try
+    Settings.OnPreviewFont :=
+      procedure(const ASettings: TDisplaySettings; APreview: Boolean)
+      begin
+        Shown := ASettings;
+        Previewing := APreview;
+      end;
+    Host.OnValueChanged := Settings.PreviewFont;
+    Settings.OpenDisplay;
+    Host.SetListItems('fonts', ['First', 'Second'], 0);
+    MoveDown('fonts');
+    Assert.IsTrue(Previewing);
+    Assert.AreEqual('Second', Shown.FontName);
+    Assert.IsTrue(Shown.FontSize = Original.FontSize);
+    Assert.IsTrue(Shown.Zoom = Original.Zoom);
+    MoveDown('font_size');
+    Assert.IsTrue(Shown.FontSize = DisplayFontSizeAt(IndexOfDisplayFontSize(Original.FontSize) + 1));
+    MoveDown('zoom');
+    Assert.IsTrue(Shown.Zoom = DisplayZoomAt(IndexOfDisplayZoom(Original.Zoom) + 1));
+    Assert.AreEqual('Second', Shown.FontName);
+    Assert.IsFalse(Accepted);
+    Settings.DispatchCommand(hdkDisplay, cDlgCmdCancel);
+    Assert.IsFalse(Previewing);
+    Assert.AreEqual(Original.FontName, Shown.FontName);
+    Assert.IsTrue(Shown.FontSize = Original.FontSize);
+    Assert.IsTrue(Shown.Zoom = Original.Zoom);
+    Assert.IsFalse(Accepted);
+    Settings.OpenDisplay;
+    MoveDown('zoom');
+    Settings.DispatchCommand(hdkDisplay, cDlgCmdOk);
+    Assert.IsTrue(Accepted);
+    Assert.IsTrue(Saved.Zoom = Shown.Zoom);
+    Assert.IsTrue(Saved.Zoom <> Original.Zoom);
+    Assert.IsFalse(Assigned(Host.OnListSelected));
+  finally
+    Settings.Free;
+    Host.Free;
   end;
 end;
 

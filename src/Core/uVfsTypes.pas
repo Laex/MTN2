@@ -1795,11 +1795,12 @@ begin
 end;
 
 // The '!/' that ends the archive file's path. A folder whose name ends in '!'
-// ("Games!/a.rar") also makes a '!/', so a marker counts only when the path
-// before it is an existing file; with none, the first marker is used.
+// ("Games!/a.rar") also makes a '!/'. Prefer a file extension or an existing
+// local file, falling back to the first marker for ambiguous paths.
 function FindArchiveMarker(const AURI: string): Integer;
 var
   P: Integer;
+  Path: string;
 begin
   Result := Pos('!/', AURI);
   // A single marker is the answer whether or not the file exists, so the
@@ -1813,7 +1814,9 @@ begin
     // extensionless one ("Games!/a.rar") needs the existence check.
     if SafeExtension(Copy(AURI, 1, P - 1)) <> '' then
       Exit(P);
-    if FileExists(ArchiveBaseLocalPath(Copy(AURI, 1, P - 1))) then
+    // History comparisons run on the UI thread, even for inactive shares.
+    Path := ArchiveBaseLocalPath(Copy(AURI, 1, P - 1));
+    if not PlatformIsNetworkPath(Path) and FileExists(Path) then
       Exit(P);
     P := Pos('!/', AURI, P + 1);
   end;
@@ -1943,7 +1946,9 @@ begin
       SameText(GenericVfsSchemeOf(A), GenericVfsSchemeOf(B)) and
       SameText(GenericVfsAuthorityOf(A), GenericVfsAuthorityOf(B)) and
       SameText(GenericVfsPathOf(A), GenericVfsPathOf(B)));
-  if not HasArchiveChain(A) and not HasArchiveChain(B) then
+  if HasArchiveChain(A) <> HasArchiveChain(B) then
+    Exit(False);
+  if not HasArchiveChain(A) then
     Exit(SameLocalPath(FileUriToPath(A), FileUriToPath(B)));
   if not SplitArchiveUri(A, BaseA, SegA) then
     Exit(False);
