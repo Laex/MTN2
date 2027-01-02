@@ -6,6 +6,9 @@ unit uPlatformPaths;
 
 interface
 
+/// <summary>UNC path or mapped network drive, without opening the folder.</summary>
+function PlatformIsNetworkPath(const APath: string): Boolean;
+
 /// <summary>True for an existing directory, including a symlink to one.</summary>
 function PlatformIsDirectory(const AApiPath: string): Boolean;
 
@@ -32,6 +35,11 @@ uses
 
 function realpath(APath, AResolved: MarshaledAString): MarshaledAString; cdecl;
   external libc name 'realpath';
+
+function PlatformIsNetworkPath(const APath: string): Boolean;
+begin
+  Result := False;
+end;
 
 function PlatformPosixPaths: Boolean;
 begin

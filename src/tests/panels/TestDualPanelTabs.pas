@@ -17,6 +17,7 @@ type
     [Test] procedure TestEmbeddedWorkspace;
     [Test] procedure TestSessionExportFilter;
     [Test] procedure MissingFolderFallsBackToExistingParent;
+    [Test] [Category('WindowsOnly')] procedure RestoreKeepsNetworkFolder;
     [Test] procedure FindResultsTabReturnsToItsFolderOnRestore;
     [Test] procedure DisabledSchemeReturnsToPreviousFolder;
     [Test] [Category('WindowsOnly')] procedure TestResolvePanelDriveUri;
@@ -491,6 +492,22 @@ end;
 procedure TTestDualPanelTabs.TestSessionExportFilter;
 begin
   TestDualPanelTabs.TestSessionExportFilter;
+end;
+
+procedure TTestDualPanelTabs.RestoreKeepsNetworkFolder;
+var
+  State: TDualPanelWindowState;
+  Uri: string;
+begin
+  Uri := PathToFileUri('\\server.invalid\share\folder');
+  State := Default(TDualPanelWindowState);
+  SetLength(State.WorkspaceTabs, 1);
+  State.WorkspaceTabs[0] := MakeWs(1, wkPanels);
+  SetLength(State.WorkspaceTabs[0].State.LeftPanel.Tabs, 1);
+  State.WorkspaceTabs[0].State.LeftPanel.Tabs[0] := MakeTab(1, 'folder', Uri);
+  TDualPanelTabManager.ReplaceUnavailableFolders(State);
+  Assert.AreEqual(Uri, State.WorkspaceTabs[0].State.LeftPanel.Tabs[0].CurrentURI);
+  Assert.AreEqual(Uri, ResolveFileUri(Uri));
 end;
 
 procedure TTestDualPanelTabs.MissingFolderFallsBackToExistingParent;

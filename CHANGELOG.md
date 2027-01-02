@@ -6,6 +6,10 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
+### Fixed
+
+- On Windows, restoring tabs and navigating to folders no longer wait for an unresponsive network drive or UNC share before starting the background listing.
+
 ## v0.6.2 – 2027-01-02
 
 ### New

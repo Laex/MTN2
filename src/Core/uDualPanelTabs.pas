@@ -175,7 +175,8 @@ type
       const AState: TDualPanelWindowState): TDualPanelWindowState;
     /// <summary>Local folders of the restored panel tabs that are missing or
     /// unreachable are replaced by the nearest existing parent, or by the first
-    /// available drive root when no parent is left. Search results and disabled
+    /// available drive root when no parent is left. Network folders are opened
+    /// by the asynchronous panel reader. Search results and disabled
     /// plugin tabs return to the preceding folder.</summary>
     class procedure ReplaceUnavailableFolders(var AState: TDualPanelWindowState;
       const ADisabled: TFunc<string, Boolean> = nil);
@@ -877,7 +878,7 @@ begin
       Exit(PathToFileUri(Root));
   end;
   for C := 'C' to 'Z' do
-    if LocalPathIsDirectory(C + ':\') then
+    if not PlatformIsNetworkPath(C + ':\') and LocalPathIsDirectory(C + ':\') then
       Exit(PathToFileUri(C + ':\'));
   Result := AUri;
 end;
@@ -944,7 +945,7 @@ begin
         if not Panel.Tabs[I].CurrentURI.StartsWith('file:', True) then
           Continue;
         Path := FileUriToPath(Panel.Tabs[I].CurrentURI);
-        if (Path = '') or LocalPathIsDirectory(Path) then
+        if (Path = '') or PlatformIsNetworkPath(Path) or LocalPathIsDirectory(Path) then
           Continue;
         NewUri := AvailableFolderUri(Panel.Tabs[I].CurrentURI);
         if NewUri = Panel.Tabs[I].CurrentURI then

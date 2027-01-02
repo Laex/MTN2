@@ -1607,18 +1607,9 @@ begin
   Result := P;
   if P = '' then
     Exit;
-  // A drive root can't be a symlink/junction, so there's nothing to resolve
-  // -- skip straight past every synchronous Win32 call below before even
-  // touching the filesystem. LocalPathIsDirectory/CreateFile/
-  // GetFinalPathNameByHandle all block for as long as an unresponsive
-  // network drive takes to answer (which can be a very long time), and this
-  // function runs on the UI thread: it's the first thing NavigateSideTo does
-  // (via ResolveVfsUri/ResolveFileUri), on every single navigation --
-  // including Change Drive and Ctrl+Left/Right, which always target a drive
-  // root. (Keeping mapped drive roots as letters also keeps URI round-trip
-  // working: expanding one via GetFinalPathName yields UNC, which fails with
-  // "Path not found".)
-  if IsWindowsDriveRoot(P) or IsUncServerRoot(P) then
+  // Keep mapped letters and UNC paths intact. Probing a network folder here
+  // would block navigation before the asynchronous listing can start.
+  if IsWindowsDriveRoot(P) or PlatformIsNetworkPath(P) then
     Exit;
   if not LocalPathIsDirectory(P) then
     Exit;

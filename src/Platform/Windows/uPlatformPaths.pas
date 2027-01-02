@@ -7,6 +7,9 @@ unit uPlatformPaths;
 
 interface
 
+/// <summary>UNC path or mapped network drive, without opening the folder.</summary>
+function PlatformIsNetworkPath(const APath: string): Boolean;
+
 /// <summary>True for an existing directory, including a junction or symlink
 /// to one (Delphi's DirectoryExists misses some junctions).</summary>
 function PlatformIsDirectory(const AApiPath: string): Boolean;
@@ -31,6 +34,13 @@ implementation
 
 uses
   Winapi.Windows;
+
+function PlatformIsNetworkPath(const APath: string): Boolean;
+begin
+  Result := (Length(APath) >= 2) and (APath[1] = '\') and (APath[2] = '\');
+  if not Result and (Length(APath) >= 2) and (APath[2] = ':') then
+    Result := GetDriveType(PChar(Copy(APath, 1, 2) + '\')) = DRIVE_REMOTE;
+end;
 
 function PlatformPosixPaths: Boolean;
 begin
