@@ -6,116 +6,46 @@ This file describes what changes for the user from version to version: new featu
 
 ## Unreleased
 
-## Dev v0.6.1.18 – 2027-01-02
-
-### Added
-
-- **Plugins – Edit ignore list** lets the file or folder under the cursor be ignored or included again. The dialog lists rule files in the current folder with a description of each.
-
-## Dev v0.6.1.17 – 2027-01-01
-
-### Fixed
-
-- On Windows, PowerShell and pwsh consoles display QR codes printed by external programs in UTF-8 with the correct block characters.
-
-### Added
-
-- The Ignored files plugin can hide matching files and folders in both panels instead of dimming their names. Hiding is off by default.
-
-## Dev v0.6.1.16 – 2027-01-01
-
-### Changed
-
-- With panel icons enabled, link markers (`~` for folders, `@` for files) appear between the icon and the name, keeping names aligned. Delete and move markers take priority.
-
-### Fixed
-
-- Ignored files and folders are dimmed in both restored panels at startup without having to change folders first.
-
-### Added
-
-- The `mtn.ignore` plugin dims ignored files and folders in both panels. By default it looks for `.*ignore;exclude.rcj` in the current folder and its parents. Dimming is adjustable from 0% to 100% and defaults to 40%. A live preview compares original and dimmed file and folder names. The “Why is this file ignored?” command shows the matching pattern and opens the rule file at the corresponding line.
-
-## Dev v0.6.1.14 – 2026-12-30
-
-### Changed
-
-- Version numbers now show all four parts, including the build number. Update checks treat v0.6.1 and v0.6.1.0 as the same release, below development build v0.6.1.13.
-
-### Added
-
-- The F3 viewer and F4 editor show a horizontal scrollbar when wrapping is off and a line is wider than the window.
-- Soft wrap in the F4 editor (Alt+Z) fits long lines to the window without changing the file. The setting is saved separately for each file.
-
-## Dev v0.6.1.13 – 2026-12-30
-
-### Changed
-
-- Faster opening and sorting of large folders, quick search, cursor restore, color-coding, mask filtering, custom column drawing, file and content search (plain text and regular expressions), folder copy and verification, ZIP archives, SFTP and plugin VFS listings.
-- Faster streaming viewing of large files (including word wrap), opening and editing Markdown files (F4) and WebAssembly syntax highlighting.
-- Faster graphical text rendering and built-in terminal output (including full-screen console programs), with lower idle CPU usage in the SDL and TUI versions.
-
-## Dev v0.6.1.7 – 2026-12-29
-
-### Fixed
-
-- Choosing a drive or plugin in the inactive panel with Alt+F1 or Alt+F2 keeps focus on the source panel.
-
-## Dev v0.6.1.6 – 2026-12-28
-
-### Fixed
-
-- Adding the same path to the Temporary panel with F5 respects the selected conflict mode. Replacing an entry leaves the file on disk unchanged.
-- Shift+F9 opens individual settings for custom columns, external tools, mask groups, the background console, Markdown colors and updates. Both Width and Minimum find the brief view width. The Console command opens the console section of Settings.
-- The Shift+F9 palette includes panel and global commands without shortcuts, the main and Plugins menus, and Reset hints. The graphical version also offers full screen.
-- Copy in place and permanent deletion work from the palette. When a plugin has several commands without menu items, the palette runs the selected one.
-
-## Dev v0.6.1.5 – 2026-12-27
+## v0.6.2 – 2027-01-02
 
 ### New
 
 - Brief view can fit columns automatically to the longest name in each panel. Options → Columns... offers three modes – Manual, Automatic (minimum of 10 characters) and Auto with minimum (uses the configured Brief width as the minimum).
-
-### Fixed
-
-- The Brief width field stays inside the Columns dialog frame.
-
-## Dev v0.6.1.4 – 2026-12-26
-
-### New
-
 - The optional “Mouse wheel scrolls the list” setting under Interface → Panels scrolls the panel under the pointer by three rows without changing the current file or focus. When the whole list fits, the wheel moves the cursor by one item.
-
-## Dev v0.6.1.3 – 2026-12-25
-
-### New
-
 - Background delete (×) and move (→) jobs dim pending files and folders and highlight the current marker. When icons are enabled, the marker sits between the icon and the name. The source panel refreshes in batches as items disappear.
+- The Rename dialog now lists recently entered names. On Windows, saving and loading the history trims leading spaces and trailing dots and spaces. Empty entries are skipped and only the most recent spelling of each name is kept. Clicking the arrow in the input field or pressing Ctrl+Down or Alt+Down opens the list.
 
 ### Changed
 
+- With panel icons enabled, link markers (`~` for folders, `@` for files) appear between the icon and the name, keeping names aligned. Delete and move markers take priority.
+- Version numbers now show all four parts, including the build number. Update checks treat v0.6.1 and v0.6.1.0 as the same release, below development build v0.6.1.13.
+- Faster opening and sorting of large folders, quick search, cursor restore, color-coding, mask filtering, custom column drawing, file and content search (plain text and regular expressions), folder copy and verification, ZIP archives, SFTP and plugin VFS listings.
+- Faster streaming viewing of large files (including word wrap), opening and editing Markdown files (F4) and WebAssembly syntax highlighting.
+- Faster graphical text rendering and built-in terminal output (including full-screen console programs), with lower idle CPU usage in the SDL and TUI versions.
 - F7 asks for confirmation before removing entries from the Temporary panel. Files stay on disk.
 
 ### Fixed
 
+- On Windows, PowerShell and pwsh consoles display QR codes printed by external programs in UTF-8 with the correct block characters.
+- Ignored files and folders are dimmed in both restored panels at startup without having to change folders first.
+- Choosing a drive or plugin in the inactive panel with Alt+F1 or Alt+F2 keeps focus on the source panel.
+- Adding the same path to the Temporary panel with F5 respects the selected conflict mode. Replacing an entry leaves the file on disk unchanged.
+- Shift+F9 opens individual settings for custom columns, external tools, mask groups, the background console, Markdown colors and updates. Both Width and Minimum find the brief view width. The Console command opens the console section of Settings.
+- The Shift+F9 palette includes panel and global commands without shortcuts, the main and Plugins menus, and Reset hints. The graphical version also offers full screen.
+- Copy in place and permanent deletion work from the palette. When a plugin has several commands without menu items, the palette runs the selected one.
+- The Brief width field stays inside the Columns dialog frame.
 - Automatic sizing in Brief view reserves space for separators only between columns.
 - F5 adds files to the Temporary panel without asking to overwrite `tmp:///`.
-
-## Dev v0.6.1.2 – 2026-12-24
-
-### New
-
-- The Rename dialog now lists recently entered names. On Windows, saving and loading the history trims leading spaces and trailing dots and spaces. Empty entries are skipped and only the most recent spelling of each name is kept. Clicking the arrow in the input field or pressing Ctrl+Down or Alt+Down opens the list.
-
-### Fixed
-
 - When renaming files and folders on Windows, MTN2 trims leading spaces and removes trailing dots and spaces. Invalid name messages and the Esc hint follow the interface language.
-
-## Dev v0.6.1.1 – 2026-12-22
-
-### Fixed
-
 - The Settings section list shows a scrollbar when sections are hidden and keeps the selected section in view.
+
+### Added
+
+- **Plugins – Edit ignore list** lets the file or folder under the cursor be ignored or included again. The dialog lists rule files in the current folder with a description of each.
+- The Ignored files plugin can hide matching files and folders in both panels instead of dimming their names. Hiding is off by default.
+- The `mtn.ignore` plugin dims ignored files and folders in both panels. By default it looks for `.*ignore;exclude.rcj` in the current folder and its parents. Dimming is adjustable from 0% to 100% and defaults to 40%. A live preview compares original and dimmed file and folder names. The “Why is this file ignored?” command shows the matching pattern and opens the rule file at the corresponding line.
+- The F3 viewer and F4 editor show a horizontal scrollbar when wrapping is off and a line is wider than the window.
+- Soft wrap in the F4 editor (Alt+Z) fits long lines to the window without changing the file. The setting is saved separately for each file.
 
 ## v0.6.1 – 2026-12-22
 
